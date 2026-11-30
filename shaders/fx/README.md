@@ -13,5 +13,8 @@ milder, green variant of `amber-crt.glsl`. `amber-crt.glsl` is our own variant o
 `bettercrt.glsl`. Licenses and credits are in each file's
 header, where the authors gave them.
 
+Own shaders, not based on that repo: `acid.glsl` (psychedelic rainbow plasma
+with neon glow) and `thermal.glsl` (infrared camera with viewfinder).
+
 `order` sets the rotation order (one id per line); shaders not listed there
 come after, alphabetically.
