@@ -1,0 +1,98 @@
+#!/bin/sh
+# Switch Ghostty's full-screen effect shader (CRT, VHS, ...) on the fly.
+#
+#   ghostty-fx          show the active effect
+#   ghostty-fx list     list available effects (id and display name)
+#   ghostty-fx next     switch to the next effect (wraps around); while off,
+#                       back on with the last effect used
+#   ghostty-fx prev     same, backwards
+#   ghostty-fx toggle   off, or back on with the last effect used
+#   ghostty-fx off      no effect
+#   ghostty-fx <id>     a specific effect
+#
+# Output is the effect's display name, from a "// ghostty-fx: <name>" first line
+# in its shader (falls back to the id).
+#
+# Effects are the shaders in ~/.config/ghostty/shaders/fx, rotated in the order
+# given by its "order" file. The choice goes to
+# ~/.config/ghostty/fx.conf (machine-local, included by the Ghostty config),
+# then SIGUSR2 makes Ghostty reload its config. The last effect used is kept in
+# ~/.config/ghostty/fx.last, so toggling and rotating pick up where they left
+# off. Hammerspoon binds Ctrl+Shift+Cmd+E (next) and +Alt (toggle), and shows
+# the result.
+
+set -eu
+
+dir="$HOME/.config/ghostty"
+fx_dir="$dir/shaders/fx"
+state="$dir/fx.conf"
+last_file="$dir/fx.last"
+
+die() { echo "ghostty-fx: $*" >&2; exit 1; }
+
+# Effects in the order of fx/order, then any not listed there, alphabetically.
+list() {
+    {
+        [ -f "$fx_dir/order" ] && cat "$fx_dir/order"
+        for f in "$fx_dir"/*.glsl; do
+            [ -e "$f" ] && basename "$f" .glsl
+        done
+    } | awk -v dir="$fx_dir" 'NF && !seen[$0]++ && system("test -f \"" dir "/" $0 ".glsl\"") == 0'
+}
+
+label() {
+    [ "$1" = off ] && { echo off; return; }
+    name="$(sed -n '1s|^// ghostty-fx: *||p' "$fx_dir/$1.glsl" 2>/dev/null || true)"
+    echo "${name:-$1}"
+}
+
+current() {
+    name="$(sed -n 's|^custom-shader = shaders/fx/\(.*\)\.glsl$|\1|p' "$state" 2>/dev/null || true)"
+    echo "${name:-off}"
+}
+
+# Last effect used, if it still exists, else the first one.
+last() {
+    name="$(cat "$last_file" 2>/dev/null || true)"
+    if [ -n "$name" ] && [ -f "$fx_dir/$name.glsl" ]; then
+        echo "$name"
+    else
+        list | head -n 1
+    fi
+}
+
+# Prints the effect after (or before, with "prev") the active one, wrapping
+# around.
+step() {
+    cur="$(current)"
+    names="$(list)"
+    if [ "$1" = prev ]; then
+        names="$(printf '%s\n' "$names" | awk '{ l[NR] = $0 } END { for (i = NR; i > 0; i--) print l[i] }')"
+    fi
+    printf '%s\n' "$names" | awk -v cur="$cur" '
+        NR == 1 { first = $0 }
+        take { print; found = 1; exit }
+        $0 == cur { take = 1 }
+        END { if (!found) print first }'
+}
+
+apply() {
+    if [ "$1" = off ]; then
+        : >"$state"
+    else
+        [ -f "$fx_dir/$1.glsl" ] || die "unknown effect '$1' (see: ghostty-fx list)"
+        printf 'custom-shader = shaders/fx/%s.glsl\n' "$1" >"$state"
+        echo "$1" >"$last_file"
+    fi
+    pkill -USR2 -x ghostty || true
+    label "$1"
+}
+
+case "${1:-}" in
+"") label "$(current)" ;;
+list) for id in $(list); do printf '%-16s %s\n' "$id" "$(label "$id")"; done ;;
+next | prev) if [ "$(current)" = off ]; then apply "$(last)"; else apply "$(step "$1")"; fi ;;
+toggle) if [ "$(current)" = off ]; then apply "$(last)"; else apply off; fi ;;
+-h | --help) sed -n '2,22s/^# \{0,1\}//p' "$0" ;;
+*) apply "$1" ;;
+esac
