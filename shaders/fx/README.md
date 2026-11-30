@@ -1,5 +1,6 @@
 Full-screen effect shaders, switched on demand with `ghostty-fx` (see
-`~/env/bin/ghostty-fx`, bound to Ctrl+Shift+Cmd+E (next) and +Alt (on/off) in
+`~/env/bin/ghostty-fx`, bound to Ctrl+Shift+Cmd+Right/Left (next/previous) and Ctrl+Shift+Cmd+E
+(on/off) in
 `.hammerspoon/init.lua`).
 
 From https://github.com/hackr-sh/ghostty-shaders (commit 6b3e4d1), with a

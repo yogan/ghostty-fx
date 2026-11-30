@@ -18,8 +18,8 @@
 # ~/.config/ghostty/fx.conf (machine-local, included by the Ghostty config),
 # then SIGUSR2 makes Ghostty reload its config. The last effect used is kept in
 # ~/.config/ghostty/fx.last, so toggling and rotating pick up where they left
-# off. Hammerspoon binds Ctrl+Shift+Cmd+E (next) and +Alt (toggle), and shows
-# the result.
+# off. Hammerspoon binds Ctrl+Shift+Cmd+Right/Left (next/prev) and
+# Ctrl+Shift+Cmd+E (toggle), and shows the result.
 
 set -eu
 
