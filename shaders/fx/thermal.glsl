@@ -21,6 +21,7 @@ const float CURSOR_HEAT = 0.15; // gentle warmth around the cursor
 const float RESIDUE = 0.45; // heat left behind where the cursor was
 const float COOL_DOWN = 0.6; // seconds for the residue to cool to about a third
 const float RETICLE = 0.7; // opacity of the spot-meter crosshair
+const float RETICLE_FOLLOW = 28.0; // how fast it tracks a cursor move (settles in about 5 / this seconds)
 const float HUD = 0.35; // opacity of the viewfinder overlay
 const float SCALE_ALPHA = 0.45; // opacity of the color scale
 
@@ -153,7 +154,11 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord)
     // spot-meter crosshair around the cursor: four arms with a gap around the
     // cell, plus corner ticks, so the letter in the cell stays readable
     float ch = iCurrentCursor.w;
-    vec2 rc = fragCoord - cursor;
+    // the crosshair tracks to the new position like a camera's spot meter:
+    // a critically damped spring, fast at first, settling without overshoot
+    float kt = RETICLE_FOLLOW * since;
+    float follow = 1.0 - (1.0 + kt) * exp(-kt);
+    vec2 rc = fragCoord - mix(prev, cursor, follow);
     float gapX = max(iCurrentCursor.z, ch * 0.5) * 0.5 + ch * 0.6;
     float gapY = ch * 0.5 + ch * 0.4;
     float armLen = ch * 2.5;
