@@ -72,7 +72,9 @@ float waterFlow(vec2 p, vec2 start, vec2 end, float time, float seed) {
         flowLines += lineIntensity * flowStrength;
     }
 
-    return mainFlow + flowLines;
+    // fade out at both ends, so the lines don't start and stop abruptly
+    float ends = smoothstep(0.0, 0.15, t) * smoothstep(1.0, 0.85, t);
+    return (mainFlow + flowLines) * ends;
 }
 
 // Gentle water ripple effect at cursor
@@ -219,8 +221,20 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord)
         newColor = mix(trail, newColor, 1. - smoothstep(0., sdfCurrentCursor, blazeEased * moveDistance));
     }
 
-    // Gentle blue glow, only outside the cursor; Ghostty draws the cursor itself, so the glyph under it stays readable
-    float cursorGlow = exp(-max(sdfCurrentCursor, 0.0) * 40.0) * 0.2 * step(0.0, sdfCurrentCursor);
+    // Gentle blue glow, only outside the cursor; Ghostty draws the cursor itself, so the glyph under it stays readable.
+    // It follows how lit the cursor cell actually is, so it blinks along with
+    // apps that blink their own cursor (OpenCode) instead of glowing around a dark cell.
+    vec4 cp = iCurrentCursor;
+    vec2 cellCenter = cp.xy + vec2(cp.z, -cp.w) * 0.5;
+    float litRange = max(distance(iCursorColor, iBackgroundColor), 0.2);
+    float lit = 0.0;
+    for (int i = 0; i < 4; i++) {
+        vec2 o = vec2(i % 2 == 0 ? -0.3 : 0.3, i < 2 ? -0.3 : 0.3) * cp.zw;
+        vec4 smp = texture(iChannel0, (cellCenter + o) / iResolution.xy);
+        lit = max(lit, distance(smp.rgb + iBackgroundColor * (1.0 - smp.a), iBackgroundColor) / litRange);
+    }
+    lit = smoothstep(0.3, 0.8, lit);
+    float cursorGlow = exp(-max(sdfCurrentCursor, 0.0) * 40.0) * 0.2 * step(0.0, sdfCurrentCursor) * lit;
     newColor = mix(newColor, vec4(WATER_BLUE, 0.4), cursorGlow);
 
     fragColor = newColor;
