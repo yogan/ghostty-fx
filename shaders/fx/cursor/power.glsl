@@ -19,6 +19,8 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord)
     float t = iTime - iTimeCursorChange;
     vec4 c = iCurrentCursor;
     vec4 p = iPreviousCursor;
+    if (t < 0.0 || t >= max(OFF_DURATION, ON_DURATION)) return;
+    if (iCursorVisible == 0 || min(c.z, c.w) <= 0.0 || min(p.z, p.w) <= 0.0) return;
     vec2 cc = c.xy + vec2(c.z, -c.w) * 0.5;
     vec2 pc = p.xy + vec2(p.z, -p.w) * 0.5;
     if (distance(cc, pc) < 0.5) return;
@@ -49,6 +51,9 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord)
         vec2 size = vec2(h.x * (1.0 - dotK * 0.9), max(h.y * (1.0 - lineK), 1.0));
         float shape = 1.0 - smoothstep(0.0, 1.5, sdBox(fragCoord, pc, size));
         float a = shape * STRENGTH * (1.0 - dotK * 0.5);
-        fragColor = vec4(fragColor.rgb + col * a, max(fragColor.a, a));
+        fragColor.rgb += col * a;
+        fragColor.a = max(fragColor.a, a);
     }
+    fragColor.rgb = min(fragColor.rgb, 1.0);
+    fragColor.a = max(fragColor.a, max(fragColor.r, max(fragColor.g, fragColor.b)));
 }

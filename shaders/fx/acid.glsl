@@ -96,10 +96,12 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord)
            + vec3(0.2, 0.6, 1.0) * inkR * 0.15 * (1.0 - ink.g);
 
     // rings pulsing out from the cursor
-    vec2 cursor = iCurrentCursor.xy + vec2(iCurrentCursor.z, -iCurrentCursor.w) * 0.5;
-    float d = distance(fragCoord, cursor) / res.y;
-    float ring = pow(0.5 + 0.5 * sin(d * 60.0 - t * 4.0), 6.0) * exp(-d * 3.0);
-    color += hsv2rgb(vec3(fract(hue + 0.25), 0.8, 1.0)) * ring * RINGS * (1.0 - ink.g);
+    if (iCursorVisible != 0 && min(iCurrentCursor.z, iCurrentCursor.w) > 0.0) {
+        vec2 cursor = iCurrentCursor.xy + vec2(iCurrentCursor.z, -iCurrentCursor.w) * 0.5;
+        float d = distance(fragCoord, cursor) / res.y;
+        float ring = pow(0.5 + 0.5 * sin(d * 60.0 - t * 4.0), 6.0) * exp(-d * 3.0);
+        color += hsv2rgb(vec3(fract(hue + 0.25), 0.8, 1.0)) * ring * RINGS * (1.0 - ink.g);
+    }
 
     fragColor = vec4(color, 1.0);
 }

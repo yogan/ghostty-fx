@@ -48,8 +48,8 @@ const float BG_HIGHLIGHT = 0.2; // share of strings with a bright leading glyph 
 const float BG_HIGHLIGHT_BRIGHT = 3.5; // how much brighter that leading glyph is
 const float BG_LATE = 0.09; // share of strings that become visible lower down (film: 9%)
 const float TICKS = 8.0; // glyph change ticks per second (film: every 3 frames)
-const float CHANGE_BUSY = 0.5; // per tick, chance a glyph in a busy string changes
-const float CHANGE_CALM = 0.04; // ... in a calm string
+const float BUSY_TICKS = 2.0; // one glyph change per interval, on a cell-specific tick
+const float CALM_TICKS = 25.0;
 const float STRENGTH = 1.0;
 
 // "Hash without sine" (Dave Hoskins): stays random for large inputs, where
@@ -84,8 +84,7 @@ float stream(float row, float head, float tail, float top) {
 
 // The terminal's content over its background color, and how much text there is
 // (0 = empty background).
-float inkAt(vec2 q) {
-    vec4 s = texture(iChannel0, q / iResolution.xy);
+float ink(vec4 s) {
     vec3 rgb = s.rgb + iBackgroundColor * (1.0 - s.a);
     float range = max(distance(iForegroundColor, iBackgroundColor), 0.2);
     return clamp(distance(rgb, iBackgroundColor) / range, 0.0, 1.0);
@@ -124,24 +123,28 @@ float backgroundRain(vec2 sid, float rows, float time) {
     return lead ? BG_HIGHLIGHT_BRIGHT : 1.0;
 }
 
-// Glyph of a cell at a time, changing in place on global ticks: a cell changes
-// on a tick with some chance (more in "busy" strings), all changes happen on
-// the same frame, and on that tick's first third the old and new glyph show
-// at half strength each.
+// Pick one change tick per interval with a reproducible, cell-specific jitter.
+// Even after a long hold, the preceding real change is known without a history buffer.
+float changeTick(vec2 cell, float interval, float ticksPerChange) {
+    float offset = floor(hash(cell + interval * 0.731) * ticksPerChange);
+    return interval * ticksPerChange + offset;
+}
+
 float cellGlyph(vec2 gp, vec2 cell, float time) {
+    if (any(lessThan(gp, vec2(0.0))) || any(greaterThanEqual(gp, vec2(1.0)))) return 0.0;
     float tick = floor(time * TICKS);
-    float chance = hash(vec2(cell.x, 33.1)) < 0.4 ? CHANGE_BUSY : CHANGE_CALM;
-    float last = tick - 16.0, before = tick - 17.0;
-    for (int k = 0; k < 16; k++) {
-        float tk = tick - float(k);
-        if (hash(cell + tk * 0.731) < chance) {
-            if (last < tick - 15.5) last = tk;
-            else { before = tk; break; }
-        }
+    float ticksPerChange = hash(vec2(cell.x, 33.1)) < 0.4 ? BUSY_TICKS : CALM_TICKS;
+    float interval = floor(tick / ticksPerChange);
+    float last = changeTick(cell, interval, ticksPerChange);
+    if (last > tick) {
+        interval -= 1.0;
+        last = changeTick(cell, interval, ticksPerChange);
     }
     float now = glyph(gp, cell + last * 1.37);
-    if (last == tick && fract(time * TICKS) < 0.33)
+    if (last == tick && fract(time * TICKS) < 0.33) {
+        float before = changeTick(cell, interval - 1.0, ticksPerChange);
         return 0.5 * now + 0.5 * glyph(gp, cell + before * 1.37);
+    }
     return now;
 }
 
@@ -163,36 +166,48 @@ float impact(vec2 id, float seed, float t, float radius) {
     return b * (1.0 - d * d * 0.7);
 }
 
+void addGlyph(inout vec4 color, float a) {
+    color.rgb = min(color.rgb + iCurrentCursorColor.rgb * a, 1.0);
+    color.a = max(max(color.a, a), max(color.r, max(color.g, color.b)));
+}
+
 void mainImage(out vec4 fragColor, in vec2 fragCoord)
 {
     fragColor = texture(iChannel0, fragCoord / iResolution.xy);
 
     vec4 c = iCurrentCursor;
     vec4 p = iPreviousCursor;
+    if (c.w <= 0.0) return; // no cell height for the background grid yet
 
     // the terminal's cell grid, aligned to the cursor cell (which spans
     // c.y - c.w .. c.y in Ghostty's coordinates)
-    float cw = c.z > c.w * 0.3 ? c.z : c.w * CELL_ASPECT; // a bar cursor still gives a cell width
-    vec2 size = vec2(cw, c.w);
-    vec2 origin = vec2(c.x, c.y - c.w);
+    // Ghostty reports the glyph rectangle: an underline has the cell's
+    // width but not its height; a bar has the height but not the width.
+    float ch = iCurrentCursorStyle == CURSORSTYLE_UNDERLINE ? max(c.w, c.z / CELL_ASPECT) : c.w;
+    float cw = c.z > ch * 0.3 ? c.z : ch * CELL_ASPECT;
+    vec2 size = vec2(cw, ch);
+    vec2 origin = vec2(c.x, c.y - ch);
     vec2 id = floor((fragCoord - origin) / size); // relative to the cursor cell
     float time = mod(iTime, 600.0);
 
     // background rain on its own grid: anchored at the window's top-left and
     // sized from the line height only, so it never moves when the cursor
     // moves or changes shape (block vs bar)
-    vec2 bgSize = vec2(c.w * CELL_ASPECT, c.w);
+    vec2 bgSize = vec2(ch * CELL_ASPECT, ch);
     vec2 sid = floor(fragCoord / bgSize);
     float bg = backgroundRain(sid, iResolution.y / bgSize.y, time);
     if (bg > 0.0) {
-        float empty = 1.0 - smoothstep(0.05, 0.3, inkAt(fragCoord));
+        float empty = 1.0 - smoothstep(0.05, 0.3, ink(fragColor));
         vec2 gp = (fragCoord - sid * bgSize) / bgSize;
         gp = (gp - vec2(0.1, 0.1)) / vec2(0.8, 0.8);
-        float a = clamp(cellGlyph(gp, sid, time) * bg * BG_STRENGTH * empty, 0.0, 1.0);
-        fragColor = vec4(fragColor.rgb + iCurrentCursorColor.rgb * a, max(fragColor.a, a));
+        if (empty > 0.0) {
+            float a = clamp(cellGlyph(gp, sid, time) * bg * BG_STRENGTH * empty, 0.0, 1.0);
+            addGlyph(fragColor, a);
+        }
     }
 
     float t = iTime - iTimeCursorChange;
+    if (iCursorVisible == 0 || c.z <= 0.0 || min(p.z, p.w) <= 0.0 || t < 0.0) return;
     if (t > NEW_LIFE + DRIP_DELAY + HOLD + RAIN_RADIUS / IMPACT_SPEED + LINE_STAGGER) return;
     if (distance(c.xy, p.xy) < 0.5) return;
     vec2 prevId = floor((p.xy + vec2(p.z, -p.w) * 0.5 - origin) / size);
@@ -200,7 +215,7 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord)
 
     float rows = abs(prevId.y); // rows between old and new position (new = row 0)
     bool longOnRow = rows == 0.0 && abs(prevId.x) > LINE_MAX;
-    bool typing = distance(c.xy, p.xy) < c.w * 2.0 || rows == 1.0 || longOnRow;
+    bool typing = distance(c.xy, p.xy) < ch * 2.0 || rows == 1.0 || longOnRow;
     bool alongLine = !typing && rows == 0.0;
     float bright = 0.0;
     float seed = mod(iTimeCursorChange, 600.0);
@@ -216,7 +231,7 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord)
             srcRow = prevId.y;
         } else {
             float lo = min(prevId.x, 0.0), hi = max(prevId.x, 0.0);
-            passed = id.x >= lo && id.x < hi;
+            passed = id.x >= lo && id.x <= hi && id.x != 0.0;
             srcRow = 0.0;
             order = abs(id.x - prevId.x) / max(hi - lo, 1.0);
         }
@@ -256,5 +271,5 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord)
     // same glyph changes as the background
     vec2 cellOnScreen = floor((origin + (id + 0.5) * size) / size);
     float a = clamp(cellGlyph(gp, cellOnScreen, time) * bright * STRENGTH, 0.0, 1.0);
-    fragColor = vec4(fragColor.rgb + iCurrentCursorColor.rgb * a, max(fragColor.a, a));
+    addGlyph(fragColor, a);
 }

@@ -51,6 +51,7 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord)
 
     vec4 c = iCurrentCursor;
     vec4 p = iPreviousCursor;
+    if (iCursorVisible == 0 || min(c.z, c.w) <= 0.0) return;
     vec2 cc = c.xy + vec2(c.z, -c.w) * 0.5;
     vec2 pc = p.xy + vec2(p.z, -p.w) * 0.5;
     vec3 col = iCurrentCursorColor.rgb;
@@ -72,8 +73,9 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord)
     float a = GLOW * lit * exp(-max(d, 0.0) / (c.w * GLOW_RADIUS)) * step(0.0, d);
 
     // ghost at the old position
-    float t = iTime - iTimeCursorChange;
-    if (distance(cc, pc) > 0.5) {
+    float t = max(iTime - iTimeCursorChange, 0.0);
+    bool hasPrevious = min(p.z, p.w) > 0.0;
+    if (hasPrevious && distance(cc, pc) > 0.5) {
         float old = 1.0 - smoothstep(0.0, 2.0, sdBox(fragCoord, pc, p.zw * 0.5));
         // fainter on longer moves, where the wireframe fades out at the start
         float ghost = distance(cc, pc) > c.w * 1.5 ? GHOST * WIRE_START * 2.0 : GHOST;
@@ -82,7 +84,7 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord)
 
     // phosphor wireframe sweeping to the new position, for moves beyond typing
     vec2 ab = cc - pc;
-    if (length(ab) > c.w * 1.5 && t < WIRE_DECAY * 5.0) {
+    if (hasPrevious && length(ab) > c.w * 1.5 && t < WIRE_DECAY * 5.0) {
         vec2 h = c.zw * 0.5; // the cursor's own shape: box or slim bar
         float fade = exp(-t / WIRE_DECAY);
         float w = 0.0;
@@ -112,5 +114,6 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord)
     }
 
     a = clamp(a, 0.0, 1.0);
-    fragColor = vec4(fragColor.rgb + col * a, max(fragColor.a, a));
+    fragColor.rgb = min(fragColor.rgb + col * a, 1.0);
+    fragColor.a = max(max(fragColor.a, a), max(fragColor.r, max(fragColor.g, fragColor.b)));
 }

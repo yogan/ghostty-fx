@@ -65,7 +65,7 @@ float heatAt(vec2 uv) {
     float h = clamp(distance(rgb, iBackgroundColor) / range, 0.0, 1.0);
     vec2 q = uv * iResolution.xy;
     vec4 cur = iCurrentCursor;
-    bool inCursor = cur.z > cur.w * 0.3 // a block, not a thin bar
+    bool inCursor = iCursorVisible != 0 && iCurrentCursorStyle == CURSORSTYLE_BLOCK
         && q.x > cur.x && q.x < cur.x + cur.z && q.y < cur.y && q.y > cur.y - cur.w;
     return inCursor ? 1.0 - h : h;
 }
@@ -103,20 +103,27 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord)
 
     // the cursor is the hottest spot
     vec2 cursor = iCurrentCursor.xy + vec2(iCurrentCursor.z, -iCurrentCursor.w) * 0.5;
-    float cursorHeat = exp(-distance(fragCoord, cursor) / (iCurrentCursor.w * 1.5 + 1.0));
-    // but not on the cursor cell itself, so the letter under it stays readable
-    vec2 cd = abs(fragCoord - cursor) - vec2(iCurrentCursor.z, iCurrentCursor.w) * 0.5;
-    cursorHeat *= smoothstep(0.0, iCurrentCursor.w * 0.3, max(cd.x, cd.y));
+    bool visible = iCursorVisible != 0 && min(iCurrentCursor.z, iCurrentCursor.w) > 0.0;
+    vec2 prev = cursor;
+    float since = max(iTime - iTimeCursorChange, 0.0);
+    float cursorHeat = 0.0;
+    float residue = 0.0;
+    if (visible) {
+        cursorHeat = exp(-distance(fragCoord, cursor) / (iCurrentCursor.w * 1.5 + 1.0));
+        // Keep the letter under the cursor readable.
+        vec2 cd = abs(fragCoord - cursor) - iCurrentCursor.zw * 0.5;
+        cursorHeat *= smoothstep(0.0, iCurrentCursor.w * 0.3, max(cd.x, cd.y));
 
-    // residual heat: where the cursor came from stays warm and cools down,
-    // the path in between a little less (like a moving warm object on an IR cam)
-    vec2 prev = iPreviousCursor.xy + vec2(iPreviousCursor.z, -iPreviousCursor.w) * 0.5;
-    float since = iTime - iTimeCursorChange;
-    vec2 ab = cursor - prev;
-    float onPath = clamp(dot(p - prev, ab) / max(dot(ab, ab), 1.0), 0.0, 1.0);
-    float pathDist = length(p - (prev + ab * onPath));
-    float residue = exp(-pathDist / (iCurrentCursor.w * 0.6 + 1.0)) * mix(1.0, 0.4, onPath);
-    residue *= exp(-since / COOL_DOWN) * step(0.5, length(ab));
+        // Residual heat along the path cools down after a move.
+        if (min(iPreviousCursor.z, iPreviousCursor.w) > 0.0) {
+            prev = iPreviousCursor.xy + vec2(iPreviousCursor.z, -iPreviousCursor.w) * 0.5;
+            vec2 ab = cursor - prev;
+            float onPath = clamp(dot(p - prev, ab) / max(dot(ab, ab), 1.0), 0.0, 1.0);
+            float pathDist = length(p - (prev + ab * onPath));
+            residue = exp(-pathDist / (iCurrentCursor.w * 0.6 + 1.0)) * mix(1.0, 0.4, onPath);
+            residue *= exp(-since / COOL_DOWN) * step(0.5, length(ab));
+        }
+    }
 
     float temp = AMBIENT + BLOBS * blobs
                + 0.75 * heat + GLOW * glow
@@ -150,6 +157,10 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord)
         hud += line(mod(q.y - barLo.y, (barHi.y - barLo.y) / 8.0), w);
     }
     color = mix(color, vec3(1.0), clamp(hud, 0.0, 1.0) * HUD);
+    if (!visible) {
+        fragColor = vec4(color, 1.0);
+        return;
+    }
 
     // spot-meter crosshair around the cursor: four arms with a gap around the
     // cell, plus corner ticks, so the letter in the cell stays readable

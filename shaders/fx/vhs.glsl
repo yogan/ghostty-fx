@@ -86,7 +86,7 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
 
     // Tracking band
     float tracking_y = fract(iTime * 0.04);
-    float band = smoothstep(0.05, 0.0, min(abs(wuv.y - tracking_y), 1.0 - abs(wuv.y - tracking_y)));
+    float band = 1.0 - smoothstep(0.0, 0.05, min(abs(wuv.y - tracking_y), 1.0 - abs(wuv.y - tracking_y)));
     float h_offset = band * (hash(vec2(floor(fragCoord.y * 0.5), mod(iTime, 600.0) * 3.0)) - 0.5) * 0.006 * DISTORTION;
 
     // Static burst (5s window every ~30s)
@@ -106,7 +106,8 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
     float aberr = (0.0003 + band * 0.0015) * COLOR_BLEED;
     vec3 color;
     color.r = texture(iChannel0, sample_uv + vec2(aberr, 0.0)).r;
-    color.g = texture(iChannel0, sample_uv).g;
+    vec4 center = texture(iChannel0, sample_uv);
+    color.g = center.g;
     color.b = texture(iChannel0, sample_uv - vec2(aberr, 0.0)).b;
 
     // Rightward-only neighborhood (VHS only smears right)
@@ -124,7 +125,7 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
     if (burst_active) {
         float bm = smoothstep(0.7, 0.95, wuv.y);
         if (bm > 0.0) {
-            float t = fract(iTime * 43.0);
+            float t = fract(fract(iTime) * 43.0);
             float pull = (hash(vec2(floor(fragCoord.y), t * 100.0)) - 0.5) * 0.02 * DISTORTION;
             vec2 sc = vec2(floor((fragCoord.x + pull * iResolution.x) / 10.0), fragCoord.y);
             color = mix(color, vec3(1.0), step(0.93, fract(sin(dot(sc, vec2(12.9898 + t, 78.233 + t))) * 43758.5453)) * bm * 0.4 * DISTORTION);
@@ -158,14 +159,14 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
     vec2 vig = uv * (1.0 - uv);
     color *= mix(1.0, clamp((jump_offset != 0.0) ? vig.x * 4.0 : vig.x * vig.y * 15.0, 0.0, 1.0), VIGNETTE);
 
-    float st = fract(iTime * 20.0);
+    float st = fract(tg * 20.0);
     color = mix(color, vec3(1.0), step(1.0 - 0.001 * STATIC, hash(vec2(floor(fragCoord.x / 10.0), floor(fragCoord.y / 2.0) + st * 500.0) + st * 77.0)) * 0.15 * STATIC);
 
     // keep the window's alpha (background-opacity), raised where light is added
-    float alpha = texture(iChannel0, sample_uv).a;
+    float alpha = center.a;
     alpha = max(alpha, clamp(max(color.r, max(color.g, color.b)), 0.0, 1.0));
 
     // put the muting layer under it (premultiplied "over")
-    fragColor = vec4(color + BG_UNDERLAY.rgb * BG_UNDERLAY.a * (1.0 - alpha),
+    fragColor = vec4(clamp(color + BG_UNDERLAY.rgb * BG_UNDERLAY.a * (1.0 - alpha), 0.0, 1.0),
                      alpha + BG_UNDERLAY.a * (1.0 - alpha));
 }

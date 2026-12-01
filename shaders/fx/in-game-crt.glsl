@@ -243,7 +243,9 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
 
     // Vignette effect
     // NOTE: Clamp necessary because of curve effect
-    fragColor.rgb *= VIGNETTE_BRIGHTNESS * pow(clamp(uv.x * uv.y * (1.0-uv.x) * (1.0-uv.y), 0.0, 1.0), VIGNETTE_SPREAD);
+    vec2 vignette = max(uv * (1.0 - uv), 0.0);
+    float falloff = VIGNETTE_SPREAD > 0.0 ? pow(vignette.x * vignette.y, VIGNETTE_SPREAD) : 1.0;
+    fragColor.rgb *= VIGNETTE_BRIGHTNESS * falloff;
 
 
     // Tint all colors
@@ -315,5 +317,5 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
 
 
     // Set background opacity
-    fragColor = vec4(fragColor.rgb*fragColor.a, BACKGROUND_OPACITY);
+    fragColor = vec4(fragColor.rgb * fragColor.a * BACKGROUND_OPACITY, BACKGROUND_OPACITY);
 }

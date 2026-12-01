@@ -38,6 +38,7 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord)
 
     vec4 c = iCurrentCursor;
     vec4 p = iPreviousCursor;
+    if (iCursorVisible == 0 || min(c.z, c.w) <= 0.0 || min(p.z, p.w) <= 0.0 || t < 0.0) return;
     vec2 cc = c.xy + vec2(c.z, -c.w) * 0.5;
     vec2 pc = p.xy + vec2(p.z, -p.w) * 0.5;
     float jump = distance(cc, pc);
@@ -59,8 +60,8 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord)
     float split = 0.0;
 
     // 1. torn band around the old and new rows
-    float k = pow(1.0 - t / (DURATION * 0.7), 2.0) * size;
     if (t < DURATION * 0.7) { // the tearing stays short, the breaks below linger
+        float k = pow(1.0 - t / (DURATION * 0.7), 2.0) * size;
         float band = cell * BAND;
         float inBand = max(1.0 - smoothstep(band * 0.6, band, abs(q.y - cc.y)),
                            1.0 - smoothstep(band * 0.6, band, abs(q.y - pc.y)));
@@ -115,6 +116,7 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord)
         }
     }
 
+    if (all(equal(sq, q)) && split == 0.0 && invert == 0.0 && stat == 0.0 && all(equal(tint, vec3(0.0)))) return;
     vec4 g = tex(sq);
     if (split > 0.0) {
         g.r = tex(sq + vec2(SPLIT * split, 0.0)).r;
@@ -133,5 +135,6 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord)
         a = 1.0;
     }
     rgb = clamp(rgb + tint * max(a, 0.6), 0.0, 1.0);
-    fragColor = vec4(rgb, max(a, length(tint) > 0.0 ? 0.6 : 0.0));
+    a = max(a, length(tint) > 0.0 ? 0.6 : 0.0);
+    fragColor = vec4(rgb, max(a, max(rgb.r, max(rgb.g, rgb.b))));
 }

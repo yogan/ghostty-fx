@@ -70,9 +70,8 @@ const vec3[24] samples = {
 // Terminal content over the terminal's background color: cells with the default
 // background come through transparent, so without this they turn black,
 // while apps that paint their own background (OpenCode, nvim) look lit.
-vec4 screen(vec2 uv) {
-    vec4 c = texture(iChannel0, uv);
-    return vec4(c.rgb + iBackgroundColor * (1.0 - c.a), 1.0);
+vec3 screen(vec4 c) {
+    return c.rgb + iBackgroundColor * (1.0 - c.a);
 }
 
 // Smooth random value in [-1, 1] over time, for an irregular flicker.
@@ -112,14 +111,14 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord)
     float apply = abs(sin(uv.y * iResolution.y / SCAN_SIZE) * SCAN_STRENGTH * scan);
 
     // monochrome green: brightness of the original color
-    vec4 src = screen(uv);
-    float l = pow(max(lum(src.rgb) - BLACK_LEVEL, 0.0) / (1.0 - BLACK_LEVEL), TEXT_GAMMA) * BRIGHTNESS;
+    vec4 src = texture(iChannel0, uv);
+    float l = pow(max(lum(screen(src)) - BLACK_LEVEL, 0.0) / (1.0 - BLACK_LEVEL), TEXT_GAMMA) * BRIGHTNESS;
 
     // bloom: add brightness of nearby bright pixels
     vec2 stepUV = vec2(BLOOM_RADIUS) / iResolution.xy;
     float glow = 0.0;
     for (int i = 0; i < 24; i++) {
-        float sl = lum(screen( uv + samples[i].xy * stepUV).rgb);
+        float sl = lum(screen(texture(iChannel0, uv + samples[i].xy * stepUV)));
         if (sl > BLOOM_THRESHOLD) glow += sl * samples[i].z;
     }
     l += glow * BLOOM_STRENGTH;
@@ -133,6 +132,6 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord)
 
     // a bit see-through where the terminal background is, solid where text and
     // glow are (premultiplied alpha)
-    float a = max(mix(BG_ALPHA, 1.0, texture(iChannel0, uv).a), clamp(max(rgb.r, max(rgb.g, rgb.b)), 0.0, 1.0));
+    float a = max(mix(BG_ALPHA, 1.0, src.a), clamp(max(rgb.r, max(rgb.g, rgb.b)), 0.0, 1.0));
     fragColor = vec4(rgb * a, a);
 }

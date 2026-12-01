@@ -1,6 +1,6 @@
 // manga_frozen: manga_slash water streak on long jumps + cursor_frozen blaze on typing.
 // Based on manga_slash.glsl by Komsit37 (https://github.com/komsit37) and cursor_frozen.glsl,
-// both from https://github.com/KroneCorylus/ghostty-shader-playground (MIT).
+// both from https://github.com/KroneCorylus/ghostty-shader-playground (see manga_frozen.LICENSE).
 
 float getSdfRectangle(in vec2 p, in vec2 xy, in vec2 b)
 {
@@ -73,7 +73,7 @@ float waterFlow(vec2 p, vec2 start, vec2 end, float time, float seed) {
     }
 
     // fade out at both ends, so the lines don't start and stop abruptly
-    float ends = smoothstep(0.0, 0.15, t) * smoothstep(1.0, 0.85, t);
+    float ends = smoothstep(0.0, 0.15, t) * (1.0 - smoothstep(0.85, 1.0, t));
     return (mainFlow + flowLines) * ends;
 }
 
@@ -88,7 +88,7 @@ float waterRipple(vec2 p, vec2 center, float time, float intensity) {
 float seg(in vec2 p, in vec2 a, in vec2 b, inout float s, float d) {
     vec2 e = b - a;
     vec2 w = p - a;
-    vec2 proj = a + e * clamp(dot(w, e) / dot(e, e), 0.0, 1.0);
+    vec2 proj = a + e * clamp(dot(w, e) / max(dot(e, e), 1e-12), 0.0, 1.0);
     float segd = dot(p - proj, p - proj);
     d = min(d, segd);
 
@@ -140,6 +140,7 @@ const float DURATION = 0.4; // Gentle fade
 void mainImage(out vec4 fragColor, in vec2 fragCoord)
 {
     fragColor = texture(iChannel0, fragCoord.xy / iResolution.xy);
+    if (iCursorVisible == 0 || min(iCurrentCursor.z, iCurrentCursor.w) <= 0.0) return;
 
     // Normalization for fragCoord to a space of -1 to 1;
     vec2 vu = norm(fragCoord, 1.);
@@ -151,12 +152,13 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord)
 
     float sdfCurrentCursor = getSdfRectangle(vu, currentCursor.xy - (currentCursor.zw * offsetFactor), currentCursor.zw * 0.5);
 
-    float progress = clamp((iTime - iTimeCursorChange) / DURATION, 0.0, 1.0);
+    float age = max(iTime - iTimeCursorChange, 0.0);
+    float progress = clamp(age / DURATION, 0.0, 1.0);
     float easedProgress = ease(progress);
 
     vec2 centerCC = getRectangleCenter(currentCursor);
     vec2 centerCP = getRectangleCenter(previousCursor);
-    float moveDistance = distance(centerCC, centerCP);
+    float moveDistance = min(previousCursor.z, previousCursor.w) > 0.0 ? distance(centerCC, centerCP) : 0.0;
 
     vec4 newColor = vec4(fragColor);
 
@@ -193,13 +195,13 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord)
         glow += vec3(1.0) * sparkle * clamp((flowG - 0.3) * 0.5, 0.0, 1.0);
 
         // Additive blend, alpha only where light is drawn (keeps background-opacity)
-        float glowAlpha = clamp(max(glow.r, max(glow.g, glow.b)), 0.0, 1.0);
-        newColor = vec4(min(newColor.rgb + glow, 1.0), max(newColor.a, glowAlpha));
+        newColor.rgb = min(newColor.rgb + glow, 1.0);
+        newColor.a = max(newColor.a, max(newColor.r, max(newColor.g, newColor.b)));
 
         // Subtle ripple effect
         float rippleIntensity = clamp(ripple * 0.2, 0.0, 1.0);
-        newColor = mix(newColor, vec4(WATER_BLUE, 0.5), rippleIntensity);
-    } else if (moveDistance > 0.001) {
+        newColor = mix(newColor, vec4(WATER_BLUE, 1.0), rippleIntensity);
+    } else if (age < BLAZE_DURATION && moveDistance > 0.001 && moveDistance <= minJump && sdfCurrentCursor > 0.0) {
         // Short move (typing): icy blaze, same as cursor_frozen.glsl
         float vertexFactor = determineStartVertexFactor(currentCursor.xy, previousCursor.xy);
         float invertedVertexFactor = 1.0 - vertexFactor;
@@ -209,12 +211,13 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord)
         vec2 v3 = vec2(previousCursor.x + currentCursor.z * vertexFactor, previousCursor.y - previousCursor.w);
         float sdfTrail = getSdfParallelogram(vu, v0, v1, v2, v3);
 
-        float blazeProgress = clamp((iTime - iTimeCursorChange) / BLAZE_DURATION, 0.0, 1.0);
+        float blazeProgress = age / BLAZE_DURATION;
         float blazeEased = pow(1.0 - blazeProgress, 3.0);
 
         float mod = .007;
-        vec4 trail = mix(BLAZE_COLOR_ACCENT, newColor, 1. - smoothstep(0., sdfTrail + mod, 0.007));
-        trail = mix(BLAZE_COLOR, trail, 1. - smoothstep(0., sdfTrail + mod, 0.006));
+        float trailEdge = max(sdfTrail + mod, 1e-6);
+        vec4 trail = mix(BLAZE_COLOR_ACCENT, newColor, 1. - smoothstep(0., trailEdge, 0.007));
+        trail = mix(BLAZE_COLOR, trail, 1. - smoothstep(0., trailEdge, 0.006));
         trail = mix(trail, BLAZE_COLOR, step(sdfTrail + mod, 0.));
         trail = mix(BLAZE_COLOR_ACCENT, trail, 1. - smoothstep(0., sdfCurrentCursor + .002, 0.004));
         trail = mix(BLAZE_COLOR, trail, 1. - smoothstep(0., sdfCurrentCursor + .002, 0.004));
@@ -235,7 +238,7 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord)
     }
     lit = smoothstep(0.3, 0.8, lit);
     float cursorGlow = exp(-max(sdfCurrentCursor, 0.0) * 40.0) * 0.2 * step(0.0, sdfCurrentCursor) * lit;
-    newColor = mix(newColor, vec4(WATER_BLUE, 0.4), cursorGlow);
+    newColor = mix(newColor, vec4(WATER_BLUE, 1.0), cursorGlow);
 
     fragColor = newColor;
 }

@@ -29,6 +29,7 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord)
 
     vec4 c = iCurrentCursor;
     vec4 p = iPreviousCursor;
+    if (iCursorVisible == 0 || min(c.z, c.w) <= 0.0 || min(p.z, p.w) <= 0.0 || t < 0.0) return;
     vec2 cc = c.xy + vec2(c.z, -c.w) * 0.5;
     vec2 pc = p.xy + vec2(p.z, -p.w) * 0.5;
     if (distance(cc, pc) < 0.5) return;
@@ -53,5 +54,6 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord)
 
     light = clamp(light * STRENGTH, 0.0, 1.0);
     float a = max(light.r, max(light.g, light.b));
-    fragColor = vec4(fragColor.rgb + light, max(fragColor.a, a));
+    fragColor.rgb = min(fragColor.rgb + light, 1.0);
+    fragColor.a = max(max(fragColor.a, a), max(fragColor.r, max(fragColor.g, fragColor.b)));
 }
