@@ -1,8 +1,9 @@
 // ghostty-fx cursor: phosphor pulse (Color CRT)
-// The cursor glows softly and pulses a little, like a beam lingering on the
-// phosphor; where it was, a faint ghost fades out.
+// The cursor glows softly, like a beam lingering on the phosphor; where it
+// was, a faint ghost fades out. The glow follows the cursor cell's actual
+// brightness, so it pulses in sync with any blinking, whether Ghostty or the
+// app (like OpenCode, which draws its own cursor) makes it blink.
 
-const float PULSE_SPEED = 2.2; // pulses per second
 const float GLOW = 0.12; // brightness of the glow around the cursor
 const float GLOW_RADIUS = 0.7; // in cell heights
 const float GHOST = 0.3; // brightness of the ghost at the old position
@@ -23,10 +24,21 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord)
     vec2 pc = p.xy + vec2(p.z, -p.w) * 0.5;
     vec3 col = iCurrentCursorColor.rgb;
 
-    // soft pulsing glow, outside the cell only
+    // how lit the cursor cell is right now: the brightest of a few points in
+    // it (a block cursor's letter is dark, so one sample could hit it)
+    vec3 bg = iBackgroundColor;
+    float range = max(distance(iCursorColor, bg), 0.2);
+    float lit = 0.0;
+    for (int i = 0; i < 4; i++) {
+        vec2 o = vec2(i % 2 == 0 ? -0.3 : 0.3, i < 2 ? -0.3 : 0.3) * c.zw;
+        vec4 s = texture(iChannel0, (cc + o) / iResolution.xy);
+        lit = max(lit, distance(s.rgb + bg * (1.0 - s.a), bg) / range);
+    }
+    lit = smoothstep(0.3, 0.8, lit);
+
+    // soft glow, outside the cell only, as bright as the cell is lit
     float d = sdBox(fragCoord, cc, c.zw * 0.5);
-    float pulse = 0.7 + 0.3 * sin(iTime * PULSE_SPEED * 6.2832);
-    float a = GLOW * pulse * exp(-max(d, 0.0) / (c.w * GLOW_RADIUS)) * step(0.0, d);
+    float a = GLOW * lit * exp(-max(d, 0.0) / (c.w * GLOW_RADIUS)) * step(0.0, d);
 
     // ghost at the old position
     float t = iTime - iTimeCursorChange;

@@ -25,7 +25,7 @@ settings:
 | Effect | Cursor |
 |---|---|
 | Bloom | `teleport`: dissolves and beams in on jumps, shimmers when typing |
-| Color CRT | block with a soft `pulse` and a faint ghost on moves |
+| Color CRT | block with a soft glow that follows the cursor's blinking, in any app (`pulse`), and a faint ghost on moves |
 | Game CRT | block, sprays a cloud of flickering signal `grain` along the path |
 | Matrix | block, glyph rain: a faint rain falls in the background all the time; typed characters form and start a new, brighter stream; after jumps the new cell forms and new streams appear around it, closest first (`glyphs`) |
 | Amber Monochrome | block that switches off and on like an old tube (`power`) |
