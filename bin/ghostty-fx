@@ -1,114 +1,144 @@
-#!/bin/sh
-# Switch Ghostty's full-screen effect shader (CRT, VHS, ...) on the fly.
-#
-#   ghostty-fx          show the active effect
-#   ghostty-fx list     list available effects (id and display name)
-#   ghostty-fx next     switch to the next effect (wraps around); while off,
-#                       back on with the last effect used
-#   ghostty-fx prev     same, backwards
-#   ghostty-fx toggle   off, or back on with the last effect used
-#   ghostty-fx off      no effect
-#   ghostty-fx <id>     a specific effect
-#
-# Output is the effect's display name, from a "// ghostty-fx: <name>" first line
-# in its shader (falls back to the id). An effect replaces the default cursor
-# shader with its own: "// ghostty-fx-cursor: cursor/<file>.glsl" lines add
-# cursor shaders (run before the effect), "// ghostty-fx-config: <setting>"
-# lines add Ghostty settings such as cursor-style.
-#
-# Effects are the shaders in ~/.config/ghostty/shaders/fx, rotated in the order
-# given by its "order" file. The choice goes to
-# ~/.config/ghostty/fx.conf (machine-local, included by the Ghostty config),
-# with custom-shader-animation = always so effects keep moving in unfocused
-# windows, then SIGUSR2 makes Ghostty reload its config. The last effect used
-# is kept in ~/.config/ghostty/fx.last, so toggling and rotating pick up where
-# they left off. Hammerspoon binds Ctrl+Shift+Cmd+Right/Left (next/prev) and
-# Ctrl+Shift+Cmd+E (toggle), and shows the result.
+#!/usr/bin/env python3
+"""Usage: ghostty-fx [list | next | prev | toggle | off | <id>]
 
-set -eu
+With no arguments, show the selected effect. List shows IDs and display names.
+Next/prev rotate in fx/order, then through unlisted effects alphabetically.
+While off, next, prev and toggle all restore the last selection.
+"""
 
-dir="$HOME/.config/ghostty"
-fx_dir="$dir/shaders/fx"
-state="$dir/fx.conf"
-last_file="$dir/fx.last"
+import fcntl
+import os
+from pathlib import Path
+import re
+import subprocess
+import sys
+import tempfile
 
-die() { echo "ghostty-fx: $*" >&2; exit 1; }
 
-# Effects in the order of fx/order, then any not listed there, alphabetically.
-list() {
-    {
-        [ -f "$fx_dir/order" ] && cat "$fx_dir/order"
-        for f in "$fx_dir"/*.glsl; do
-            [ -e "$f" ] && basename "$f" .glsl
-        done
-    } | awk -v dir="$fx_dir" 'NF && !seen[$0]++ && system("test -f \"" dir "/" $0 ".glsl\"") == 0'
-}
+# Same location as bin/link-dotfiles.sh, whether launched by shell or hotkey.
+config = Path.home() / ".config" / "ghostty"
+shaders = config / "shaders" / "fx"
+state = config / "fx.conf"
+last = config / "fx.last"
 
-label() {
-    [ "$1" = off ] && { echo off; return; }
-    name="$(sed -n '1s|^// ghostty-fx: *||p' "$fx_dir/$1.glsl" 2>/dev/null || true)"
-    echo "${name:-$1}"
-}
 
-current() {
-    # the effect itself, not the cursor shaders in shaders/fx/cursor/
-    name="$(sed -n 's|^custom-shader = shaders/fx/\([^/]*\)\.glsl$|\1|p' "$state" 2>/dev/null | tail -n 1)"
-    echo "${name:-off}"
-}
+def read_optional(path):
+    try:
+        return path.read_text()
+    except FileNotFoundError:
+        return ""
 
-# Last effect used, if it still exists, else the first one.
-last() {
-    name="$(cat "$last_file" 2>/dev/null || true)"
-    if [ -n "$name" ] && [ -f "$fx_dir/$name.glsl" ]; then
-        echo "$name"
-    else
-        list | head -n 1
-    fi
-}
 
-# Prints the effect after (or before, with "prev") the active one, wrapping
-# around.
-step() {
-    cur="$(current)"
-    names="$(list)"
-    if [ "$1" = prev ]; then
-        names="$(printf '%s\n' "$names" | awk '{ l[NR] = $0 } END { for (i = NR; i > 0; i--) print l[i] }')"
-    fi
-    printf '%s\n' "$names" | awk -v cur="$cur" '
-        NR == 1 { first = $0 }
-        take { print; found = 1; exit }
-        $0 == cur { take = 1 }
-        END { if (!found) print first }'
-}
+def write_atomic(path, text):
+    tmp = tempfile.NamedTemporaryFile(dir=path.parent, mode="w", delete=False)
+    try:
+        with tmp:
+            tmp.write(text)
+        os.replace(tmp.name, path)
+    finally:
+        Path(tmp.name).unlink(missing_ok=True)
 
-apply() {
-    if [ "$1" = off ]; then
-        : >"$state"
-    else
-        [ -f "$fx_dir/$1.glsl" ] || die "unknown effect '$1' (see: ghostty-fx list)"
-        f="$fx_dir/$1.glsl"
-        {
-            # the effect brings its own cursor: drop the default cursor shader,
-            # add the effect's settings and cursor shaders, then the effect
-            echo 'custom-shader ='
-            sed -n 's|^// ghostty-fx-config: *||p' "$f"
-            sed -n 's|^// ghostty-fx-cursor: *\(.*\)$|custom-shader = shaders/fx/\1|p' "$f"
-            printf 'custom-shader = shaders/fx/%s.glsl\n' "$1"
-            # keep animating while unfocused too; only while an effect is on, as
-            # it costs a little CPU per terminal
-            echo 'custom-shader-animation = always'
-        } >"$state"
-        echo "$1" >"$last_file"
-    fi
-    pkill -USR2 -x ghostty || true
-    label "$1"
-}
 
-case "${1:-}" in
-"") label "$(current)" ;;
-list) for id in $(list); do printf '%-16s %s\n' "$id" "$(label "$id")"; done ;;
-next | prev) if [ "$(current)" = off ]; then apply "$(last)"; else apply "$(step "$1")"; fi ;;
-toggle) if [ "$(current)" = off ]; then apply "$(last)"; else apply off; fi ;;
--h | --help) sed -n '2,27s/^# \{0,1\}//p' "$0" ;;
-*) apply "$1" ;;
-esac
+def available():
+    files = {f.stem for f in shaders.glob("*.glsl") if f.is_file()}
+    ordered = read_optional(shaders / "order").splitlines() + sorted(files)
+    return list(dict.fromkeys(name for name in ordered if name in files))
+
+
+def label(name):
+    with (shaders / (name + ".glsl")).open() as shader:
+        first = shader.readline().strip()
+    prefix = "// ghostty-fx:"
+    if first.startswith(prefix):
+        return first[len(prefix):].strip() or name
+    return name
+
+
+def effect_config(name):
+    # Reset the default cursor shader; effect-specific cursors render first.
+    lines = ["custom-shader ="]
+    for line in (shaders / (name + ".glsl")).read_text().splitlines():
+        key, _, value = line.partition(":")
+        if key == "// ghostty-fx-config":
+            lines.append(value.strip())
+        elif key == "// ghostty-fx-cursor":
+            cursor = value.strip()
+            if not (shaders / cursor).is_file():
+                raise ValueError(f"missing cursor shader for {name}: {cursor}")
+            lines.append(f"custom-shader = shaders/fx/{cursor}")
+    lines.extend([f"custom-shader = shaders/fx/{name}.glsl", "custom-shader-animation = always"])
+    return "\n".join(lines) + "\n"
+
+
+def selected():
+    matches = re.findall(r"^custom-shader = shaders/fx/([^/\n]+)\.glsl$", read_optional(state), re.M)
+    return matches[-1] if matches else None
+
+
+def resolve(name, names):
+    if name == "retro-terminal" and name not in names:
+        name = "matrix"
+    return name if name in names else None
+
+
+def main(args):
+    if args in (["-h"], ["--help"]):
+        print(__doc__.strip())
+        return
+    if len(args) > 1:
+        raise ValueError(__doc__.splitlines()[0])
+    names = available()
+    if args == ["list"]:
+        for name in names:
+            print(f"{name:16} {label(name)}")
+        return
+
+    if not args:
+        name = selected()
+        if name and name not in names:
+            print(f"unavailable: {name}")
+        else:
+            print(label(name) if name else "off")
+        return
+
+    # Never unlink the lock: concurrent callers must lock the same inode, even
+    # as fx.conf is replaced for Ghostty's lock-free config reader.
+    with (config / "fx.lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        command = args[0]
+        raw = selected()
+        current = resolve(raw, names)
+        if command == "off" or (command == "toggle" and raw):
+            # While on, fx.conf itself remembers the selection. Save it before
+            # clearing the config so interruption cannot lose that selection.
+            if current:
+                write_atomic(last, current + "\n")
+            write_atomic(state, "")
+            result = "off"
+        else:
+            if command in ("toggle", "next", "prev"):
+                if not names:
+                    raise ValueError(f"no effects installed in {shaders}")
+                if current:
+                    delta = -1 if command == "prev" else 1
+                    name = names[(names.index(current) + delta) % len(names)]
+                else:
+                    name = resolve(read_optional(last).strip(), names) or names[0]
+            else:
+                name = resolve(command, names)
+                if not name:
+                    raise ValueError(f"unknown effect '{command}' (see: ghostty-fx list)")
+            result = label(name)
+            write_atomic(state, effect_config(name))
+
+        reload = subprocess.run(["pkill", "-USR2", "-U", str(os.getuid()), "-x", "ghostty"])
+        if reload.returncode not in (0, 1):  # No running Ghostty is fine.
+            raise ValueError("config saved, but Ghostty reload signal failed")
+        print(result)
+
+
+if __name__ == "__main__":
+    try:
+        main(sys.argv[1:])
+    except (OSError, ValueError) as error:
+        sys.exit(f"ghostty-fx: {error}")
