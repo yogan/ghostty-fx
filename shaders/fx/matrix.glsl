@@ -1,11 +1,14 @@
-// ghostty-fx: Green Monochrome
+// ghostty-fx: Matrix
+// ghostty-fx-config: cursor-style = block
+// ghostty-fx-cursor: cursor/glyphs.glsl
 // Original shader collected from: https://www.shadertoy.com/view/WsVSzV
 // Licensed under Shadertoy's default since the original creator didn't provide any license. (CC BY NC SA 3.0)
 // Slight modifications were made to give a green-ish effect.
 
 // This shader was modified by April Hall (arithefirst)
 // Sourced from https://github.com/m-ahdal/ghostty-shaders/blob/main/retro-terminal.glsl
-// Retro Terminal for ghostty-fx: the Amber CRT shader with a green phosphor
+// Matrix for ghostty-fx (formerly "Retro Terminal", then "Green Monochrome"):
+// the Amber CRT shader with a green phosphor
 // and a later, flatter tube: less curvature, finer scanlines, less bloom, and
 // a little of the window's transparency left. Monochrome: luminance mapped to
 // green, so syntax colors become shades.
@@ -20,7 +23,8 @@ const float SCAN_SIZE = 1.5; // line thickness and spacing, 1.0 = bettercrt, amb
 
 const vec3 PHOSPHOR = vec3(0.25, 1.0, 0.45); // green, slightly toward yellow
 const float BRIGHTNESS = 0.85; // amber: 1.2
-const float BLACK_LEVEL = 0.05; // input brightness that stays black: higher = more contrast
+const float BLACK_LEVEL = 0.07;
+const float TEXT_GAMMA = 0.65; // below 1 lifts dim text (comments) away from the background rain // input brightness that stays black: higher = more contrast
 
 // Analog imperfections, all subtle:
 const float ROLL_STRENGTH = 0.04; // brighter band slowly rolling down the screen
@@ -29,10 +33,10 @@ const float FLICKER = 0.015; // brightness flicker
 const float FLICKER_SPEED = 6.0; // random changes per second
 const float VIGNETTE = 0.3; // how much darker the very edge is, following the curvature
 const float VIGNETTE_WIDTH = 0.15; // fading band, as a fraction of the screen
-const vec3 SCREEN = vec3(0.0, 0.02, 0.01); // unlit phosphor
-const float BG_ALPHA = 0.85; // how solid the background is; 1.0 = opaque
-const float BLOOM_STRENGTH = 0.03; // glow around bright text (amber: 0.06)
-const float BLOOM_RADIUS = 1.5; // in pixels, scales the sample spiral
+const vec3 SCREEN = vec3(0.0, 0.003, 0.0015); // unlit phosphor
+const float BG_ALPHA = 0.97; // how solid the background is; 1.0 = opaque
+const float BLOOM_STRENGTH = 0.05; // glow around bright text (amber: 0.06)
+const float BLOOM_RADIUS = 2.2; // in pixels, scales the sample spiral
 const float BLOOM_THRESHOLD = 0.2; // only brighter pixels glow
 
 // Golden spiral samples, [x, y, weight], weight is inverse of distance (from bloom.glsl).
@@ -109,7 +113,7 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord)
 
     // monochrome green: brightness of the original color
     vec4 src = screen(uv);
-    float l = pow(max(lum(src.rgb) - BLACK_LEVEL, 0.0) / (1.0 - BLACK_LEVEL), 0.8) * BRIGHTNESS;
+    float l = pow(max(lum(src.rgb) - BLACK_LEVEL, 0.0) / (1.0 - BLACK_LEVEL), TEXT_GAMMA) * BRIGHTNESS;
 
     // bloom: add brightness of nearby bright pixels
     vec2 stepUV = vec2(BLOOM_RADIUS) / iResolution.xy;

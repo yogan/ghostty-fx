@@ -1,4 +1,5 @@
 // ghostty-fx: VHS
+// ghostty-fx-cursor: cursor/glitch.glsl
 // Degraded VHS tape + CRT monitor effect for Ghostty
 //
 // Author:  Alex Brinsmead (https://github.com/abrinsmead)

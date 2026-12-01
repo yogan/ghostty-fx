@@ -1,11 +1,14 @@
 // ghostty-fx: Thermal Camera
+// ghostty-fx-config: cursor-style = bar
 // The terminal through an infrared camera, for ghostty-fx (own shader):
 // - "ironbow" false colors: cold black/blue, through purple and orange, hot white,
 // - text is hot and radiates into its surroundings,
 // - slow warm blobs drift over the cool background, heat shimmer wobbles the air,
-// - the cursor is the hottest spot,
+// - a spot-meter crosshair marks the cursor (a thin bar, so the letter stays
+//   readable, a block cursor is inverted); where it moves, it leaves residual
+//   heat that cools down,
 // - low sensor resolution, sensor noise,
-// - viewfinder overlay: corner brackets, crosshair and a color scale.
+// - viewfinder overlay: corner brackets and a color scale.
 
 const float SENSOR_PIXEL = 4.0; // sensor resolution of the background heat, in screen pixels
 const float GLOW = 0.9; // how much heat spreads around text
@@ -14,7 +17,10 @@ const float AMBIENT = 0.1; // background temperature, 0 = black
 const float BLOBS = 0.14; // drifting warm blobs on the background
 const float SHIMMER = 0.0004; // heat shimmer, in screen sizes
 const float NOISE = 0.025; // sensor noise
-const float CURSOR_HEAT = 0.35; // extra heat around the cursor
+const float CURSOR_HEAT = 0.15; // gentle warmth around the cursor
+const float RESIDUE = 0.45; // heat left behind where the cursor was
+const float COOL_DOWN = 0.6; // seconds for the residue to cool to about a third
+const float RETICLE = 0.7; // opacity of the spot-meter crosshair
 const float HUD = 0.35; // opacity of the viewfinder overlay
 const float SCALE_ALPHA = 0.45; // opacity of the color scale
 
@@ -49,11 +55,18 @@ float noise(vec2 p) {
 }
 
 // Heat of the terminal content at a point: how far from the background it is.
+// Inside a block cursor it's inverted: the block is drawn bright with the letter
+// dark, so without this the cell turns into one white blob.
 float heatAt(vec2 uv) {
     vec4 c = texture(iChannel0, uv);
     vec3 rgb = c.rgb + iBackgroundColor * (1.0 - c.a);
     float range = max(distance(iForegroundColor, iBackgroundColor), 0.2);
-    return clamp(distance(rgb, iBackgroundColor) / range, 0.0, 1.0);
+    float h = clamp(distance(rgb, iBackgroundColor) / range, 0.0, 1.0);
+    vec2 q = uv * iResolution.xy;
+    vec4 cur = iCurrentCursor;
+    bool inCursor = cur.z > cur.w * 0.3 // a block, not a thin bar
+        && q.x > cur.x && q.x < cur.x + cur.z && q.y < cur.y && q.y > cur.y - cur.w;
+    return inCursor ? 1.0 - h : h;
 }
 
 // 1 on a line of the given half width (in pixels), 0 elsewhere.
@@ -94,9 +107,20 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord)
     vec2 cd = abs(fragCoord - cursor) - vec2(iCurrentCursor.z, iCurrentCursor.w) * 0.5;
     cursorHeat *= smoothstep(0.0, iCurrentCursor.w * 0.3, max(cd.x, cd.y));
 
+    // residual heat: where the cursor came from stays warm and cools down,
+    // the path in between a little less (like a moving warm object on an IR cam)
+    vec2 prev = iPreviousCursor.xy + vec2(iPreviousCursor.z, -iPreviousCursor.w) * 0.5;
+    float since = iTime - iTimeCursorChange;
+    vec2 ab = cursor - prev;
+    float onPath = clamp(dot(p - prev, ab) / max(dot(ab, ab), 1.0), 0.0, 1.0);
+    float pathDist = length(p - (prev + ab * onPath));
+    float residue = exp(-pathDist / (iCurrentCursor.w * 0.6 + 1.0)) * mix(1.0, 0.4, onPath);
+    residue *= exp(-since / COOL_DOWN) * step(0.5, length(ab));
+
     float temp = AMBIENT + BLOBS * blobs
                + 0.75 * heat + GLOW * glow
                + CURSOR_HEAT * cursorHeat
+               + RESIDUE * residue
                + NOISE * (hash(p + fract(mod(t, 600.0) * 13.0)) - 0.5);
     vec3 color = ironbow(temp);
 
@@ -114,12 +138,6 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord)
     vec2 along = d * inward;
     hud += line(d.y, w) * step(0.0, along.x) * step(along.x, len.x);
     hud += line(d.x, w) * step(0.0, along.y) * step(along.y, len.y);
-    // crosshair in the middle, with a gap
-    vec2 c = q - res * 0.5;
-    float gap = 12.0 * s;
-    float arm = 40.0 * s;
-    hud += line(c.y, w) * step(gap, abs(c.x)) * step(abs(c.x), arm);
-    hud += line(c.x, w) * step(gap, abs(c.y)) * step(abs(c.y), arm);
     // color scale on the right edge
     vec2 barLo = vec2(res.x - m.x - 14.0 * s, res.y * 0.3);
     vec2 barHi = vec2(res.x - m.x - 4.0 * s, res.y * 0.7);
@@ -131,6 +149,21 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord)
         hud += line(mod(q.y - barLo.y, (barHi.y - barLo.y) / 8.0), w);
     }
     color = mix(color, vec3(1.0), clamp(hud, 0.0, 1.0) * HUD);
+
+    // spot-meter crosshair around the cursor: four arms with a gap around the
+    // cell, plus corner ticks, so the letter in the cell stays readable
+    float ch = iCurrentCursor.w;
+    vec2 rc = fragCoord - cursor;
+    float gapX = max(iCurrentCursor.z, ch * 0.5) * 0.5 + ch * 0.6;
+    float gapY = ch * 0.5 + ch * 0.4;
+    float armLen = ch * 2.5;
+    float ret = 0.0;
+    ret += line(rc.y, w) * step(gapX, abs(rc.x)) * step(abs(rc.x), gapX + armLen);
+    ret += line(rc.x, w) * step(gapY, abs(rc.y)) * step(abs(rc.y), gapY + armLen * 0.6);
+    vec2 cornerD = abs(rc) - vec2(gapX, gapY);
+    ret += (line(cornerD.x, w) * step(-ch * 0.25, cornerD.y) * step(cornerD.y, 0.0)
+          + line(cornerD.y, w) * step(-ch * 0.25, cornerD.x) * step(cornerD.x, 0.0));
+    color = mix(color, vec3(1.0), clamp(ret, 0.0, 1.0) * RETICLE);
 
     fragColor = vec4(color, 1.0);
 }

@@ -1,4 +1,5 @@
 // ghostty-fx: Acid
+// ghostty-fx-cursor: cursor/echoes.glsl
 // Psychedelic rainbow for ghostty-fx (own shader):
 // - a dark rainbow plasma flowing behind the text,
 // - text in bright rainbow colors, shifted against the plasma so it stays readable,

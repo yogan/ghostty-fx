@@ -1,4 +1,6 @@
 // ghostty-fx: Game CRT
+// ghostty-fx-config: cursor-style = block
+// ghostty-fx-cursor: cursor/grain.glsl
 // In-game CRT shader
 // Author: sarphiv
 // License: CC BY-NC-SA 4.0

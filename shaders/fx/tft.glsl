@@ -1,4 +1,5 @@
 // ghostty-fx: TFT
+// ghostty-fx-cursor: cursor/ghosting.glsl
 /** Size of TFT "pixels" */
 float resolution = 4.0;
 

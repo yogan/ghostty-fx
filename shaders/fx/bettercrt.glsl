@@ -1,4 +1,6 @@
 // ghostty-fx: Color CRT
+// ghostty-fx-config: cursor-style = block
+// ghostty-fx-cursor: cursor/pulse.glsl
 // Original shader collected from: https://www.shadertoy.com/view/WsVSzV
 // Licensed under Shadertoy's default since the original creator didn't provide any license. (CC BY NC SA 3.0)
 // Slight modifications were made to give a green-ish effect.
