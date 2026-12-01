@@ -1,7 +1,7 @@
 Full-screen effect shaders, switched on demand with `ghostty-fx` (see
 `~/env/bin/ghostty-fx`, bound to Ctrl+Shift+Cmd+Right/Left (next/previous) and Ctrl+Shift+Cmd+E
 (on/off) in
-`.hammerspoon/init.lua`).
+`.hammerspoon/init.lua`), active only while Ghostty is frontmost.
 
 From https://github.com/hackr-sh/ghostty-shaders (commit 6b3e4d1), with a
 `// ghostty-fx: <display name>` first line added. `bettercrt.glsl` and
