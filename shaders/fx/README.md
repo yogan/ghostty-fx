@@ -6,7 +6,7 @@ Full-screen effect shaders, switched on demand with `ghostty-fx` (see
 From https://github.com/hackr-sh/ghostty-shaders (commit 6b3e4d1), with a
 `// ghostty-fx: <display name>` first line added. `bettercrt.glsl` and
 `matrix.glsl` draw their scanlines from the curved position, so the
-lines bend with the screen. Color CRT and Bloom keep the window's alpha, so Ghostty's
+lines bend with the screen. Color CRT and Bloom keep the window's alpha (Advent a little denser), so Ghostty's
 `background-opacity` still applies; VHS adds a muting layer under it. Amber CRT
 and Game CRT are opaque on purpose and fill the background with the terminal's
 background color (`iBackgroundColor`). `matrix.glsl` (formerly `retro-terminal.glsl`) is rewritten as a
@@ -15,7 +15,9 @@ milder, green variant of `amber-crt.glsl`. `amber-crt.glsl` is our own variant o
 header, where the authors gave them.
 
 Own shaders, not based on that repo: `acid.glsl` (psychedelic rainbow plasma
-with neon glow) and `thermal.glsl` (infrared camera with viewfinder).
+with neon glow), `thermal.glsl` (infrared camera with viewfinder) and
+`advent.glsl` (Advent of Code navy with snow, twinkling gold stars and fairy
+lights along the top, all behind the text; text keeps its colors).
 
 Each effect brings its own cursor instead of the default cursor shader
 (`../manga_frozen.glsl`): `// ghostty-fx-cursor:` lines name shaders from
@@ -32,6 +34,7 @@ settings:
 | VHS | `glitch`: torn lines, static, inverted and color-shifted blocks scattered along the path; bigger jumps break more, longer, and the breaks hop around |
 | Acid | `echoes`: rainbow outlines trailing the cursor |
 | Thermal Camera | thin bar, spot-meter crosshair, residual heat (in `thermal.glsl`) |
+| Advent | gold block; small gold `stars` pop out and fall on moves, long jumps leave a trail of sparkles |
 
 `order` sets the rotation order (one id per line); shaders not listed there
 come after, alphabetically.
