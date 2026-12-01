@@ -6,7 +6,7 @@ Full-screen effect shaders, switched on demand with `ghostty-fx` (see
 From https://github.com/hackr-sh/ghostty-shaders (commit 6b3e4d1), with a
 `// ghostty-fx: <display name>` first line added. `bettercrt.glsl` and
 `matrix.glsl` draw their scanlines from the curved position, so the
-lines bend with the screen. CRT, TFT and Bloom keep the window's alpha, so Ghostty's
+lines bend with the screen. Color CRT and Bloom keep the window's alpha, so Ghostty's
 `background-opacity` still applies; VHS adds a muting layer under it. Amber CRT
 and Game CRT are opaque on purpose and fill the background with the terminal's
 background color (`iBackgroundColor`). `matrix.glsl` (formerly `retro-terminal.glsl`) is rewritten as a
@@ -25,11 +25,10 @@ settings:
 | Effect | Cursor |
 |---|---|
 | Bloom | `teleport`: dissolves and beams in on jumps, shimmers when typing |
-| Color CRT | block with a soft glow that follows the cursor's blinking, in any app (`pulse`), and a faint ghost on moves |
+| Color CRT | block with a soft glow that follows the cursor's blinking, in any app, a faint ghost on moves, and a phosphor wireframe of the cursor sweeping to the new position on longer ones (`pulse`) |
 | Game CRT | block, sprays a cloud of flickering signal `grain` along the path |
 | Matrix | block, glyph rain: a faint rain falls in the background all the time; typed characters form and start a new, brighter stream; after jumps the new cell forms and new streams appear around it, closest first (`glyphs`) |
 | Amber Monochrome | block that switches off and on like an old tube (`power`) |
-| TFT | `ghosting`: the old cell switches off in steps, like a slow LCD, plus a thin fading streak on longer moves |
 | VHS | `glitch`: torn lines, static, inverted and color-shifted blocks scattered along the path; bigger jumps break more, longer, and the breaks hop around |
 | Acid | `echoes`: rainbow outlines trailing the cursor |
 | Thermal Camera | thin bar, spot-meter crosshair, residual heat (in `thermal.glsl`) |
