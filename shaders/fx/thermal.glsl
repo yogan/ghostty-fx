@@ -97,7 +97,7 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord)
     float temp = AMBIENT + BLOBS * blobs
                + 0.75 * heat + GLOW * glow
                + CURSOR_HEAT * cursorHeat
-               + NOISE * (hash(p + fract(t * 13.0)) - 0.5);
+               + NOISE * (hash(p + fract(mod(t, 600.0) * 13.0)) - 0.5);
     vec3 color = ironbow(temp);
 
     // viewfinder overlay, in screen pixels

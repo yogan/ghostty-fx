@@ -162,7 +162,7 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord)
     // Skip short moves (typing): require a jump of more than ~2 cell heights (height, since a bar cursor is thin)
     float minJump = currentCursor.w * 2.0;
     if (moveDistance > minJump && progress < 1.0) {
-        float seed = iTimeCursorChange;
+        float seed = mod(iTimeCursorChange, 600.0); // small: big times lose float precision
 
         vec2 dir = normalize(centerCC - centerCP);
         vec2 perp = vec2(-dir.y, dir.x);
@@ -187,7 +187,7 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord)
         vec3 glow = neon * iG * 0.8 + NEON_FRINGE_A * iR * 0.5 + NEON_FRINGE_B * iB * 0.5;
 
         // Sparkles: random twinkling pixels close to the lines
-        float sparkle = step(0.97, hash(floor(vu * 300.0) + floor(iTime * 40.0)));
+        float sparkle = step(0.97, hash(floor(vu * 300.0) + floor(mod(iTime, 600.0) * 40.0)));
         glow += vec3(1.0) * sparkle * clamp((flowG - 0.3) * 0.5, 0.0, 1.0);
 
         // Additive blend, alpha only where light is drawn (keeps background-opacity)

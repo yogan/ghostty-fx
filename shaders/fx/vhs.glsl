@@ -81,21 +81,21 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
 
     wuv.x += (sin(wuv.y * 40.0 + iTime * 0.5) * 0.000375
             + sin(wuv.y * 80.0 + iTime * 0.2) * 0.0001875
-            + (hash(vec2(floor(fragCoord.y), floor(iTime * 20.0))) - 0.5) * 0.0006) * DISTORTION;
+            + (hash(vec2(floor(fragCoord.y), floor(mod(iTime, 600.0) * 20.0))) - 0.5) * 0.0006) * DISTORTION;
 
     // Tracking band
     float tracking_y = fract(iTime * 0.04);
     float band = smoothstep(0.05, 0.0, min(abs(wuv.y - tracking_y), 1.0 - abs(wuv.y - tracking_y)));
-    float h_offset = band * (hash(vec2(floor(fragCoord.y * 0.5), iTime * 3.0)) - 0.5) * 0.006 * DISTORTION;
+    float h_offset = band * (hash(vec2(floor(fragCoord.y * 0.5), mod(iTime, 600.0) * 3.0)) - 0.5) * 0.006 * DISTORTION;
 
     // Static burst (5s window every ~30s)
-    float burst_cycle = floor(iTime / 30.0);
+    float burst_cycle = floor(mod(iTime, 600.0) / 30.0);
     float burst_start = hash(vec2(burst_cycle, 88.0)) * 25.0;
     float burst_time = mod(iTime, 30.0);
     bool burst_active = burst_time > burst_start && burst_time < burst_start + 5.0;
 
     // Frame jump (burst-only)
-    float jump_seed = floor(iTime * 2.0);
+    float jump_seed = floor(mod(iTime, 600.0) * 2.0);
     float jump_offset = burst_active ? (hash(vec2(jump_seed, 11.3)) - 0.5) * 0.08 * DISTORTION : 0.0;
 
     vec2 sample_uv = fract(wuv + vec2(h_offset, jump_offset));
@@ -132,10 +132,10 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
 
     if (jump_offset == 0.0 && wuv.y > 0.97) {
         float hs = smoothstep(0.98, 1.0, wuv.y);
-        color += hs * (hash(vec2(fragCoord.x, floor(iTime * 15.0))) * 2.0 - 1.0) * 0.15 * TAPE_WEAR;
+        color += hs * (hash(vec2(fragCoord.x, floor(mod(iTime, 600.0) * 15.0))) * 2.0 - 1.0) * 0.15 * TAPE_WEAR;
     }
 
-    float dr = floor(fragCoord.y / 3.0), dt = floor(iTime * 10.0);
+    float dr = floor(fragCoord.y / 3.0), dt = floor(mod(iTime, 600.0) * 10.0);
     if (hash(vec2(dr, dt)) > 1.0 - 0.003 * TAPE_WEAR) {
         float dx = hash(vec2(dr, dt + 1.0));
         if (wuv.x > dx && wuv.x < dx + hash(vec2(dr, dt + 2.0)) * 0.15)
