@@ -16,13 +16,13 @@
 // - Removed tint
 // - Made the boundaries match ghostty's background color
 
-float warp = 0.15; // simulate curvature of CRT monitor (bettercrt: 0.25, amber: 0.35)
+float warp = 0.15; // simulate curvature of CRT monitor (crt-color: 0.25, crt-amber: 0.35)
 float scan = 0.50; // simulate darkness between scanlines
-const float SCAN_STRENGTH = 0.35; // bettercrt: 0.25, amber: 0.45
-const float SCAN_SIZE = 1.5; // line thickness and spacing, 1.0 = bettercrt, amber: 2.0
+const float SCAN_STRENGTH = 0.35; // crt-color: 0.25, crt-amber: 0.45
+const float SCAN_SIZE = 1.5; // line thickness and spacing, 1.0 = crt-color, crt-amber: 2.0
 
 const vec3 PHOSPHOR = vec3(0.25, 1.0, 0.45); // green, slightly toward yellow
-const float BRIGHTNESS = 0.85; // amber: 1.2
+const float BRIGHTNESS = 0.85; // crt-amber: 1.2
 const float BLACK_LEVEL = 0.07;
 const float TEXT_GAMMA = 0.65; // below 1 lifts dim text (comments) away from the background rain // input brightness that stays black: higher = more contrast
 
@@ -35,7 +35,7 @@ const float VIGNETTE = 0.3; // how much darker the very edge is, following the c
 const float VIGNETTE_WIDTH = 0.15; // fading band, as a fraction of the screen
 const vec3 SCREEN = vec3(0.0, 0.003, 0.0015); // unlit phosphor
 const float BG_ALPHA = 0.97; // how solid the background is; 1.0 = opaque
-const float BLOOM_STRENGTH = 0.05; // glow around bright text (amber: 0.06)
+const float BLOOM_STRENGTH = 0.05; // glow around bright text (crt-amber: 0.06)
 const float BLOOM_RADIUS = 2.2; // in pixels, scales the sample spiral
 const float BLOOM_THRESHOLD = 0.2; // only brighter pixels glow
 

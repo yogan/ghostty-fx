@@ -1,11 +1,11 @@
-// ghostty-fx cursor: gold stars (Advent)
+// ghostty-fx cursor: gold stars (Advent of Code)
 // Every move earns a star or two: small gold stars pop out of the top of the
 // cell the cursor lands on, tumble up and fall back with a little gravity, twinkling as
 // they fade. Typing gives one or two small ones, other moves a handful, and
 // long jumps also leave a trail of sparkles along the way, lit one after the
 // other from the old position to the new one. The cell itself stays as drawn,
-// so the letter under the cursor stays readable. Runs before Advent, which
-// adds its glow to the stars.
+// so the letter under the cursor stays readable. Runs before Advent of Code,
+// which adds its glow to the stars.
 
 const float DURATION = 0.85; // seconds a star lives
 const float TYPING_DURATION = 0.5; // for the small typing stars

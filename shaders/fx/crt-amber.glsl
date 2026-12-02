@@ -1,4 +1,4 @@
-// ghostty-fx: Amber Monochrome
+// ghostty-fx: Amber CRT
 // ghostty-fx-config: cursor-style = block
 // ghostty-fx-cursor: cursor/power.glsl
 // Original shader collected from: https://www.shadertoy.com/view/WsVSzV
@@ -10,15 +10,15 @@
 // Amber variant for ghostty-fx: monochrome amber phosphor, like an old
 // amber terminal (luminance mapped to amber, so syntax colors become shades),
 // with phosphor bloom (sampling pattern from bloom.glsl by qwerasd205),
-// more curvature and stronger scanlines than bettercrt.
+// more curvature and stronger scanlines than crt-color.
 // Changes made (bettercrt):
 // - Removed tint
 // - Made the boundaries match ghostty's background color
 
-float warp = 0.35; // simulate curvature of CRT monitor (bettercrt: 0.25)
+float warp = 0.35; // simulate curvature of CRT monitor (crt-color: 0.25)
 float scan = 0.50; // simulate darkness between scanlines
-const float SCAN_STRENGTH = 0.45; // bettercrt: 0.25
-const float SCAN_SIZE = 2.0; // line thickness and spacing, 1.0 = bettercrt
+const float SCAN_STRENGTH = 0.45; // crt-color: 0.25
+const float SCAN_SIZE = 2.0; // line thickness and spacing, 1.0 = crt-color
 
 const vec3 AMBER = vec3(1.0, 0.69, 0.0);
 const vec3 SCREEN = vec3(0.035, 0.02, 0.0); // unlit phosphor; the effect is opaque on purpose

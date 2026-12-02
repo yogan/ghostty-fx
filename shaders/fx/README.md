@@ -4,19 +4,21 @@ Full-screen effect shaders, switched on demand with `ghostty-fx` (see
 `.hammerspoon/init.lua`), active only while Ghostty is frontmost.
 
 From https://github.com/hackr-sh/ghostty-shaders (commit 6b3e4d1), with a
-`// ghostty-fx: <display name>` first line added. `bettercrt.glsl` and
+`// ghostty-fx: <display name>` first line added, and renamed to our
+`crt-<type>` ids: `crt-color.glsl` was `bettercrt.glsl`, `crt-game.glsl` was
+`in-game-crt.glsl`. `crt-color.glsl` and
 `matrix.glsl` draw their scanlines from the curved position, so the
-lines bend with the screen. Color CRT and Bloom keep the window's alpha (Advent a little denser), so Ghostty's
+lines bend with the screen. Color CRT and Bloom keep the window's alpha (Advent of Code a little denser), so Ghostty's
 `background-opacity` still applies; VHS adds a muting layer under it. Amber CRT
 and Game CRT are opaque on purpose and fill the background with the terminal's
 background color (`iBackgroundColor`). `matrix.glsl` (formerly `retro-terminal.glsl`) is rewritten as a
-milder, green variant of `amber-crt.glsl`. `amber-crt.glsl` is our own variant of
-`bettercrt.glsl`. Licenses and credits are in each file's
+milder, green variant of `crt-amber.glsl`. `crt-amber.glsl` is our own variant
+of `crt-color.glsl`. Licenses and credits are in each file's
 header, where the authors gave them.
 
 Own shaders, not based on that repo: `acid.glsl` (psychedelic rainbow plasma
 with neon glow), `thermal.glsl` (infrared camera with viewfinder) and
-`advent.glsl` (Advent of Code navy with snow, twinkling gold stars and fairy
+`aoc.glsl` (Advent of Code navy with snow, twinkling gold stars and fairy
 lights along the top, all behind the text; text keeps its colors).
 
 Each effect brings its own cursor instead of the default cursor shader
@@ -30,11 +32,11 @@ settings:
 | Color CRT | block with a soft glow that follows the cursor's blinking, in any app, a faint ghost on moves, and a phosphor wireframe of the cursor sweeping to the new position on longer ones (`pulse`) |
 | Game CRT | block, sprays a cloud of flickering signal `grain` along the path |
 | Matrix | block, glyph rain: a faint rain falls in the background all the time; typed characters form and start a new, brighter stream; after jumps the new cell forms and new streams appear around it, closest first (`glyphs`) |
-| Amber Monochrome | block that switches off and on like an old tube (`power`) |
+| Amber CRT | block that switches off and on like an old tube (`power`) |
 | VHS | `glitch`: torn lines, static, inverted and color-shifted blocks scattered along the path; bigger jumps break more, longer, and the breaks hop around |
 | Acid | `echoes`: rainbow outlines trailing the cursor |
 | Thermal Camera | thin bar, spot-meter crosshair, residual heat (in `thermal.glsl`) |
-| Advent | gold block; small gold `stars` pop out and fall on moves, long jumps leave a trail of sparkles |
+| Advent of Code | gold block; small gold `stars` pop out and fall on moves, long jumps leave a trail of sparkles |
 
 `order` sets the rotation order (one id per line); shaders not listed there
 come after, alphabetically.

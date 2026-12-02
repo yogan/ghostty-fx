@@ -1,4 +1,4 @@
-// ghostty-fx: Advent
+// ghostty-fx: Advent of Code
 // ghostty-fx-config: cursor-color = #ffff66
 // ghostty-fx-config: cursor-text = #0f0f23
 // ghostty-fx-cursor: cursor/stars.glsl

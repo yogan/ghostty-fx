@@ -76,8 +76,6 @@ def selected():
 
 
 def resolve(name, names):
-    if name == "retro-terminal" and name not in names:
-        name = "matrix"
     return name if name in names else None
 
 

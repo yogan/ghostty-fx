@@ -1,4 +1,4 @@
-// ghostty-fx cursor: power on/off (Amber Monochrome)
+// ghostty-fx cursor: power on/off (Amber CRT)
 // Like an old tube switching on and off: where the cursor leaves, it collapses
 // into a bright horizontal line and then a dot; where it lands, it opens up
 // from a line into the full cell.
