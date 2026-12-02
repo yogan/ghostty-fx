@@ -18,8 +18,10 @@ header, where the authors gave them.
 
 Own shaders, not based on that repo: `acid.glsl` (psychedelic rainbow plasma
 with neon glow), `thermal.glsl` (infrared camera with viewfinder) and
-`aoc.glsl` (Advent of Code navy with snow, twinkling gold stars and fairy
-lights along the top, all behind the text; text keeps its colors).
+`aoc.glsl` (Advent of Code navy with snow that piles up along the bottom and
+melts back to a thin base each hour by the wall clock, dipping below text,
+twinkling gold stars and glass fairy lights filling the top row, all behind the
+text; text keeps its colors).
 
 Each effect brings its own cursor instead of the default cursor shader
 (`../manga_frozen.glsl`): `// ghostty-fx-cursor:` lines name shaders from

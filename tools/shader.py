@@ -90,6 +90,7 @@ def preview(args):
     values = dict(
         iResolution=(width, height, 1),
         iTime=args.time,
+        iDate=(2026, 12, 1, args.time % 86400),  # the clock doubles as time of day
         iTimeCursorChange=args.time - args.age,
         iCurrentCursor=cursor,
         iPreviousCursor=previous,
