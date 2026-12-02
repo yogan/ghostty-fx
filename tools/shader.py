@@ -29,8 +29,31 @@ layout(location = 0) out vec4 result;
 FOOTER = "\nvoid main() { mainImage(result, gl_FragCoord.xy); }\n"
 
 
+def cell_height_mismatch():
+    """aoc.glsl mirrors adjust-cell-height as CELL_HEIGHT: a message if they differ."""
+    config = (SHADERS.parent / "config").read_text()
+    shader = (SHADERS / "fx" / "aoc.glsl").read_text()
+    setting = re.findall(r"^\s*adjust-cell-height\s*=\s*(\S*)", config, re.M)
+    value = setting[-1] if setting else ""  # the last one wins, as in Ghostty
+    const = re.search(r"^const float CELL_HEIGHT = ([0-9.]+);", shader, re.M)
+    if not const:
+        return "aoc.glsl: CELL_HEIGHT not found"
+    if value and not value.endswith("%"):
+        return f"config: adjust-cell-height = {value} is in pixels; aoc.glsl's CELL_HEIGHT needs a percentage"
+    expected = 1 + (float(value[:-1]) / 100 if value else 0)
+    if abs(float(const[1]) - expected) > 1e-6:
+        return (f"aoc.glsl: CELL_HEIGHT = {const[1]}, but config's adjust-cell-height = "
+                f"{value or 'unset'} needs {expected:g}")
+    return None
+
+
 def check(files):
     failures = 0
+    if not files:
+        mismatch = cell_height_mismatch()
+        if mismatch:
+            print(mismatch, flush=True)
+            failures += 1
     with tempfile.TemporaryDirectory() as tmp:
         for path in files or sorted(SHADERS.rglob("*.glsl")):
             print(path, flush=True)

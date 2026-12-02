@@ -40,6 +40,10 @@ const float CHASE = 1.6; // chase steps per second
 // The lights fill the top row (tmux's status bar): sizes are in row heights,
 // measured from the cursor, so they follow the font size.
 const float FALLBACK_ROW = 44.0; // row height in pixels while the cursor gives none
+// Ghostty's adjust-cell-height (8% in ../../config): rows grow by it, while the
+// cursor keeps the font's height, centered in its cell. Keep it in step:
+// tools/shader.py check compares the two.
+const float CELL_HEIGHT = 1.08;
 const float LIGHT_SPACING = 1.5; // between bulbs
 const float WIRE_Y = 0.05; // wire's highest point, below the row's top
 const float SAG = 0.16; // how far the wire sags between bulbs
@@ -84,14 +88,19 @@ float snowLayer(vec2 frag, float size, float speed, float radius, float density,
 }
 
 // Height of one terminal row and where the rows start (the top padding), from
-// the cursor: block and bar span the whole cell, an underline is a cell wide.
+// the cursor. Block and bar keep the font's height, centered in a cell that
+// adjust-cell-height made taller: the row is that height scaled and rounded to
+// whole pixels as Ghostty does, exact, so the top found from any row agrees.
+// An underline is a cell wide, its bottom a rough row edge.
 vec2 rowGrid() {
-    float h = iCurrentCursor.w;
-    if (iCurrentCursorStyle == CURSORSTYLE_UNDERLINE) h = iCurrentCursor.z * 2.2;
+    bool under = iCurrentCursorStyle == CURSORSTYLE_UNDERLINE;
+    float h = under ? iCurrentCursor.z * 2.2 : iCurrentCursor.w;
     if (h < 8.0 || h > 300.0) return vec2(FALLBACK_ROW, 4.0);
-    float top = mod(iCurrentCursor.y, h); // the cursor's bottom lies on a row edge
-    if (top > 0.5 * h) top -= h;
-    return vec2(h, max(top, 0.0));
+    float row = under ? h : floor(h * CELL_HEIGHT + 0.5);
+    float bottom = under ? iCurrentCursor.y : iCurrentCursor.y - 0.5 * (h - row);
+    float top = mod(bottom, row);
+    if (top > 0.5 * row) top -= row;
+    return vec2(row, max(top, 0.0));
 }
 
 // How much content covers a bulb and its halo: any text, icon or bright panel
