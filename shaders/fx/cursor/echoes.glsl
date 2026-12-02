@@ -36,7 +36,13 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord)
     vec2 halfSize = vec2(max(c.z, c.w * 0.5), c.w) * 0.5;
 
     vec3 light = vec3(0.0);
-    for (int i = 0; i < ECHOES; i++) {
+    // The echoes lie along the path, at most this far out (largest box,
+    // wobble and outline): pixels beyond skip them.
+    vec2 ab = cc - pc;
+    vec2 toPath = fragCoord - pc;
+    float fromPath = length(toPath - ab * clamp(dot(toPath, ab) / dot(ab, ab), 0.0, 1.0));
+    float reach = length(halfSize) * (1.0 + GROW * float(ECHOES - 1)) * 1.1 + c.w * 0.15 + LINE + 2.0;
+    for (int i = 0; i < (fromPath < reach ? ECHOES : 0); i++) {
         float fi = float(i);
         float te = t - fi * LAG; // this echo's own time
         if (te < 0.0) continue;

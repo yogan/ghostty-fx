@@ -76,6 +76,12 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord)
     vec2 ab = cc - pc;
     vec2 perp = normalize(vec2(-ab.y, ab.x) + 1e-4);
     int siteCount = typing ? 1 : int(float(SITES) * size * size + 2.0);
+    // A site strays at most this far from the path (scatter, hops and its own
+    // half size): pixels beyond skip the sites without computing any.
+    float reach = cell * (size * (SCATTER * 1.12 + DANCE * 1.42) + (8.0 * size + 1.0) * 0.5 + 0.5) + 1.0;
+    vec2 toPath = q - pc;
+    float fromPath = length(toPath - ab * clamp(dot(toPath, ab) / max(dot(ab, ab), 1e-4), 0.0, 1.0));
+    if (fromPath > reach) siteCount = 0;
     for (int i = 0; i < SITES; i++) {
         if (i >= siteCount) break;
         float fi = float(i);

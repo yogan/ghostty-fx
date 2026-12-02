@@ -76,7 +76,10 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord)
     float speed = SPEED * cell * (typing ? 0.6 : 1.0);
 
     vec3 light = vec3(0.0);
-    if (t < life) {
+    // how far any star can be from the top of the cell by now, plus its size
+    // and halo: pixels beyond that skip the burst without computing a star
+    float reach = 1.2 * speed * t + 0.5 * GRAVITY * cell * t * t + 1.1 * size + 16.0;
+    if (t < life && distance(fragCoord, cc - vec2(0.0, cell * 0.5)) < reach) {
         float k = t / life;
         for (int i = 0; i < BURST; i++) {
             if (i >= count) break;
@@ -85,10 +88,13 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord)
             float a = mix(-1.1, 1.1, (float(i) + hash(h)) / float(count));
             vec2 v = vec2(sin(a), -cos(a)) * speed * mix(0.6, 1.2, hash(h + 3.1));
             vec2 pos = cc - vec2(0.0, cell * 0.5) + v * t + vec2(0.0, 0.5 * GRAVITY * cell * t * t);
+            float r = size * mix(0.7, 1.1, hash(h + 7.3)) * (1.0 - 0.4 * k);
+            // the star lies within r of pos, and its halo is below half a
+            // level of 255 farther than 16 pixels out: skip it there
+            if (distance(fragCoord, pos) > r + 16.0) continue;
             float spin = (hash(h + 5.7) - 0.5) * 8.0 * t;
             vec2 q = mat2(cos(spin), -sin(spin), sin(spin), cos(spin)) * (fragCoord - pos);
             q.y = -q.y; // point up on screen
-            float r = size * mix(0.7, 1.1, hash(h + 7.3)) * (1.0 - 0.4 * k);
             float d = sdStar5(q, r, 0.45);
             float shape = (1.0 - smoothstep(-0.5, 0.7, d)) + exp(-max(d, 0.0) / 3.0) * 0.35;
             float twinkle = 0.75 + 0.25 * sin(t * 40.0 + float(i) * 2.1);
@@ -97,7 +103,11 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord)
     }
 
     // trail of sparkles along long jumps, lit from old to new
-    if (length(move) > LONG_JUMP * cell) {
+    // ... and the trail: sparkles lie within the jitter of the path
+    vec2 toPath = fragCoord - pc;
+    float along = clamp(dot(toPath, move) / dot(move, move), 0.0, 1.0);
+    float fromPath = length(toPath - move * along);
+    if (length(move) > LONG_JUMP * cell && fromPath < cell * (0.57 + 11.0 * 0.35)) {
         for (int j = 0; j < TRAIL; j++) {
             float f = (float(j) + 0.5) / float(TRAIL);
             float tj = t - f * TRAIL_SWEEP;
@@ -105,7 +115,10 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord)
             vec2 jitter = (vec2(hash(vec2(f, seed)), hash(vec2(seed, f))) - 0.5) * cell * 0.8;
             vec2 pos = mix(pc, cc, f) + jitter;
             float k = tj / TRAIL_FADE;
-            light += GOLD * sparkle(fragCoord - pos, cell * 0.35 * (1.0 - 0.5 * k)) * (1.0 - k) * 0.8;
+            float sz = cell * 0.35 * (1.0 - 0.5 * k);
+            // the arms fade below half a level of 255 beyond 11 sizes
+            if (distance(fragCoord, pos) > 11.0 * sz) continue;
+            light += GOLD * sparkle(fragCoord - pos, sz) * (1.0 - k) * 0.8;
         }
     }
 
