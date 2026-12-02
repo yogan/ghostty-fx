@@ -58,3 +58,20 @@ uv run --with moderngl --with pillow tools/shader.py preview matrix /tmp/matrix.
 - **Input is positions, not keystrokes:** Enter, Home, scrolling or a tmux pane switch can resemble a long jump on one row. Keep those responses bounded. Keep text at its original coordinates in reading-oriented presets: moving pixels doesn’t move mouse hit targets. Runtime padding only applies to new terminals in Ghostty 1.4.
 - **Time:** try `--time 3` and the default `1000003`. Bound hash seeds *before* multiplying by frame rate; use a stable hash (see `cursor/glyphs.glsl`). Compute animation age from the original timestamps. Wrapping the seed does not recover the precision of the clock itself.
 - **Light and text:** for glass, keep empty pixels transparent and use premultiplied RGBA. For an opaque preset, composite over `iBackgroundColor` before recoloring, so empty shell cells don’t become black. Preserve the letter under a lit block, and test the dark blink phase: the app can draw the cursor itself.
+
+## Performance
+
+While an effect is on, every Ghostty window redraws at the display's rate (120 Hz here), focused or not (`custom-shader-animation = always`), and WindowServer blends the glass behind each new frame. That redrawing costs about as much as a cheap effect, before the effect does anything: on an M4 Pro with two windows, GPU utilization was 36% with effects off, 52% for an effect that changes nothing, and 68% for Advent of Code.
+
+```sh
+uv run --with moderngl --with pillow tools/shader.py bench                 # all presets, offline
+uv run --with moderngl --with pillow tools/shader.py bench aoc --age 0.1   # just after a cursor move
+uv run --with moderngl --with pillow tools/shader.py bench --image shot.png
+python3 tools/shader.py measure blank aoc off                              # live, about 25 s each
+```
+
+`bench` times each preset's whole chain (cursor stages, then the effect) on the GPU with timer queries, at three times the preview's size or on a screenshot of a real window (`--image`, which matters for effects that look at text). It defaults to an idle cursor; `--age 0.1` times the cursor animations. It reads back a pixel of every frame: a frame nobody reads may be skipped by the driver and then measures as nearly free. Its numbers come from OpenGL and rank presets; Ghostty renders with Metal.
+
+`measure` switches the running Ghostty through `ghostty-fx`, waits for it to settle, samples the GPU utilization macOS reports (what Activity Monitor and Stats show) and switches back. `blank` is an effect that changes nothing, created only for the run, so the difference to it is the effect's own cost. Keep Ghostty in front meanwhile; Hammerspoon turns effects off when it is not. Utilization overstates small loads, since the GPU clocks down when it is lightly used.
+
+What costs: reads of the screen texture inside per-pixel loops (glow, blur, looking for text around a pixel). Skip them where the result does not show (on text, far from text, outside a strip), sample fewer points, and avoid searches that every pixel of a column repeats. Arithmetic per pixel is cheap next to that, and so is a cursor shader that returns early while the cursor rests.
