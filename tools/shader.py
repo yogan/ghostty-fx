@@ -47,12 +47,58 @@ def cell_height_mismatch():
     return None
 
 
+def display_p3(hex_color):
+    """An sRGB color as Ghostty hands it to shaders: converted to Display P3, 0-255, unrounded."""
+
+    def linear(c):
+        return c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4
+
+    def encode(c):
+        c = min(max(c, 0.0), 1.0)
+        return 255 * (12.92 * c if c <= 0.0031308 else 1.055 * c ** (1 / 2.4) - 0.055)
+
+    srgb_to_p3 = [
+        [0.8224621, 0.1775380, 0.0],
+        [0.0331941, 0.9668058, 0.0],
+        [0.0170827, 0.0723974, 0.9105199],
+    ]
+    rgb = [linear(int(hex_color[i:i + 2], 16) / 255) for i in (0, 2, 4)]
+    return [encode(sum(m * c for m, c in zip(row, rgb))) for row in srgb_to_p3]
+
+
+def marker_mismatches():
+    """aoc.glsl lists its glow markers as P3 values: messages for any that are off.
+
+    Each must be what its hex arrives as, and stay a few steps from the theme
+    color it imitates, so a half covered pixel of either is still told apart.
+    """
+    shader = (SHADERS / "fx" / "aoc.glsl").read_text()
+    rows = re.findall(
+        r"vec3\(([\d.]+), ([\d.]+), ([\d.]+)\),? // #([0-9a-f]{6}) = \w+ #([0-9a-f]{6})", shader
+    )
+    if not rows:
+        return ["aoc.glsl: no glow markers found"]
+    problems = []
+    for *table, marker, theme in rows:
+        p3 = display_p3(marker)
+        if any(abs(float(t) - c) > 0.01 for t, c in zip(table, p3)):
+            shown = ", ".join(f"{c:.2f}" for c in p3)
+            problems.append(f"aoc.glsl: #{marker} arrives as ({shown}), the table says ({', '.join(table)})")
+        apart = max(abs(c - t) for c, t in zip(p3, display_p3(theme)))
+        if apart < 4:
+            problems.append(f"aoc.glsl: #{marker} is only {apart:.1f} steps from #{theme}; it needs 4")
+    return problems
+
+
 def check(files):
     failures = 0
     if not files:
         mismatch = cell_height_mismatch()
         if mismatch:
             print(mismatch, flush=True)
+            failures += 1
+        for problem in marker_mismatches():
+            print(problem, flush=True)
             failures += 1
     with tempfile.TemporaryDirectory() as tmp:
         for path in files or sorted(SHADERS.rglob("*.glsl")):

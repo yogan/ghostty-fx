@@ -19,6 +19,8 @@
 // window navy, a little denser than Ghostty's background-opacity (BG_TINT).
 // The navy only applies on a dark theme; on a light one the snow is
 // drawn darker so it stays visible.
+// - marked text glows like the site's title and keywords (GLOW, see
+//   "Glowing text" below).
 
 const vec3 NAVY = vec3(0.059, 0.059, 0.137); // #0f0f23
 const vec3 GOLD = vec3(1.0, 1.0, 0.4); // #ffff66
@@ -200,6 +202,192 @@ float sparkle(vec2 d, float size) {
     return arms + exp(-length(d) / (size * 0.25)) * 0.6;
 }
 
+// Glowing text, as on the site, whose green title and bright keywords have a
+// text-shadow in their own color: only for text the apps mark (tmux, fish,
+// nvim, Claude's statusline). A shader sees only pixels, so the marking is by
+// color: a marker is a theme color moved a few steps in blue, which looks the
+// same. Ghostty converts colors to Display P3 before shaders see them, so
+// MARKERS holds what each marker arrives as; tools/shader.py check recomputes
+// them from the hex in each comment, and that they stay apart from the color
+// they imitate. Ghostty blends a letter's edges into its background along a
+// straight line, so a pixel on the line from its background to a marker is
+// that much covered by marked text: round letters and thin strokes glow as
+// much as straight stems. The few steps keep the marker's line apart from
+// its theme color's, also for half covered pixels.
+// The glow costs about as much GPU power as the rest of this effect
+// together: 290 to 600 mW more on an M4 Pro, depending on the screen (see
+// fx/README.md, Performance). false switches it off, and the compiler then
+// leaves all of it out.
+const bool GLOW = true;
+const int MARKER_COUNT = 5;
+const vec3 MARKERS[MARKER_COUNT] = vec3[](
+    vec3(178.86, 225.31, 172.27), // #a6e3a7 = green #a6e3a1: tmux session, Claude's cost and context
+    vec3(206.64, 213.71, 246.93), // #cdd6fa = text #cdd6f4: tmux's active tab, fish commands
+    vec3(145.85, 178.78, 238.74), // #89b4f4 = blue #89b4fa: nvim functions
+    vec3(245.12, 226.81, 186.16), // #f9e2b5 = yellow #f9e2af: nvim types
+    vec3(182.47, 189.70, 242.92)  // #b4bef8 = lavender #b4befe: Claude's project directory
+);
+const float MARK_FIT = 1.2; // how far off the line a pixel may be, in steps of 255
+const float MARK_MIN = 0.3; // coverage below which a marker and its theme color look alike
+// Like the site's two shadows (0 0 2px, 0 0 5px at its 13px font): a tight
+// glow, in pixels, and a wider soft one, in rows.
+const float GLOW_NEAR = 1.0; // sigma of the tight glow, in pixels
+const float GLOW_FAR = 0.11; // sigma of the wide glow, in rows
+const float GLOW_NEAR_GAIN = 0.45; // strength of the tight glow
+const float GLOW_FAR_GAIN = 0.6; // strength of the wide glow
+const float TEXT_LUM = 0.65; // a letter's brightness where it covers a pixel
+// The tight glow reads the 21 pixels of a 5x5 square but its corners: exact,
+// and sharp at the edge of a letter. The wide one reads a spiral that covers
+// its disc evenly; the four pixels of a 2x2 block read different taps of it
+// and add them up (see quadSum), so each pixel gets four times as many: dense
+// enough that a letter's copies merge, without the grain a random pattern
+// leaves, and its blocks don't show in a glow this soft.
+const int FAR_TAPS = 16;
+
+// One texel, unfiltered. Ghostty's texel rows run the same way as its
+// fragment coordinates (checked live against texture() at texel centers).
+vec4 texel(vec2 p) {
+    ivec2 size = ivec2(iResolution.xy) - 1;
+    return texelFetch(iChannel0, clamp(ivec2(floor(p)), ivec2(0), size), 0);
+}
+
+// Marked coverage of the pixel P over its background B (both premultiplied,
+// as they come): rgb is the marker's color times its coverage, a the coverage;
+// zero where P is no blend of B and a marker. line[i] is marker i minus B,
+// over its length squared, set up once per pixel.
+vec4 marked(vec4 P, vec4 B, vec4 line[MARKER_COUNT]) {
+    vec4 best = vec4(0.0);
+    vec4 q = P - B;
+    // Over glass, alpha alone gives the coverage, the same for every marker
+    // (they are opaque): most pixels end here.
+    if (B.a < 0.999 && q.a < MARK_MIN * (1.0 - B.a)) return best;
+    for (int i = 0; i < MARKER_COUNT; i++) {
+        vec4 d = vec4(MARKERS[i] / 255.0, 1.0) - B;
+        float c = dot(q, line[i]);
+        if (c < MARK_MIN || c > 1.02 || c <= best.a) continue;
+        vec4 off = (q - c * d) * 255.0;
+        if (dot(off, off) < MARK_FIT * MARK_FIT) best = vec4(MARKERS[i] / 255.0 * min(c, 1.0), min(c, 1.0));
+    }
+    return best;
+}
+
+bool same(vec4 a, vec4 b) {
+    vec4 d = abs(a - b) * 255.0;
+    return max(max(d.x, d.y), max(d.z, d.w)) < 0.5;
+}
+
+// Whether a pixel is a marker's own color: fully covered by marked text.
+bool isMarker(vec4 P) {
+    if (P.a < 0.999) return false; // markers are opaque, glass is not
+    for (int i = 0; i < MARKER_COUNT; i++) {
+        vec4 d = abs(P - vec4(MARKERS[i] / 255.0, 1.0)) * 255.0;
+        if (max(max(d.x, d.y), max(d.z, d.w)) < 1.0) return true;
+    }
+    return false;
+}
+
+// The sum of a value over the 2x2 block of pixels the GPU shades together,
+// from the differences to the neighbours it keeps for derivatives. Which of a
+// pair a pixel is comes from the parity of its coordinate, whichever way the
+// blocks are aligned. Ghostty's Metal gives each row its own derivative
+// (checked live: a block sum of a non-linear value came out exact). Call it
+// outside branches that differ between pixels, so all four take part.
+vec2 blockSide(vec2 fragCoord) { // per axis: +1 if the neighbour is after this pixel
+    vec2 p = mod(floor(fragCoord), 2.0);
+    float sx = (p.x == (dFdx(p.x) > 0.0 ? 0.0 : 1.0)) ? 1.0 : -1.0;
+    float sy = (p.y == (dFdy(p.y) > 0.0 ? 0.0 : 1.0)) ? 1.0 : -1.0;
+    return vec2(sx, sy);
+}
+vec4 quadSum(vec4 v, vec2 fragCoord) {
+    vec2 s = blockSide(fragCoord);
+    vec4 pair = 2.0 * v + s.x * dFdx(v);
+    return 2.0 * pair + s.y * dFdy(pair);
+}
+
+// The glow's light at a pixel, premultiplied: the marked text blurred by two
+// gaussians, the tight one from the pixels around, the wide one from a
+// spiral that this pixel and the three others of its 2x2 block read a share
+// of. A letter's background is the color most of the wide taps show (a
+// panel's fill, or the empty glass), so a glow works on panels too; taps of
+// that color are skipped, which is most of them. The glow lies behind text,
+// as on the site: a pixel shows as much of it as its letter leaves uncovered,
+// so letters stay sharp.
+vec3 glowLight(vec2 fragCoord, float row, vec4 P) {
+    vec2 p = mod(floor(fragCoord), 2.0);
+    float slot = p.x + 2.0 * p.y;
+    // The wide taps: tap j of the block's spiral lies at angle j times the
+    // golden angle and radius reach * sqrt((j + 0.5) / n), so this pixel's
+    // taps (j = 4i + slot) turn by four golden angles from one to the next,
+    // and their weights, exp(-3.125 (j + 0.5) / n) at that radius, shrink
+    // by the same factor each: no sine, cosine or exp per tap.
+    const float N = 4.0 * float(FAR_TAPS);
+    const float TURN = 4.0 * 2.39996;
+    const mat2 STEP = mat2(cos(TURN), sin(TURN), -sin(TURN), cos(TURN));
+    const float SHRINK = exp(-3.125 * 4.0 / N);
+    float reach = 2.5 * GLOW_FAR * row;
+    vec2 dir = vec2(cos(slot * 2.39996), sin(slot * 2.39996));
+    float w = exp(-3.125 * (slot + 0.5) / N);
+    vec4 taps[FAR_TAPS];
+    float weight[FAR_TAPS];
+    // the background: a majority vote over the wide taps, in which the
+    // marker's own color takes no part (bold marked text can fill most taps)
+    vec4 B = P;
+    int votes = 0;
+    for (int i = 0; i < FAR_TAPS; i++) {
+        float r = reach * sqrt((4.0 * float(i) + slot + 0.5) / N);
+        taps[i] = texel(fragCoord + r * dir);
+        weight[i] = w;
+        dir = STEP * dir;
+        w *= SHRINK;
+        // a tap like the candidate is no marker, as the candidate never is
+        if (votes > 0 && same(taps[i], B)) {
+            votes++;
+        } else if (!isMarker(taps[i])) {
+            if (votes == 0) {
+                B = taps[i];
+                votes = 1;
+            } else {
+                votes--;
+            }
+        }
+    }
+    vec4 line[MARKER_COUNT];
+    for (int i = 0; i < MARKER_COUNT; i++) {
+        vec4 d = vec4(MARKERS[i] / 255.0, 1.0) - B;
+        line[i] = d / max(dot(d, d), 1e-6);
+    }
+    vec4 far = vec4(0.0); // rgb: marked color, a: the weights
+    for (int i = 0; i < FAR_TAPS; i++) {
+        far.a += weight[i];
+        if (!same(taps[i], B)) far.rgb += marked(taps[i], B, line).rgb * weight[i];
+    }
+    // Where none of the block's wide taps (64, about ten of them within three
+    // pixels) found marked text, none is close enough for the tight glow
+    // either: the block skips it, all four pixels together.
+    far = quadSum(far, fragCoord);
+    vec4 near = vec4(0.0, 0.0, 0.0, 1.0);
+    if (far.r + far.g + far.b > 0.0) {
+        near.a = 0.0;
+        for (int y = -2; y <= 2; y++) {
+            for (int x = -2; x <= 2; x++) {
+                if (abs(x) == 2 && abs(y) == 2) continue;
+                vec2 o = vec2(x, y);
+                float wn = exp(-0.5 * dot(o, o) / (GLOW_NEAR * GLOW_NEAR));
+                near.a += wn;
+                vec4 t = texel(fragCoord + o);
+                if (!same(t, B)) near.rgb += marked(t, B, line).rgb * wn;
+            }
+        }
+    }
+    vec3 glow = near.rgb / near.a * GLOW_NEAR_GAIN + far.rgb / far.a * GLOW_FAR_GAIN;
+    vec3 back = B.rgb + iBackgroundColor * (1.0 - B.a);
+    vec3 own = P.rgb + iBackgroundColor * (1.0 - P.a);
+    float cover = clamp((lum(own) - lum(back)) / max(TEXT_LUM - lum(back), 0.1), 0.0, 1.0);
+    // light added to a lighter panel washes it out instead of glowing
+    float panel = 1.0 - smoothstep(0.08, 0.35, lum(back));
+    return glow * (1.0 - cover) * mix(0.35, 1.0, panel);
+}
+
 void mainImage(out vec4 fragColor, in vec2 fragCoord)
 {
     vec2 res = iResolution.xy;
@@ -209,6 +397,9 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord)
     vec3 col = src.rgb + bg * (1.0 - src.a);
     vec3 col0 = col; // before the navy shift
     float dark = 1.0 - smoothstep(0.35, 0.6, lum(bg));
+    // the glow reads the text as Ghostty drew it, before the navy changes the
+    // blends; at the top level, so the whole 2x2 block shares its taps
+    vec3 glow = GLOW && dark > 0.5 ? glowLight(fragCoord, rowGrid().x, src) : vec3(0.0);
 
     // how much text there is here: 0 = background (or a panel close to it), 1 = text
     float ink = smoothstep(0.06, 0.22, distance(col, bg));
@@ -364,7 +555,7 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord)
     // what covers the background: the wire always, everything on a light theme
     pm = mix(pm, vec4(capColor, 1.0), wire);
     if (dark > 0.5) {
-        light += flake * snow + GOLD * star + bulbs + pileColor * pile;
+        light += flake * snow + GOLD * star + bulbs + pileColor * pile + glow;
     } else {
         pm = mix(pm, vec4(flake, 1.0), snow);
         pm = mix(pm, vec4(pileColor, 1.0), pile);

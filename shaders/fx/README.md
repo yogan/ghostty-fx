@@ -23,6 +23,24 @@ melts back to a thin base each hour by the wall clock, dipping below text,
 twinkling gold stars and glass fairy lights filling the top row, all behind the
 text; text keeps its colors).
 
+Advent of Code also glows like the site, only for text the apps mark (its
+`GLOW` switch, which costs about as much GPU power as the rest of the effect).
+The glow has to read the text as Ghostty drew it, before the navy changes the
+blends, so it lives in `aoc.glsl` and not in a pass of its own. A shader sees only pixels, so the marking is by color: a marker is a theme
+color moved a few steps in blue, which looks the same, and glows in its own
+color. Ghostty converts colors to Display P3 before shaders see them, so the
+`MARKERS` table holds the P3 value each marker arrives as; `check` recomputes
+them from the hex in each comment and refuses one closer than 4 steps to its
+theme color. Ghostty blends a letter's edges into its background along a
+straight line (`alpha-blending = native`), so a pixel on the line from its
+background to a marker is that much covered by marked text: curves and thin
+strokes glow as much as straight stems, and the theme color's own blends stay
+apart. Who draws in markers: `.tmux.conf` (session name, active tab),
+`.config/fish/conf.d/glow.fish` (commands), `.claude/hooks/statusline.js`
+(project directory, cost, context), and the nvim config in `~/dotfiles/nvim`
+(functions, types). Not yet tried on an external display or with another
+`window-colorspace`.
+
 Each effect brings its own cursor instead of the default cursor shader
 (`../manga_frozen.glsl`): `// ghostty-fx-cursor:` lines name shaders from
 `cursor/` that run before the effect, `// ghostty-fx-config:` lines add Ghostty
