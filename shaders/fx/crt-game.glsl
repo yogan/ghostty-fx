@@ -1,6 +1,9 @@
 // ghostty-fx: Game CRT
 // ghostty-fx-config: cursor-style = block
 // ghostty-fx-cursor: cursor/grain.glsl
+// Power: 666 mW of GPU more than effects off: about 8% less time on
+// battery for a Mac that otherwise draws 7.2 W (M4 Pro, December 2026; see
+// fx/README.md, Battery cost).
 // In-game CRT shader
 // Author: sarphiv
 // License: CC BY-NC-SA 4.0

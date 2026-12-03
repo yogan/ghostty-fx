@@ -1,5 +1,8 @@
 // ghostty-fx: Thermal Camera
 // ghostty-fx-config: cursor-style = bar
+// Power: 332 mW of GPU more than effects off: about 4% less time on
+// battery for a Mac that otherwise draws 7.2 W (M4 Pro, December 2026; see
+// fx/README.md, Battery cost).
 // The terminal through an infrared camera, for ghostty-fx (own shader):
 // - "ironbow" false colors: cold black/blue, through purple and orange, hot white,
 // - text is hot and radiates into its surroundings,

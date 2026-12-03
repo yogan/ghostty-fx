@@ -1,5 +1,8 @@
 // ghostty-fx: Acid
 // ghostty-fx-cursor: cursor/echoes.glsl
+// Power: 336 mW of GPU more than effects off: about 4% less time on
+// battery for a Mac that otherwise draws 7.2 W (M4 Pro, December 2026; see
+// fx/README.md, Battery cost).
 // Psychedelic rainbow for ghostty-fx (own shader):
 // - a dark rainbow plasma flowing behind the text,
 // - text in bright rainbow colors, shifted against the plasma so it stays readable,

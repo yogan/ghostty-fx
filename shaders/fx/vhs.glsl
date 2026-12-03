@@ -1,5 +1,8 @@
 // ghostty-fx: VHS
 // ghostty-fx-cursor: cursor/glitch.glsl
+// Power: 264 mW of GPU more than effects off: about 4% less time on
+// battery for a Mac that otherwise draws 7.2 W (M4 Pro, December 2026; see
+// fx/README.md, Battery cost).
 // Degraded VHS tape + CRT monitor effect for Ghostty
 //
 // Author:  Alex Brinsmead (https://github.com/abrinsmead)

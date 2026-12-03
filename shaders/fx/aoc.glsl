@@ -2,6 +2,9 @@
 // ghostty-fx-config: cursor-color = #ffff66
 // ghostty-fx-config: cursor-text = #0f0f23
 // ghostty-fx-cursor: cursor/stars.glsl
+// Power: 672 mW of GPU more than effects off: about 9% less time on
+// battery for a Mac that otherwise draws 7.2 W (M4 Pro, December 2026; see
+// fx/README.md, Battery cost).
 // Advent of Code mood for December coding (own shader):
 // - the background turns the site's deep navy; text keeps its own colors, so
 //   syntax highlighting stays as it is,
@@ -215,9 +218,9 @@ float sparkle(vec2 d, float size) {
 // much as straight stems. The few steps keep the marker's line apart from
 // its theme color's, also for half covered pixels.
 // The glow costs about as much GPU power as the rest of this effect
-// together: 290 to 600 mW more on an M4 Pro, depending on the screen (see
-// fx/README.md, Performance). false switches it off, and the compiler then
-// leaves all of it out.
+// together: 390 of its 672 mW on an M4 Pro, measured as aoc:GLOW=false (290
+// to 600 mW in earlier runs, depending on the screen; see fx/README.md,
+// Battery cost). false switches it off, and the compiler leaves all of it out.
 const bool GLOW = true;
 const int MARKER_COUNT = 5;
 const vec3 MARKERS[MARKER_COUNT] = vec3[](

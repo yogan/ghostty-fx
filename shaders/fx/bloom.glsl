@@ -1,5 +1,8 @@
 // ghostty-fx: Bloom
 // ghostty-fx-cursor: cursor/teleport.glsl
+// Power: 618 mW of GPU more than effects off: about 8% less time on
+// battery for a Mac that otherwise draws 7.2 W (M4 Pro, December 2026; see
+// fx/README.md, Battery cost).
 // source: https://gist.github.com/qwerasd205/c3da6c610c8ffe17d6d2d3cc7068f17f
 // credits: https://github.com/qwerasd205
 // Golden spiral samples, [x, y, weight] weight is inverse of distance.
