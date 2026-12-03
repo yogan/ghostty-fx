@@ -59,7 +59,8 @@ settings:
 | Advent of Code | gold block; small gold `stars` pop out and fall on moves, long jumps leave a trail of sparkles |
 
 `order` sets the rotation order (one id per line); shaders not listed there
-come after, alphabetically.
+come after, alphabetically. A new preset also gets its id in `order`, then its battery cost
+measured with the others (see [Battery cost](#battery-cost)).
 
 ## Changing a shader
 
@@ -88,10 +89,25 @@ uv run --with moderngl --with pillow tools/shader.py bench                 # all
 uv run --with moderngl --with pillow tools/shader.py bench aoc --age 0.1   # just after a cursor move
 uv run --with moderngl --with pillow tools/shader.py bench --image shot.png
 python3 tools/shader.py measure blank aoc off                              # live, about 25 s each
+sudo python3 tools/shader.py measure --power --rounds 3 aoc aoc:GLOW=false # GPU power, alternating
 ```
 
 `bench` times each preset's whole chain (cursor stages, then the effect) on the GPU with timer queries, at three times the preview's size or on a screenshot of a real window (`--image`, which matters for effects that look at text). It defaults to an idle cursor; `--age 0.1` times the cursor animations. It reads back a pixel of every frame: a frame nobody reads may be skipped by the driver and then measures as nearly free. Its numbers come from OpenGL and rank presets; Ghostty renders with Metal.
 
-`measure` switches the running Ghostty through `ghostty-fx`, waits for it to settle, samples the GPU utilization macOS reports (what Activity Monitor and Stats show) and switches back. `blank` is an effect that changes nothing, created only for the run, so the difference to it is the effect's own cost. Keep Ghostty in front meanwhile; Hammerspoon turns effects off when it is not. Utilization overstates small loads, since the GPU clocks down when it is lightly used.
+`measure` switches the running Ghostty through `ghostty-fx`, waits for it to settle, samples the GPU utilization macOS reports (what Activity Monitor and Stats show) and switches back. Under load macOS raises the GPU's clock, so utilization stops telling heavy effects apart near 80%: `--power` (as root, for `powermetrics`) samples the GPU's power and clock instead, the measure that counts for the battery, and the whole Mac's draw from its battery controller (which updates about once a minute: the Mac's overall draw, not a preset's). `--rounds` alternates the presets several times and adds a median per preset, as single samples vary with whatever else runs. `blank` is an effect that changes nothing, created only for the run, so the difference to it is the effect's own cost. A preset can be measured with its constants changed, `preset:NAME=value,...`, from a temporary copy: a way to try a tuning, or to see what one part of an effect costs, without editing the shader. Keep Ghostty in front and leave the Mac alone meanwhile: what other apps draw ends up in the numbers too, so `measure` leaves out samples taken while another app was in front. The effects themselves keep running in every window, focused or not. Utilization overstates small loads, since the GPU clocks down when it is lightly used. Advent of Code's glow showed that fewer screen reads do not always save power: with 12 instead of 16 wide taps the GPU ran slower for longer, at the same power.
 
 What costs: reads of the screen texture inside per-pixel loops (glow, blur, looking for text around a pixel). Skip them where the result does not show (on text, far from text, outside a strip), sample fewer points, and avoid searches that every pixel of a column repeats. Arithmetic per pixel is cheap next to that, and so is a cursor shader that returns early while the cursor rests. A cursor animation that spends its time on every pixel of the screen should first check whether the pixel is within reach of what it draws (the stars' flight, a trail along the path): a bound that leaves out only light below half a level of 255 keeps the result identical. The 24-point bloom spirals (`bloom`, `crt-*`, `matrix`) are not that easy: half the points shows as offset copies of the letters, and probing a few points to skip uniform areas leaves dark holes next to thin glyphs.
+
+## Battery cost
+
+What each preset costs in battery time, measured over all presets, written into each preset's header and shown on a page with a live preview of every preset. After adding or changing a preset, from `.config/ghostty`:
+
+```sh
+sudo python3 tools/shader.py measure --power --rounds 3 --json tools/power.json all   # about 15 min
+python3 tools/shader.py headers   # each preset's "// Power:" lines, from tools/power.json
+python3 tools/shader.py page -o ~/Documents/claude-artifacts/env/ghostty-fx-power.html
+```
+
+`measure` needs root, so the person at the Mac runs it in their own terminal, with Ghostty in front and the screen showing typical work; it keeps the display awake, and Ctrl-C stops it with what it has. `all` is `off`, `blank` and every preset in the switcher's order; variants can follow, such as `aoc:GLOW=false`. `off` still runs the default cursor shader (`../manga_frozen.glsl`), so each number is what a preset adds to keeping just that cursor; the cursor shader's own cost is left unmeasured, as it draws only for a moment after the cursor moves and returns early otherwise. The JSON keeps every sample, the medians, the date and the battery's capacity; `tools/power.json` is the last full run, committed with the headers it produced.
+
+`headers` writes, after each preset's `ghostty-fx` lines, its GPU power over effects off and what that costs in battery time for a Mac drawing the run's median, and replaces the lines of an earlier run. `page` writes a standalone page from `tools/power-page.html`: a battery gauge for a load the slider sets (idle to heavy, with the run's median as "light"), the presets with their extra power, and the chosen one running live on a fake terminal whose content follows the load. The preview runs the same shader chains in WebGL2 (GLSL ES; `WEBGL_FIXES` in `shader.py` lists the few int-to-float spots it patches), with the terminal's colors converted to Display P3 as Ghostty hands them to shaders, so the glow markers work. `--split preset:NAME=value` shows the part of a preset's cost that a measured variant does without: what a feature costs, or what a change saved.
