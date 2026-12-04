@@ -60,6 +60,22 @@ h1{display:flex;align-items:center;gap:10px}h1 img{width:30px;height:30px;flex:n
 .units button{font:600 11px var(--mono);color:var(--dim);background:none;border:0;padding:2px 8px;cursor:pointer;letter-spacing:0;text-transform:none}
 .units button.on{color:var(--text);background:rgba(255,255,255,.09)}
 .hide{opacity:0}
+/* tooltips: the page's own, for every title (tip() below) */
+.tip{position:fixed;z-index:50;max-width:320px;padding:7px 10px;border-radius:9px;background:rgba(24,25,38,.97);border:1px solid rgba(255,255,255,.14);
+ box-shadow:0 8px 24px rgba(0,0,0,.45);font:12px/1.45 var(--mono);color:var(--text);white-space:pre-line;pointer-events:none;opacity:0;transform:translateY(3px);transition:opacity .12s,transform .12s}
+.tip.on{opacity:1;transform:none}
+.tip.html{white-space:normal;max-width:none;padding:9px 12px 8px}
+.tip .t-head{display:flex;align-items:baseline;gap:10px;margin-bottom:6px;font:600 13px -apple-system,system-ui,sans-serif}
+.tip .t-live{margin-left:auto;font:600 11px var(--mono);color:var(--accent)}
+.tip table{border-collapse:collapse;font:12px/1.5 var(--mono)}
+.tip th{font:600 10px var(--mono);letter-spacing:.6px;text-transform:uppercase;color:var(--dim);text-align:right;padding:0 0 3px 16px;white-space:nowrap}
+.tip th i{display:inline-block;width:7px;height:7px;border-radius:2px;margin-right:5px;vertical-align:0}
+.tip .sw-fx{background:var(--fx)}.tip .sw-hl{background:var(--hl)}
+.tip td{text-align:right;padding:2px 0 2px 16px;white-space:nowrap;color:var(--dim)}
+.tip td:first-child,.tip th:first-child{text-align:left;padding-left:0}
+.tip tr.here td{color:var(--text)}.tip tr.here td:first-child{color:var(--gold)}
+.tip .t-on{color:var(--accent)}
+.tip .t-note{margin-top:6px;font:11px var(--mono);color:var(--dim)}
 
 /* terminal */
 .term{padding:0;overflow:hidden;background:#11111b}
@@ -161,9 +177,7 @@ body.hl #hl .knob{background:rgba(224,122,64,.35)}body.hl #hl .knob::after{left:
 /* the header over the preview: the title, and at its right edge the font size and the display */
 .top{display:flex;align-items:center;gap:12px;min-width:0}.top .titles{flex:1;min-width:0}
 .top .src button{white-space:nowrap;padding-left:10px;padding-right:10px}
-.legend{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:3px 12px;font-size:10px;color:var(--dim);opacity:.7;margin:6px 12px 0}
 .row.cheap .name svg{color:var(--accent)}
-.legend i{display:inline-block;width:8px;height:8px;border-radius:2px;margin-right:5px;vertical-align:0}
 </style></head>
 <body><main class="app">
 <header class="top">
@@ -205,7 +219,6 @@ body.hl #hl .knob{background:rgba(224,122,64,.35)}body.hl #hl .knob::after{left:
   </div>
   <div class="cols"><span></span><span></span><span title="extra GPU power over effects off">power</span><span title="how much of the time the GPU was busy (red: always, at its full clock)">GPU</span></div>
   <div id="rows"></div>
-  <div class="legend" id="legend"></div>
   <div class="full-note" id="full" hidden><b id="full-b"></b><span>frames drop, typing lags, the Mac warms up.</span></div>
   <div class="facts" id="facts"></div>
  </div>
@@ -393,18 +406,27 @@ $("hl").onclick = () => {
 };
 // highlights ghostty-fx keeps on where it would turn them off (on battery or a
 // dense display): where the effect costs less than cheap_w with them, in this run
-const cheap = k => k !== OFF && fx[k].highlights && val(k) !== null && val(k) / 1000 < DATA.cheap_w;
-const CHEAP_TITLE = `on battery and on a dense display highlights stay on where the effect costs under ${DATA.cheap_w} W with them`;
-function legend() {
-  const o = otherRun(), hatch = "repeating-linear-gradient(135deg,rgba(224,122,64,.6) 0 2px,transparent 2px 4px)";
-  $("legend").innerHTML = `<span><i style="background:var(--fx)"></i>effect</span>` +
-    `<span><i style="background:${hl ? "var(--hl)" : hatch};${hl ? "" : "box-shadow:inset 0 0 0 1px var(--hl)"}"></i>highlights</span>` +
-    (document.querySelector(".row.cheap") ? `<span title="${CHEAP_TITLE}" style="color:var(--accent)">${SPARK.replace('width="11" height="11"', 'width="9" height="9"')} stays on</span>` : "") +
-    (o ? `<span><i style="width:2px;background:rgba(230,232,242,.55)"></i>${SOURCE[o.display]}</span>` : "") +
-    // kept in its place while no row is live, so the others stay put
-    `<span${document.querySelector(".row.live") ? "" : ' style="visibility:hidden"'}><i style="border-radius:50%;background:var(--accent)"></i>live</span>`;
-}
-
+const cheap = (k, r = run) => k !== OFF && fx[k].highlights && val(k, r) !== null && val(k, r) / 1000 < DATA.cheap_w;
+// a row's tooltip: per display what the effect adds and what its highlights
+// add on top, and how busy the GPU was; the display shown marked, live and
+// highlights that stay on said
+const esc = s => String(s).replace(/[&<>"]/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[ch]);
+const rowTip = k => {
+  const has = fx[k].highlights, W = v => v === null ? "—" : fmtP(v);
+  const head = `<div class="t-head"><b>${esc(fx[k].name)}</b>${live !== null && live.preset === k ? '<span class="t-live">● live</span>' : ""}</div>`;
+  const cols = `<tr><th></th><th><i class="sw-fx"></i>effect</th>${has ? '<th><i class="sw-hl"></i>highlights</th>' : ""}<th>GPU</th></tr>`;
+  const rows = RUNS.map(r => {
+    const a = val(has ? plainOf(k) : k, r), b = has ? val(k, r) : null;
+    const ba = busy(has ? plainOf(k) : k, r), bb = has ? busy(k, r) : null;
+    const gpu = ba === null ? "—" : has && bb !== null ? `${ba} → ${bb}%` : `${ba}%`;
+    const add = b === null || a === null ? "—" : "+" + fmtP(Math.max(0, b - a));
+    const stays = has && cheap(k, r) ? ' <span class="t-on" aria-label="stays on">✦</span>' : "";
+    return `<tr${r === run ? ' class="here"' : ""}><td>${esc(SOURCE[r.display])}</td><td>${W(a)}</td>${has ? `<td>${add}${stays}</td>` : ""}<td>${gpu}</td></tr>`;
+  }).join("");
+  const note = has && RUNS.some(r => cheap(k, r))
+    ? `<div class="t-note"><span class="t-on">✦</span> stays on, on battery: under ${DATA.cheap_w} W with highlights</div>` : "";
+  return head + `<table>${cols}${rows}</table>` + note;
+};
 // ---------- load ----------
 const slider = $("load"), lo = +slider.min, hi = +slider.max;
 slider.value = load;
@@ -425,14 +447,10 @@ function update() {
   for (const k of order) {
     const e = effective(k), known = k !== OFF && (measured(e) || estimated(e)), row = $("rows").querySelector(`[data-k="${k}"]`);
     $("v-" + k).innerHTML = known ? `<span>${estimated(e) ? "≈" : ""}${fmtP(extra(e) * 1000)}</span>` : "";
-    const fmtRun = (key, r) => val(key, r) === null ? "not measured"
-      : fmtP(val(key, r)) + (busy(key, r) !== null ? ` (GPU busy ${busy(key, r)}%)` : "");
     const b = known ? busy(e) : null;
     row.classList.toggle("full", b !== null && b >= 95);
     $("b-" + k).textContent = b !== null ? b + "%" : "";
-    row.title = k === OFF ? "" : RUNS.map(r => fx[k].highlights
-      ? `${SOURCE[r.display]}: ${fmtRun(plainOf(k), r)}, with highlights ${fmtRun(k, r)}`
-      : `${SOURCE[r.display]}: ${fmtRun(k, r)}`).join(" · ");
+    row.dataset.tipHtml = rowTip(k);
     $("t-" + k).innerHTML = known ? segs(k) : "";
     row.classList.toggle("unmeasured", !known);
     row.classList.toggle("cheap", cheap(k));
@@ -460,7 +478,6 @@ function update() {
   $("hl").title = live !== null && hl !== live.hl ? `preview: Ghostty has highlights ${live.hl ? "on" : "off"}` : HL_TITLE;
   document.querySelectorAll("#src button").forEach(b => b.classList.toggle("on", b.dataset.s === run.display));
   document.body.classList.toggle("hl", hl);
-  legend();
   fitFacts();
   // keep the chosen effect in view when the list scrolls
   const list = $("rows"), chosen = list.querySelector(".row.sel");
@@ -917,5 +934,41 @@ if (gl) {
 update();
 // Ghostty's state, while the tab shows (and once it shows again)
 poll(); setInterval(() => { if (!document.hidden) poll(); }, 2000);
+// ---------- tooltips ----------
+// Every title becomes data-tip (the browser's own tooltip is small and slow),
+// also titles set later: a tooltip of the page's own shows it, quickly, over
+// the element, or under it where there is no room above.
+const tipBox = document.body.appendChild(Object.assign(document.createElement("div"), { className: "tip" }));
+const takeTitle = el => {
+  if (el.nodeType !== 1 || !el.hasAttribute("title")) return;
+  el.dataset.tip = el.getAttribute("title");
+  el.removeAttribute("title");
+  if (el === tipFor) showTip(el);
+};
+let tipFor = null, tipTimer = 0, tipX = 0;
+const showTip = el => {
+  const html = el.dataset.tipHtml, text = el.dataset.tip;
+  if (!html && !text) { tipBox.classList.remove("on"); return; }
+  tipBox.classList.toggle("html", !!html);
+  if (html) tipBox.innerHTML = html; else tipBox.textContent = text;
+  const r = el.getBoundingClientRect(), w = tipBox.offsetWidth, h = tipBox.offsetHeight;
+  const cx = r.width > 2 * w ? tipX : r.left + r.width / 2; // wide rows: where the pointer is
+  tipBox.style.left = Math.max(6, Math.min(innerWidth - w - 6, cx - w / 2)) + "px";
+  tipBox.style.top = (r.top - h - 8 >= 6 ? r.top - h - 8 : r.bottom + 8) + "px";
+  tipBox.classList.add("on");
+};
+document.querySelectorAll("[title]").forEach(takeTitle);
+new MutationObserver(ms => ms.forEach(m => m.type === "attributes" ? takeTitle(m.target)
+  : m.addedNodes.forEach(n => { takeTitle(n); n.querySelectorAll && n.querySelectorAll("[title]").forEach(takeTitle); })))
+  .observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ["title"] });
+document.addEventListener("pointerover", e => {
+  const el = e.target.closest && e.target.closest("[data-tip],[data-tip-html]");
+  if (el === tipFor) return;
+  tipFor = el; tipX = e.clientX; clearTimeout(tipTimer);
+  if (!el) { tipBox.classList.remove("on"); return; }
+  tipTimer = setTimeout(() => tipFor === el && showTip(el), tipBox.classList.contains("on") ? 0 : 180);
+});
+document.addEventListener("pointerdown", () => tipBox.classList.remove("on"));
+addEventListener("scroll", () => tipBox.classList.remove("on"), true);
 </script>
 </body></html>
