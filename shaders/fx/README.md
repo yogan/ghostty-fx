@@ -66,10 +66,12 @@ Camera makes its letters white-hot, with heat stirring behind them; Amber CRT
 and Matrix show it in bright intensity; Game CRT in stronger colors, with
 ghosts of it drifting around it; Acid in a faster rainbow that swells slowly.
 Each carries a copy of `MARKERS`, which `check` checks in every preset, and of
-the detection: `markAt`, which finds a letter's background by a vote along
-its row, as aoc's does, and tells its soft edges too. Thermal and Game CRT
-tell marked letters by their stems alone, a pixel in a marker's own color:
-one read, cheap enough for every point of the heat they spread and of the bloom.
+the detection. Acid's is `markAt`, as aoc's: it finds a letter's background
+by a vote along its row and tells its soft edges too. The others tell marked
+letters by their stems, a pixel in a marker's own color: one read, cheap
+enough for every point of the heat Thermal spreads and of Game CRT's bloom;
+Amber CRT, Matrix and VHS take the pixels beside the stems too (`nearMarker`,
+five reads), so the letters' edges come along, a little grainy.
 
 Each effect brings its own cursor instead of the default cursor shader
 (`../manga_frozen.glsl`): `// ghostty-fx-cursor:` lines name shaders from
