@@ -297,11 +297,25 @@ vec4 quadSum(vec4 v, vec2 fragCoord) {
     return 2.0 * pair + s.y * dFdy(pair);
 }
 
+// Screen pixels per point: 1 on a 1x monitor, 2 on Retina, so that sizes in
+// pixels (given for 1x) look the same on both. Ghostty does not say; the
+// cursor does, keeping the font's height: 1.32 em, 26.4 pixels at 1x for
+// font-size 20 (an underline, from its width: 0.6 em). Rounded, so the font a
+// step larger or smaller changes nothing; 2 while the cursor gives no size.
+const float CURSOR_HEIGHT_1X = 26.4;
+float pixelScale() {
+    bool under = iCurrentCursorStyle == CURSORSTYLE_UNDERLINE;
+    float h = under ? iCurrentCursor.z * 2.2 : iCurrentCursor.w;
+    if (h < 8.0 || h > 300.0) return 2.0;
+    return max(1.0, floor(h / CURSOR_HEIGHT_1X + 0.5));
+}
+
 void mainImage(out vec4 fragColor, in vec2 fragCoord)
 {
     vec2 res = iResolution.xy;
     vec2 uv = fragCoord / res;
     float t = iTime;
+    float ps = pixelScale(); // glow and bleed are in pixels of a 1x screen
 
     // breathing warp
     float breathe = 0.5 + 0.5 * sin(t * WARP_SPEED * 0.7);
@@ -347,7 +361,7 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord)
     float markGlow = 0.0;
     for (int i = 0; i < 12; i++) {
         float a = float(i) * 0.5236;
-        vec2 dir = vec2(cos(a), sin(a)) / res;
+        vec2 dir = vec2(cos(a), sin(a)) * ps / res;
         glow += distance(screen(wuv + dir * GLOW_RADIUS), bg) / range * 0.6;
         glow += distance(screen(wuv + dir * GLOW_RADIUS * 2.2), bg) / range * 0.3;
     }
@@ -368,7 +382,7 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord)
             float r = MARK_GLOW_RADIUS * sqrt((j + 0.5) / N);
             float a = j * 2.39996;
             float wi = 1.0 - 0.6 * r / MARK_GLOW_RADIUS;
-            glow2 += vec2(markTap(wuv * res + vec2(cos(a), sin(a)) * r, markBack).a * wi, wi);
+            glow2 += vec2(markTap(wuv * res + vec2(cos(a), sin(a)) * r * ps, markBack).a * wi, wi);
         }
     }
     glow2 = quadSum(vec4(glow2, 0.0, 0.0), fragCoord).xy;
@@ -377,8 +391,8 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord)
     color += hsv2rgb(vec3(fract(markHue + 0.5), 1.0, 1.0)) * markGlow * MARK_GLOW * (1.0 - marked);
 
     // color bleed: red smears one way, blue the other, like an overdriven signal
-    float inkL = clamp(distance(screen(wuv - vec2(BLEED, 0.0) / res), bg) / range, 0.0, 1.0);
-    float inkR = clamp(distance(screen(wuv + vec2(BLEED, 0.0) / res), bg) / range, 0.0, 1.0);
+    float inkL = clamp(distance(screen(wuv - vec2(BLEED * ps, 0.0) / res), bg) / range, 0.0, 1.0);
+    float inkR = clamp(distance(screen(wuv + vec2(BLEED * ps, 0.0) / res), bg) / range, 0.0, 1.0);
     color += vec3(1.0, 0.2, 0.6) * inkL * 0.15 * (1.0 - ink.g)
            + vec3(0.2, 0.6, 1.0) * inkR * 0.15 * (1.0 - ink.g);
 

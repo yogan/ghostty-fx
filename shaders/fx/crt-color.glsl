@@ -27,6 +27,19 @@ float vignette(vec2 uv, float strength) {
     return mix(1.0 - strength, 1.0, inside);
 }
 
+// Screen pixels per point: 1 on a 1x monitor, 2 on Retina, so that sizes in
+// pixels (given for 1x) look the same on both. Ghostty does not say; the
+// cursor does, keeping the font's height: 1.32 em, 26.4 pixels at 1x for
+// font-size 20 (an underline, from its width: 0.6 em). Rounded, so the font a
+// step larger or smaller changes nothing; 2 while the cursor gives no size.
+const float CURSOR_HEIGHT_1X = 26.4;
+float pixelScale() {
+    bool under = iCurrentCursorStyle == CURSORSTYLE_UNDERLINE;
+    float h = under ? iCurrentCursor.z * 2.2 : iCurrentCursor.w;
+    if (h < 8.0 || h > 300.0) return 2.0;
+    return max(1.0, floor(h / CURSOR_HEIGHT_1X + 0.5));
+}
+
 void mainImage(out vec4 fragColor, in vec2 fragCoord)
 {
     // squared distance from center
@@ -39,7 +52,7 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord)
     uv.y -= 0.5; uv.y *= 1.0 + (dc.x * (0.4 * warp)); uv.y += 0.5;
 
     // determine if we are drawing in a scanline
-    float apply = abs(sin(uv.y * iResolution.y) * 0.4 * scan);
+    float apply = abs(sin(uv.y * iResolution.y / pixelScale()) * 0.4 * scan);
         
     // sample the texture
     vec4 src = texture(iChannel0, uv);

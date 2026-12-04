@@ -10,6 +10,19 @@ const float SPARKLE_SIZE = 2.0; // in screen pixels
 const float BEAM_HEIGHT = 5.0; // in cell heights, at the start
 const float STRENGTH = 0.9;
 
+// Screen pixels per point: 1 on a 1x monitor, 2 on Retina, so that sizes in
+// pixels (given for 1x) look the same on both. Ghostty does not say; the
+// cursor does, keeping the font's height: 1.32 em, 26.4 pixels at 1x for
+// font-size 20 (an underline, from its width: 0.6 em). Rounded, so the font a
+// step larger or smaller changes nothing; 2 while the cursor gives no size.
+const float CURSOR_HEIGHT_1X = 26.4;
+float pixelScale() {
+    bool under = iCurrentCursorStyle == CURSORSTYLE_UNDERLINE;
+    float h = under ? iCurrentCursor.z * 2.2 : iCurrentCursor.w;
+    if (h < 8.0 || h > 300.0) return 2.0;
+    return max(1.0, floor(h / CURSOR_HEIGHT_1X + 0.5));
+}
+
 // "Hash without sine" (Dave Hoskins): stays random for large inputs, where
 // fract(sin(x) * 43758.5) breaks down on the GPU.
 float hash(vec2 p) {
@@ -26,7 +39,7 @@ float sdBox(vec2 p, vec2 c, vec2 h) {
 // Twinkling sparkles inside a box, `amount` of them lit (0..1).
 float sparkles(vec2 q, vec2 center, vec2 halfSize, float amount) {
     if (sdBox(q, center, halfSize) > 0.0) return 0.0;
-    vec2 cell = floor(q / SPARKLE_SIZE);
+    vec2 cell = floor(q / (SPARKLE_SIZE * pixelScale()));
     float r = hash(cell + floor(mod(iTime, 600.0) * 40.0));
     return step(1.0 - amount, r);
 }

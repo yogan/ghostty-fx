@@ -318,16 +318,32 @@ vec4 markAt(vec2 p, out vec4 B) {
 // ---------- end of marked text ----------
 
 
+// Screen pixels per point: 1 on a 1x monitor, 2 on Retina, so that sizes in
+// pixels (given for 1x) look the same on both. Ghostty does not say; the
+// cursor does, keeping the font's height: 1.32 em, 26.4 pixels at 1x for
+// font-size 20 (an underline, from its width: 0.6 em). Rounded, so the font a
+// step larger or smaller changes nothing; 2 while the cursor gives no size.
+const float CURSOR_HEIGHT_1X = 26.4;
+float pixelScale() {
+    bool under = iCurrentCursorStyle == CURSORSTYLE_UNDERLINE;
+    float h = under ? iCurrentCursor.z * 2.2 : iCurrentCursor.w;
+    if (h < 8.0 || h > 300.0) return 2.0;
+    return max(1.0, floor(h / CURSOR_HEIGHT_1X + 0.5));
+}
+
 void mainImage(out vec4 fragColor, in vec2 fragCoord)
 {
     vec2 res = iResolution.xy;
     float t = iTime;
 
-    // low sensor resolution
-    vec2 p = (floor(fragCoord / SENSOR_PIXEL) + 0.5) * SENSOR_PIXEL;
+    // low sensor resolution; sensor pixels, glow and the noise's sizes are
+    // in pixels of a 1x screen (p1)
+    float ps = pixelScale();
+    vec2 p = (floor(fragCoord / (SENSOR_PIXEL * ps)) + 0.5) * SENSOR_PIXEL * ps;
+    vec2 p1 = p / ps;
 
     // heat shimmer: the air wobbles a little, more where it's warmer
-    vec2 shimmer = vec2(noise(p / 40.0 + vec2(0.0, t * 1.5)), noise(p / 40.0 + vec2(t * 1.2, 7.0))) - 0.5;
+    vec2 shimmer = vec2(noise(p1 / 40.0 + vec2(0.0, t * 1.5)), noise(p1 / 40.0 + vec2(t * 1.2, 7.0))) - 0.5;
     vec2 uv = p / res + shimmer * SHIMMER;
 
     // heat of the content at full resolution (so text stays sharp), plus heat
@@ -339,7 +355,7 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord)
     float markGlow = 0.0; // the same from marked text only
     for (int i = 0; i < 8; i++) {
         float a = float(i) * 0.785398;
-        vec2 o = vec2(cos(a), sin(a)) * GLOW_RADIUS / res;
+        vec2 o = vec2(cos(a), sin(a)) * GLOW_RADIUS * ps / res;
         glow += heatAt(uv + o) + 0.5 * heatAt(uv + o * 2.0);
     }
     // the same from marked text (shared over a 2x2 block, as in other presets,
@@ -347,7 +363,7 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord)
     if (HIGHLIGHTS) {
         for (int i = 0; i < 8; i++) {
             float a = float(i) * 0.785398;
-            vec2 o = vec2(cos(a), sin(a)) * GLOW_RADIUS / res;
+            vec2 o = vec2(cos(a), sin(a)) * GLOW_RADIUS * ps / res;
             markGlow += markTap((uv + o) * iResolution.xy, markBack).a
                       + 0.5 * markTap((uv + o * 2.0) * iResolution.xy, markBack).a;
         }
@@ -356,7 +372,7 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord)
     markGlow /= 12.0;
 
     // background: ambient temperature with slow warm blobs
-    float blobs = noise(p / 260.0 + vec2(t * 0.05, -t * 0.03)) * noise(p / 140.0 - vec2(t * 0.04, t * 0.02));
+    float blobs = noise(p1 / 260.0 + vec2(t * 0.05, -t * 0.03)) * noise(p1 / 140.0 - vec2(t * 0.04, t * 0.02));
 
     // the cursor is the hottest spot
     vec2 cursor = iCurrentCursor.xy + vec2(iCurrentCursor.z, -iCurrentCursor.w) * 0.5;
@@ -386,7 +402,7 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord)
                + 0.75 * heat + GLOW * glow
                + CURSOR_HEAT * cursorHeat
                + RESIDUE * residue
-               + NOISE * (hash(p + fract(mod(t, 600.0) * 13.0)) - 0.5);
+               + NOISE * (hash(p1 + fract(mod(t, 600.0) * 13.0)) - 0.5);
     if (HIGHLIGHTS) {
         // Marked text: an orange halo around it, cooler than the letters
         // (a panel behind them included), and the letters white-hot on it.

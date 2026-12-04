@@ -10,6 +10,19 @@ const float SPREAD = 0.9; // how far grain scatters off the path, in cell height
 const float SPECK = 2.0; // speck size, in screen pixels
 const float STRENGTH = 0.75;
 
+// Screen pixels per point: 1 on a 1x monitor, 2 on Retina, so that sizes in
+// pixels (given for 1x) look the same on both. Ghostty does not say; the
+// cursor does, keeping the font's height: 1.32 em, 26.4 pixels at 1x for
+// font-size 20 (an underline, from its width: 0.6 em). Rounded, so the font a
+// step larger or smaller changes nothing; 2 while the cursor gives no size.
+const float CURSOR_HEIGHT_1X = 26.4;
+float pixelScale() {
+    bool under = iCurrentCursorStyle == CURSORSTYLE_UNDERLINE;
+    float h = under ? iCurrentCursor.z * 2.2 : iCurrentCursor.w;
+    if (h < 8.0 || h > 300.0) return 2.0;
+    return max(1.0, floor(h / CURSOR_HEIGHT_1X + 0.5));
+}
+
 // "Hash without sine" (Dave Hoskins): stays random for large inputs, where
 // fract(sin(x) * 43758.5) breaks down on the GPU.
 float hash(vec2 p) {
@@ -45,7 +58,7 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord)
     if (length(ab) < c.w * 2.0) cloud *= 0.5;
 
     // flickering specks, each its own fringe color
-    vec2 cell = floor(fragCoord / SPECK);
+    vec2 cell = floor(fragCoord / (SPECK * pixelScale()));
     float frame = floor(mod(iTime, 600.0) * 45.0);
     float r = hash(cell + frame);
     float lit = step(1.0 - DENSITY * cloud * (1.0 - k), r);

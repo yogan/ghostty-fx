@@ -99,12 +99,39 @@ def marker_mismatches():
     return problems
 
 
+def scale_mismatches():
+    """Every shader with pixelScale() has the same one, and its CURSOR_HEIGHT_1X
+    is the cursor's height at config's font-size (1.32 em, the default font's)."""
+    config = (SHADERS.parent / "config").read_text()
+    size = re.findall(r"^\s*font-size\s*=\s*([0-9.]+)", config, re.M)
+    want = round(1.32 * float(size[-1] if size else 13), 1)
+    pattern = re.compile(r"^const float CURSOR_HEIGHT_1X = [0-9.]+;\nfloat pixelScale\(\) \{\n.*?^\}\n", re.M | re.S)
+    copies = {}
+    for path in sorted(SHADERS.rglob("*.glsl")):
+        text = path.read_text()
+        if "pixelScale()" not in text:
+            continue
+        found = pattern.search(text)
+        if not found:
+            yield f"{path.name}: uses pixelScale() but has no CURSOR_HEIGHT_1X and pixelScale() to go with it"
+            continue
+        copies.setdefault(found[0], []).append(path.name)
+        height = float(re.search(r"= ([0-9.]+);", found[0])[1])
+        if height != want:
+            yield f"{path.name}: CURSOR_HEIGHT_1X = {height}, but config's font-size gives {want}"
+    if len(copies) > 1:
+        yield "pixelScale() differs between " + " and ".join(", ".join(names) for names in copies.values())
+
+
 def check(files):
     failures = 0
     if not files:
         mismatch = cell_height_mismatch()
         if mismatch:
             print(mismatch, flush=True)
+            failures += 1
+        for problem in scale_mismatches():
+            print(problem, flush=True)
             failures += 1
         for problem in marker_mismatches():
             print(problem, flush=True)
@@ -245,7 +272,7 @@ WEBGL_HEADER = "#version 300 es\nprecision highp float;\nprecision highp int;\np
     HEADER.replace("#line 1\n", ""),
 )
 # GLSL ES converts no int to float on its own: the few places that rely on it
-WEBGL_FIXES = [("2*PI", "2.0*PI"), ("8*fragCoord", "8.0*fragCoord"), ("STRENGTH / 100,", "STRENGTH / 100.0,"),
+WEBGL_FIXES = [("2*PI", "2.0*PI"), ("STRENGTH / 100,", "STRENGTH / 100.0,"),
                ("int(8 *", "int(8.0 *"), ("#define COLOR_BLEED   2\n", "#define COLOR_BLEED   2.0\n")]
 
 

@@ -63,6 +63,19 @@ const float BULB_TALL = 0.2; // bulb half-height
 const float BULB_Y = 0.54; // bulb center, below the row's top
 const float FROST = 0.4; // how much of a bulb shows through a dim tab pill
 
+// Screen pixels per point: 1 on a 1x monitor, 2 on Retina, so that sizes in
+// pixels (given for 1x) look the same on both. Ghostty does not say; the
+// cursor does, keeping the font's height: 1.32 em, 26.4 pixels at 1x for
+// font-size 20 (an underline, from its width: 0.6 em). Rounded, so the font a
+// step larger or smaller changes nothing; 2 while the cursor gives no size.
+const float CURSOR_HEIGHT_1X = 26.4;
+float pixelScale() {
+    bool under = iCurrentCursorStyle == CURSORSTYLE_UNDERLINE;
+    float h = under ? iCurrentCursor.z * 2.2 : iCurrentCursor.w;
+    if (h < 8.0 || h > 300.0) return 2.0;
+    return max(1.0, floor(h / CURSOR_HEIGHT_1X + 0.5));
+}
+
 float hash(vec2 p) {
     vec3 p3 = fract(vec3(p.xyx) * 0.1031);
     p3 += dot(p3, p3.yzx + 33.33);
@@ -95,7 +108,9 @@ float snowLayer(vec2 frag, float size, float speed, float radius, float density,
     center.x += sin(onScreen / (size * 1.7) + hash(id + 8.3) * 6.28) * size * 0.25;
     float d = distance(q, center);
     float r = radius * mix(0.7, 1.3, hash(id + 2.9));
-    return (1.0 - smoothstep(r - 0.5, r + 0.7, d)) + exp(-d / (r * 1.5)) * 0.25;
+    // in pixels of a 1x screen (frag too), its edge as sharp as the screen allows
+    float aa = 1.0 / pixelScale();
+    return (1.0 - smoothstep(r - 0.5 * aa, r + 0.7 * aa, d)) + exp(-d / (r * 1.5)) * 0.25;
 }
 
 // Height of one terminal row and where the rows start (the top padding), from
@@ -163,17 +178,18 @@ bool isText(vec3 c) {
 // into it smoothly. Panels (a status line's fill, a dim segment, its arrow
 // glyphs) don't count as text, only what stands out from the background.
 float textFloor(float x, float top, vec2 grid) {
-    const float STEP = 6.0; // grid spacing, in pixels
-    const float WIDTH = 20.0; // how wide the hollows are, in pixels
-    const float SOFT = 6.0; // how softly hollows join each other, in pixels
-    const float BLEND = 12.0; // how softly the surface blends into them
+    float ps = pixelScale(); // the sizes are in pixels of a 1x screen
+    float STEP = 6.0 * ps; // grid spacing, in pixels
+    float WIDTH = 20.0 * ps; // how wide the hollows are, in pixels
+    float SOFT = 6.0 * ps; // how softly hollows join each other, in pixels
+    float BLEND = 12.0 * ps; // how softly the surface blends into them
     vec3 bg = iBackgroundColor;
     vec2 res = iResolution.xy;
     float sum = 0.0, weight = 0.0;
     float g0 = floor(x / STEP) * STEP;
     // a hollow only stops counting where it lies past the blend above the
     // drift, so it fades out instead of dropping away at a step
-    float reach = top + PILE_CLEAR + BLEND + 1.0;
+    float reach = top + PILE_CLEAR * ps + BLEND + 1.0;
     // Text in the last row ends where the font puts descenders and the
     // baseline, so a few heights in the lower half of that row find its
     // lowest pixels; no need to search every pixel up from the bottom.
@@ -190,7 +206,7 @@ float textFloor(float x, float top, vec2 grid) {
             float h = lastRow + AT[k] * row;
             if (h + side > reach) break;
             if (isText(screen(vec2(g, res.y - h) / res))) {
-                float c = h - PILE_CLEAR + side;
+                float c = h - PILE_CLEAR * ps + side;
                 float w = exp(-c / SOFT);
                 sum += c * w;
                 weight += w;
@@ -322,6 +338,7 @@ vec4 quadSum(vec4 v, vec2 fragCoord) {
 // as on the site: a pixel shows as much of it as its letter leaves uncovered,
 // so letters stay sharp.
 vec3 glowLight(vec2 fragCoord, float row, vec4 P) {
+    float ps = pixelScale(); // the tight glow's taps are pixels of a 1x screen
     vec2 p = mod(floor(fragCoord), 2.0);
     float slot = p.x + 2.0 * p.y;
     // The wide taps: tap j of the block's spiral lies at angle j times the
@@ -383,7 +400,7 @@ vec3 glowLight(vec2 fragCoord, float row, vec4 P) {
                 vec2 o = vec2(x, y);
                 float wn = exp(-0.5 * dot(o, o) / (GLOW_NEAR * GLOW_NEAR));
                 near.a += wn;
-                vec4 t = texel(fragCoord + o);
+                vec4 t = texel(fragCoord + o * ps);
                 if (!same(t, B)) near.rgb += marked(t, B, line).rgb * wn;
             }
         }
@@ -424,10 +441,12 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord)
     // snow, far to near
     // (not on text, where it would be hidden anyway)
     float snow = 0.0;
+    // flakes and stars in pixels of a 1x screen
+    vec2 f1 = fragCoord / pixelScale();
     if (FALLING_SNOW && empty > 0.001) {
-        snow = snowLayer(fragCoord, 26.0, 16.0, 0.8, 0.10, 0.0) * 0.3
-             + snowLayer(fragCoord, 40.0, 28.0, 1.3, 0.10, 1.0) * 0.55
-             + snowLayer(fragCoord, 64.0, 45.0, 2.2, 0.09, 2.0) * 0.85;
+        snow = snowLayer(f1, 26.0, 16.0, 0.8, 0.10, 0.0) * 0.3
+             + snowLayer(f1, 40.0, 28.0, 1.3, 0.10, 1.0) * 0.55
+             + snowLayer(f1, 64.0, 45.0, 2.2, 0.09, 2.0) * 0.85;
     }
     vec3 flake = mix(vec3(0.35, 0.45, 0.6), vec3(0.85, 0.92, 1.0), dark);
 
@@ -460,12 +479,12 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord)
 
     // twinkling gold stars, fixed in place
     float time = mod(iTime, 600.0);
-    vec2 starCell = floor(fragCoord / 96.0);
+    vec2 starCell = floor(f1 / 96.0);
     float star = 0.0;
     if (STAR_FIELD && hash(starCell + 51.3) < STAR_DENSITY) {
         vec2 pos = (starCell + 0.2 + 0.6 * vec2(hash(starCell + 3.3), hash(starCell + 7.7))) * 96.0;
         float tw = pow(0.5 + 0.5 * sin(time * mix(0.6, 1.4, hash(starCell + 9.1)) + hash(starCell) * 6.28), 6.0);
-        star = sparkle(fragCoord - pos, 3.0 + 3.0 * tw) * (0.15 + 0.85 * tw) * STARS * empty * (1.0 - solid);
+        star = sparkle(f1 - pos, 3.0 + 3.0 * tw) * (0.15 + 0.85 * tw) * STARS * empty * (1.0 - solid);
     }
 
     // fairy lights along the top edge, filling the top row. Each bulb is lit

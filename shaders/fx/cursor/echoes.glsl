@@ -10,6 +10,19 @@ const float GROW = 0.7; // each echo larger than the previous, relative
 const float LINE = 1.5; // outline width, in screen pixels
 const float STRENGTH = 0.8;
 
+// Screen pixels per point: 1 on a 1x monitor, 2 on Retina, so that sizes in
+// pixels (given for 1x) look the same on both. Ghostty does not say; the
+// cursor does, keeping the font's height: 1.32 em, 26.4 pixels at 1x for
+// font-size 20 (an underline, from its width: 0.6 em). Rounded, so the font a
+// step larger or smaller changes nothing; 2 while the cursor gives no size.
+const float CURSOR_HEIGHT_1X = 26.4;
+float pixelScale() {
+    bool under = iCurrentCursorStyle == CURSORSTYLE_UNDERLINE;
+    float h = under ? iCurrentCursor.z * 2.2 : iCurrentCursor.w;
+    if (h < 8.0 || h > 300.0) return 2.0;
+    return max(1.0, floor(h / CURSOR_HEIGHT_1X + 0.5));
+}
+
 vec3 hsv2rgb(vec3 c) {
     vec3 p = abs(fract(c.xxx + vec3(0.0, 2.0 / 3.0, 1.0 / 3.0)) * 6.0 - 3.0);
     return c.z * mix(vec3(1.0), clamp(p - 1.0, 0.0, 1.0), c.y);
@@ -41,7 +54,7 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord)
     vec2 ab = cc - pc;
     vec2 toPath = fragCoord - pc;
     float fromPath = length(toPath - ab * clamp(dot(toPath, ab) / dot(ab, ab), 0.0, 1.0));
-    float reach = length(halfSize) * (1.0 + GROW * float(ECHOES - 1)) * 1.1 + c.w * 0.15 + LINE + 2.0;
+    float reach = length(halfSize) * (1.0 + GROW * float(ECHOES - 1)) * 1.1 + c.w * 0.15 + LINE * pixelScale() + 2.0;
     for (int i = 0; i < (fromPath < reach ? ECHOES : 0); i++) {
         float fi = float(i);
         float te = t - fi * LAG; // this echo's own time
@@ -52,7 +65,7 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord)
         // wobble and grow
         pos += vec2(sin(iTime * 9.0 + fi * 1.3), cos(iTime * 7.0 + fi)) * c.w * 0.15 * fi / float(ECHOES);
         vec2 h = halfSize * (1.0 + GROW * fi) * (1.0 + 0.1 * sin(iTime * 12.0 + fi));
-        float edge = 1.0 - smoothstep(LINE * 0.5, LINE * 0.5 + 1.0, abs(sdBox(fragCoord, pos, h)));
+        float edge = 1.0 - smoothstep(LINE * pixelScale() * 0.5, LINE * pixelScale() * 0.5 + 1.0, abs(sdBox(fragCoord, pos, h)));
         float fade = (1.0 - k) * (1.0 - fi / float(ECHOES + 1));
         vec3 col = hsv2rgb(vec3(fract(fi / float(ECHOES) + iTime * 0.5), 0.9, 1.0));
         light += col * edge * fade;

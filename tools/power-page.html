@@ -224,7 +224,7 @@ $("src").hidden = RUNS.length < 2;
 document.querySelectorAll("#src button").forEach(b => b.onclick = () => {
   run = RUNS.find(r => r.display === b.dataset.s);
   localStorage.setItem("ghostty-fx-display", run.display);
-  subtitle(); update();
+  subtitle(); update(); refit();
 });
 
 // ---------- effects list ----------
@@ -257,7 +257,7 @@ document.querySelectorAll(".row").forEach(r => r.onclick = () => choose(r.datase
 // Ghostty's state as ghostty-fx last left it: on opening, and whenever it
 // changes (it writes fx-state.js, a script, as a page from a file can load
 // scripts from files but not read them)
-let applied = "", paused = false;
+let applied = "", paused = false, refit = () => {}; // refit: the preview, laid out anew (once WebGL runs)
 window.ghosttyFxState = s => {
   const now = JSON.stringify(s);
   if (now === applied) return;
@@ -266,7 +266,9 @@ window.ghosttyFxState = s => {
   const stop = !!s.measuring;
   if (stop !== paused) { paused = stop; $("paused").hidden = !paused; if (!paused && gl) requestAnimationFrame(render); }
   // a dense display (see ghostty-fx) is what the built-in run measured
+  const was = run;
   run = RUNS.find(r => r.display === (s.display === "dense" ? "builtin" : "external")) || run;
+  if (run !== was) refit();
   hl = s.highlights;
   sel = s.preset && fx[s.preset] ? s.preset : OFF;
   subtitle(); choose(sel);
@@ -407,17 +409,25 @@ let SIZE = fontPt / 20;
 const text2d = document.createElement("canvas");
 const ctx = text2d.getContext("2d", { colorSpace: "srgb", willReadFrequently: false });
 let W, H, RH, CW, COLS, ROWS, CURSOR_H, FONT, OX, OY;
+// Pixels per point as on the display the switch picks: 1 for the external
+// monitors, 2 for the built-in display, whatever screen shows the page, so a
+// preset looks as it does there (shaders size their details by it).
+const pixelScale = () => run.display === "builtin" ? 2 : 1;
+let PX = 1;
 function layout(cssW, cssH) {
-  const k = devicePixelRatio || 1;
+  const k = PX = pixelScale();
   W = Math.max(1, Math.round(cssW * k)); H = Math.max(1, Math.round(cssH * k));
   text2d.width = W; text2d.height = H;
   FONT = `${(20 * SIZE * k).toFixed(1)}px "JetBrainsMono Nerd Font", "JetBrains Mono", Menlo, monospace`;
   ctx.font = FONT;
   // whole pixels per cell, as Ghostty: the grid starts at its padding (2 pt),
-  // and what is left over stays at the right and bottom
-  RH = Math.round(28 * SIZE * k); CW = Math.round(ctx.measureText("M").width);
+  // and what is left over stays at the right and bottom; the row is the
+  // cursor's (the font's) height 8% taller, rounded as the shaders round it
+  // to find the rows, so they find them on the page as in Ghostty
+  CURSOR_H = Math.round(28 / 1.08 * SIZE * k); RH = Math.floor(CURSOR_H * 1.08 + 0.5);
+  CW = Math.round(ctx.measureText("M").width);
   OX = OY = Math.round(2 * SIZE * k);
-  COLS = Math.floor((W - 2 * OX) / CW); ROWS = Math.floor((H - 2 * OY) / RH); CURSOR_H = Math.round(RH / 1.08);
+  COLS = Math.floor((W - 2 * OX) / CW); ROWS = Math.floor((H - 2 * OY) / RH);
 }
 
 function grid() { return Array.from({ length: ROWS }, () => Array.from({ length: COLS }, () => ({ ch: " ", fg: C.text, bg: null, b: false }))); }
@@ -600,8 +610,18 @@ const gl = screen.getContext("webgl2", { antialias: false, premultipliedAlpha: f
 const VERT = `#version 300 es
 void main() { vec2 p = vec2(float((gl_VertexID << 1) & 2), float(gl_VertexID & 2)); gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0); }`;
 const BLIT = `#version 300 es
-precision highp float; uniform sampler2D iChannel0; uniform vec3 iResolution; out vec4 o;
-void main() { vec2 uv = gl_FragCoord.xy / iResolution.xy; o = vec4(texture(iChannel0, vec2(uv.x, 1.0 - uv.y)).rgb, 1.0); }`;
+precision highp float; uniform sampler2D iChannel0; uniform vec3 iResolution; uniform vec2 iSource; out vec4 o;
+// The preview at its pixel scale (iSource) onto the screen's own pixels
+// (iResolution): each pixel a sharp square of the same size at any zoom, as
+// on a screen of that resolution, blended over one screen pixel at its edges
+// ("sharp bilinear"); where the screen has fewer pixels, plain filtering.
+void main() {
+  vec2 p = gl_FragCoord.xy / iResolution.xy * iSource, scale = iResolution.xy / iSource;
+  vec2 range = max(0.5 - 0.5 / scale, 0.0), d = fract(p) - 0.5;
+  vec2 sharp = floor(p) + (d - clamp(d, -range, range)) * scale + 0.5;
+  vec2 uv = mix(p, sharp, step(1.0001, scale)) / iSource;
+  o = vec4(texture(iChannel0, vec2(uv.x, 1.0 - uv.y)).rgb, 1.0);
+}`;
 // the page's focus stands in for the window's (VHS shows "PAUSE" when it goes)
 let focused = 1;
 addEventListener("blur", () => { focused = 0; focusAt = performance.now() / 1000; });
@@ -632,8 +652,11 @@ function setEffect(key) {
   stages = []; effectKey = CHAINS[key] ? key : null; focusAt = performance.now() / 1000;
   if (!effectKey) return;
   try {
+    // pixelScale() in the shaders finds the scale from the cursor's height at
+    // 1x: this page's, as its font differs from Ghostty's
+    const at1x = `const float CURSOR_HEIGHT_1X = ${(CURSOR_H / PX).toFixed(2)};`;
     stages = CHAINS[effectKey].stages.map(src => {
-      const p = program(src), tex = texture(), fb = gl.createFramebuffer();
+      const p = program(src.replace(/const float CURSOR_HEIGHT_1X = [0-9.]+;/, at1x)), tex = texture(), fb = gl.createFramebuffer();
       gl.bindFramebuffer(gl.FRAMEBUFFER, fb); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
       return { p, tex, fb, u: {} };
     });
@@ -642,7 +665,7 @@ function setEffect(key) {
 function uniform(s, name, ...v) {
   const loc = s.u[name] !== undefined ? s.u[name] : (s.u[name] = gl.getUniformLocation(s.p, name));
   if (loc === null) return;
-  const f = { 1: "uniform1f", 3: "uniform3f", 4: "uniform4f" }[v.length];
+  const f = { 1: "uniform1f", 2: "uniform2f", 3: "uniform3f", 4: "uniform4f" }[v.length];
   gl[f](loc, ...v);
 }
 function uniformInt(s, name, v) {
@@ -680,7 +703,8 @@ function render(now) {
   }
   gl.bindFramebuffer(gl.FRAMEBUFFER, null);
   gl.useProgram(blit.p); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, input);
-  uniformInt(blit, "iChannel0", 0); uniform(blit, "iResolution", W, H, 1);
+  gl.viewport(0, 0, screen.width, screen.height);
+  uniformInt(blit, "iChannel0", 0); uniform(blit, "iResolution", screen.width, screen.height, 1); uniform(blit, "iSource", W, H);
   gl.drawArrays(gl.TRIANGLES, 0, 3);
   frame++;
   if (!paused) requestAnimationFrame(render);
@@ -693,11 +717,15 @@ if (gl) {
   let timer;
   const fit = () => {
     const box = screen.parentElement.getBoundingClientRect();
-    layout(box.width, box.height); screen.width = W; screen.height = H;
+    // the effects run at the preview's pixel scale; the canvas has the screen's pixels
+    layout(box.width, box.height);
+    screen.width = Math.max(1, Math.round(box.width * (devicePixelRatio || 1)));
+    screen.height = Math.max(1, Math.round(box.height * (devicePixelRatio || 1)));
     if (source) gl.deleteTexture(source);
     source = texture(); setEffect(effectKey || effective(sel)); sceneChanged();
   };
   fit();
+  refit = fit;
   const font = pt => {
     fontPt = Math.min(FONT_MAX, Math.max(FONT_MIN, pt)); SIZE = fontPt / 20;
     localStorage.setItem("ghostty-fx-font", fontPt);

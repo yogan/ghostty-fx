@@ -456,8 +456,24 @@ vec4 markAt(vec2 p, out vec4 B) {
 // ---------- end of marked text ----------
 
 
+// Screen pixels per point: 1 on a 1x monitor, 2 on Retina, so that sizes in
+// pixels (given for 1x) look the same on both. Ghostty does not say; the
+// cursor does, keeping the font's height: 1.32 em, 26.4 pixels at 1x for
+// font-size 20 (an underline, from its width: 0.6 em). Rounded, so the font a
+// step larger or smaller changes nothing; 2 while the cursor gives no size.
+const float CURSOR_HEIGHT_1X = 26.4;
+float pixelScale() {
+    bool under = iCurrentCursorStyle == CURSORSTYLE_UNDERLINE;
+    float h = under ? iCurrentCursor.z * 2.2 : iCurrentCursor.w;
+    if (h < 8.0 || h > 300.0) return 2.0;
+    return max(1.0, floor(h / CURSOR_HEIGHT_1X + 0.5));
+}
+
 void mainImage(out vec4 fragColor, in vec2 fragCoord) {
-    // Get texture coordinates
+    // Get texture coordinates; sizes in pixels are at 1x, as are the mask's
+    // and the noise's coordinates
+    float ps = pixelScale();
+    vec2 grid = fragCoord.xy / ps;
     vec2 uv = fragCoord.xy / iResolution.xy;
 
 #ifdef CURVE
@@ -508,23 +524,23 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
     // Add scan lines effect
     fragColor.rgb *= mix(
         1.0,
-        SCAN_LINES_VARIANCE/2.0*(1.0 + sin(2*PI* uv.y * iResolution.y/SCAN_LINES_PERIOD)),
+        SCAN_LINES_VARIANCE/2.0*(1.0 + sin(2*PI* uv.y * iResolution.y/(SCAN_LINES_PERIOD * ps))),
         SCAN_LINES_STRENGTH
     );
 
 
     // Add aperture grille
-    int apertureGrilleStep = int(8 * mod(fragCoord.x, APERTURE_GRILLE_PERIOD) / APERTURE_GRILLE_PERIOD);
+    int apertureGrilleStep = int(8 * mod(grid.x, APERTURE_GRILLE_PERIOD) / APERTURE_GRILLE_PERIOD);
     float apertureGrilleMask;
 
     if (apertureGrilleStep < 3)
         apertureGrilleMask = 0.0;
     else if (apertureGrilleStep < 4)
-        apertureGrilleMask = mod(8*fragCoord.x, APERTURE_GRILLE_PERIOD) / APERTURE_GRILLE_PERIOD;
+        apertureGrilleMask = mod(8.0*grid.x, APERTURE_GRILLE_PERIOD) / APERTURE_GRILLE_PERIOD;
     else if (apertureGrilleStep < 7)
         apertureGrilleMask = 1.0;
     else if (apertureGrilleStep < 8)
-        apertureGrilleMask = mod(-8*fragCoord.x, APERTURE_GRILLE_PERIOD) / APERTURE_GRILLE_PERIOD;
+        apertureGrilleMask = mod(-8.0*grid.x, APERTURE_GRILLE_PERIOD) / APERTURE_GRILLE_PERIOD;
 
     fragColor.rgb *= 1.0 - APERTURE_GRILLE_STRENGTH*apertureGrilleMask;
 
@@ -535,7 +551,7 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
 
     // Add noise
     // NOTE: Hard-coded noise distributions
-    float noise = smoothstep(0.4, 0.6, gold_v2_noise(fragCoord.xy, fract(iTime*0.001)));
+    float noise = smoothstep(0.4, 0.6, gold_v2_noise(floor(grid) + 0.5, fract(iTime*0.001)));
     fragColor.rgb *= clamp(noise + 1.0 - NOISE_CONTENT_STRENGTH, 0.0, 1.0);
     fragColor.rgb = clamp(fragColor.rgb + noise * NOISE_UNIFORM_STRENGTH / 100, 0.0, 1.0);
 
@@ -552,7 +568,7 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
 
 #ifdef BLOOM_SPREAD
     // Add bloom
-    vec2 step = BLOOM_SPREAD * vec2(1.414) / iResolution.xy;
+    vec2 step = BLOOM_SPREAD * ps * vec2(1.414) / iResolution.xy;
 
     for (int i = 0; i < 24; i++) {
         vec3 bloomSample = bloomSamples[i];

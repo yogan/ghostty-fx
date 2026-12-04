@@ -359,8 +359,22 @@ float markKnee(float l) {
     return l < MARK_KNEE ? l : MARK_KNEE + (1.0 - MARK_KNEE) * (1.0 - exp(-(l - MARK_KNEE) / (1.0 - MARK_KNEE)));
 }
 
+// Screen pixels per point: 1 on a 1x monitor, 2 on Retina, so that sizes in
+// pixels (given for 1x) look the same on both. Ghostty does not say; the
+// cursor does, keeping the font's height: 1.32 em, 26.4 pixels at 1x for
+// font-size 20 (an underline, from its width: 0.6 em). Rounded, so the font a
+// step larger or smaller changes nothing; 2 while the cursor gives no size.
+const float CURSOR_HEIGHT_1X = 26.4;
+float pixelScale() {
+    bool under = iCurrentCursorStyle == CURSORSTYLE_UNDERLINE;
+    float h = under ? iCurrentCursor.z * 2.2 : iCurrentCursor.w;
+    if (h < 8.0 || h > 300.0) return 2.0;
+    return max(1.0, floor(h / CURSOR_HEIGHT_1X + 0.5));
+}
+
 void mainImage(out vec4 fragColor, in vec2 fragCoord)
 {
+    float ps = pixelScale();
     // squared distance from center
     vec2 uv = fragCoord / iResolution.xy;
     vec2 dc = abs(0.5 - uv);
@@ -372,7 +386,7 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord)
 
     // determine if we are drawing in a scanline (from the warped position, so
     // the lines bend with the screen)
-    float apply = abs(sin(uv.y * iResolution.y / SCAN_SIZE) * SCAN_STRENGTH * scan);
+    float apply = abs(sin(uv.y * iResolution.y / (SCAN_SIZE * ps)) * SCAN_STRENGTH * scan);
 
     // monochrome amber: brightness of the original color
     vec4 src = screen(uv);
@@ -382,7 +396,7 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord)
     float marked = HIGHLIGHTS ? markAt(uv * iResolution.xy, markBack).a : 0.0;
 
     // bloom: add brightness of nearby bright pixels
-    vec2 stepUV = vec2(BLOOM_RADIUS) / iResolution.xy;
+    vec2 stepUV = vec2(BLOOM_RADIUS * ps) / iResolution.xy;
     float glow = 0.0;
     for (int i = 0; i < 24; i++) {
         vec4 raw = texture(iChannel0, uv + samples[i].xy * stepUV);
@@ -402,7 +416,7 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord)
         float turn = (cell.x + 2.0 * cell.y) * 1.5708;
         mat2 rot = mat2(cos(turn), sin(turn), -sin(turn), cos(turn));
         for (int i = 0; i < 24; i += 2) {
-            vec2 o = rot * samples[i].xy * BLOOM_RADIUS;
+            vec2 o = rot * samples[i].xy * BLOOM_RADIUS * ps;
             markSum += vec2(markTap(uv * iResolution.xy + o, markBack).a, 1.0) * samples[i].z;
         }
     }
@@ -413,7 +427,7 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord)
     // smear: each pixel picks up a fading copy of what is left of it
     float trail = 0.0;
     for (int i = 1; i <= 3; i++) {
-        vec2 o = vec2(float(i) * SMEAR_PX / 3.0 / iResolution.x, 0.0);
+        vec2 o = vec2(float(i) * SMEAR_PX * ps / 3.0 / iResolution.x, 0.0);
         trail = max(trail, lum(screen(uv - o).rgb) * (1.0 - float(i) / 4.0));
     }
     l = max(l, trail * SMEAR * 1.2);

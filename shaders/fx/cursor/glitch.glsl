@@ -16,6 +16,19 @@ const float BAND = 2.5; // torn band above and below the cursor rows, in cell he
 const int SITES = 24; // max number of break sites
 const float SCATTER = 8.0; // how far breaks stray from the path at most, in cell heights
 
+// Screen pixels per point: 1 on a 1x monitor, 2 on Retina, so that sizes in
+// pixels (given for 1x) look the same on both. Ghostty does not say; the
+// cursor does, keeping the font's height: 1.32 em, 26.4 pixels at 1x for
+// font-size 20 (an underline, from its width: 0.6 em). Rounded, so the font a
+// step larger or smaller changes nothing; 2 while the cursor gives no size.
+const float CURSOR_HEIGHT_1X = 26.4;
+float pixelScale() {
+    bool under = iCurrentCursorStyle == CURSORSTYLE_UNDERLINE;
+    float h = under ? iCurrentCursor.z * 2.2 : iCurrentCursor.w;
+    if (h < 8.0 || h > 300.0) return 2.0;
+    return max(1.0, floor(h / CURSOR_HEIGHT_1X + 0.5));
+}
+
 // "Hash without sine" (Dave Hoskins): stays random for large inputs, where
 // fract(sin(x) * 43758.5) breaks down on the GPU.
 float hash(vec2 p) {
@@ -65,8 +78,8 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord)
         float band = cell * BAND;
         float inBand = max(1.0 - smoothstep(band * 0.6, band, abs(q.y - cc.y)),
                            1.0 - smoothstep(band * 0.6, band, abs(q.y - pc.y)));
-        float slice = floor(q.y / 3.0);
-        float tear = (hash(vec2(slice, frame)) - 0.5) * 2.0 * TEAR * k * inBand;
+        float slice = floor(q.y / (3.0 * pixelScale()));
+        float tear = (hash(vec2(slice, frame)) - 0.5) * 2.0 * TEAR * pixelScale() * k * inBand;
         tear *= step(0.3, hash(vec2(slice * 1.7, floor(mod(iTime, 600.0) * 25.0))));
         sq.x += tear;
         split = max(split, k * inBand);
@@ -106,7 +119,7 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord)
         float kind = hash(vec2(fi, seed + 2.2 + floor(hop / 3.0))); // changes kind now and then
         if (kind < 0.3) {
             // torn: the block shifts sideways, per few rows
-            sq.x += (hash(vec2(floor(q.y / 4.0), frame + fi)) - 0.5) * TEAR * 1.5;
+            sq.x += (hash(vec2(floor(q.y / (4.0 * pixelScale())), frame + fi)) - 0.5) * TEAR * pixelScale() * 1.5;
             split = 1.0;
         } else if (kind < 0.5) {
             // rows repeated: the whole block shows one smeared row
@@ -125,8 +138,8 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord)
     if (all(equal(sq, q)) && split == 0.0 && invert == 0.0 && stat == 0.0 && all(equal(tint, vec3(0.0)))) return;
     vec4 g = tex(sq);
     if (split > 0.0) {
-        g.r = tex(sq + vec2(SPLIT * split, 0.0)).r;
-        g.b = tex(sq - vec2(SPLIT * split, 0.0)).b;
+        g.r = tex(sq + vec2(SPLIT * pixelScale() * split, 0.0)).r;
+        g.b = tex(sq - vec2(SPLIT * pixelScale() * split, 0.0)).b;
     }
     vec3 rgb = g.rgb;
     float a = g.a;

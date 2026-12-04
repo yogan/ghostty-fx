@@ -347,8 +347,24 @@ vec4 markAt(vec2 p, out vec4 B) {
 }
 // ---------- end of marked text ----------
 
+// Screen pixels per point: 1 on a 1x monitor, 2 on Retina, so that sizes in
+// pixels (given for 1x) look the same on both. Ghostty does not say; the
+// cursor does, keeping the font's height: 1.32 em, 26.4 pixels at 1x for
+// font-size 20 (an underline, from its width: 0.6 em). Rounded, so the font a
+// step larger or smaller changes nothing; 2 while the cursor gives no size.
+const float CURSOR_HEIGHT_1X = 26.4;
+float pixelScale() {
+    bool under = iCurrentCursorStyle == CURSORSTYLE_UNDERLINE;
+    float h = under ? iCurrentCursor.z * 2.2 : iCurrentCursor.w;
+    if (h < 8.0 || h > 300.0) return 2.0;
+    return max(1.0, floor(h / CURSOR_HEIGHT_1X + 0.5));
+}
+
 void mainImage(out vec4 fragColor, in vec2 fragCoord) {
     vec2 uv = fragCoord.xy / iResolution.xy;
+    // the tape's noise, lines and streaks come in pixels of a 1x screen
+    float ps = pixelScale();
+    vec2 pix = floor(fragCoord.xy / ps) + 0.5;
 
     // CRT barrel distortion
     vec2 cc = uv - 0.5;
@@ -359,12 +375,12 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
 
     wuv.x += (sin(wuv.y * 40.0 + iTime * 0.5) * 0.000375
             + sin(wuv.y * 80.0 + iTime * 0.2) * 0.0001875
-            + (hash(vec2(floor(fragCoord.y), floor(mod(iTime, 600.0) * 20.0))) - 0.5) * 0.0006) * DISTORTION;
+            + (hash(vec2(floor(pix.y), floor(mod(iTime, 600.0) * 20.0))) - 0.5) * 0.0006) * DISTORTION;
 
     // Tracking band
     float tracking_y = fract(iTime * 0.04);
     float band = 1.0 - smoothstep(0.0, 0.05, min(abs(wuv.y - tracking_y), 1.0 - abs(wuv.y - tracking_y)));
-    float h_offset = band * (hash(vec2(floor(fragCoord.y * 0.5), mod(iTime, 600.0) * 3.0)) - 0.5) * 0.006 * DISTORTION;
+    float h_offset = band * (hash(vec2(floor(pix.y * 0.5), mod(iTime, 600.0) * 3.0)) - 0.5) * 0.006 * DISTORTION;
 
     // Static burst (5s window every ~30s)
     float burst_cycle = floor(mod(iTime, 600.0) / 30.0);
@@ -388,7 +404,7 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
     color.b = texture(iChannel0, sample_uv - vec2(aberr, 0.0)).b;
 
     // Rightward-only neighborhood (VHS only smears right)
-    float px = 1.0 / iResolution.x;
+    float px = ps / iResolution.x;
     vec3 s_r1 = texture(iChannel0, sample_uv + vec2(px, 0.0)).rgb;
     vec3 s_r2 = texture(iChannel0, sample_uv + vec2(px * 3.0, 0.0)).rgb;
 
@@ -403,18 +419,18 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
         float bm = smoothstep(0.7, 0.95, wuv.y);
         if (bm > 0.0) {
             float t = fract(fract(iTime) * 43.0);
-            float pull = (hash(vec2(floor(fragCoord.y), t * 100.0)) - 0.5) * 0.02 * DISTORTION;
-            vec2 sc = vec2(floor((fragCoord.x + pull * iResolution.x) / 10.0), fragCoord.y);
+            float pull = (hash(vec2(floor(pix.y), t * 100.0)) - 0.5) * 0.02 * DISTORTION;
+            vec2 sc = vec2(floor((pix.x + pull * iResolution.x / ps) / 10.0), pix.y);
             color = mix(color, vec3(1.0), step(0.93, fract(sin(dot(sc, vec2(12.9898 + t, 78.233 + t))) * 43758.5453)) * bm * 0.4 * DISTORTION);
         }
     }
 
     if (jump_offset == 0.0 && wuv.y > 0.97) {
         float hs = smoothstep(0.98, 1.0, wuv.y);
-        color += hs * (hash(vec2(fragCoord.x, floor(mod(iTime, 600.0) * 15.0))) * 2.0 - 1.0) * 0.15 * TAPE_WEAR;
+        color += hs * (hash(vec2(pix.x, floor(mod(iTime, 600.0) * 15.0))) * 2.0 - 1.0) * 0.15 * TAPE_WEAR;
     }
 
-    float dr = floor(fragCoord.y / 3.0), dt = floor(mod(iTime, 600.0) * 10.0);
+    float dr = floor(pix.y / 3.0), dt = floor(mod(iTime, 600.0) * 10.0);
     if (hash(vec2(dr, dt)) > 1.0 - 0.003 * TAPE_WEAR) {
         float dx = hash(vec2(dr, dt + 1.0));
         if (wuv.x > dx && wuv.x < dx + hash(vec2(dr, dt + 2.0)) * 0.15)
@@ -426,8 +442,8 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
     color *= BRIGHTNESS;
 
     float tg = fract(iTime);
-    float cn1 = hash(fragCoord.xy + tg * 100.0) - 0.5;
-    float cn2 = hash(fragCoord.xy + tg * 200.0) - 0.5;
+    float cn1 = hash(pix.xy + tg * 100.0) - 0.5;
+    float cn2 = hash(pix.xy + tg * 200.0) - 0.5;
     float gl = dot(color, vec3(0.299, 0.587, 0.114));
     color += (color - gl) * vec3(cn1, cn2, -cn1) * 0.15 * TAPE_WEAR;
     color += cn1 * 0.05 * TAPE_WEAR;
@@ -437,7 +453,7 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
     color *= mix(1.0, clamp((jump_offset != 0.0) ? vig.x * 4.0 : vig.x * vig.y * 15.0, 0.0, 1.0), VIGNETTE);
 
     float st = fract(tg * 20.0);
-    color = mix(color, vec3(1.0), step(1.0 - 0.001 * STATIC, hash(vec2(floor(fragCoord.x / 10.0), floor(fragCoord.y / 2.0) + st * 500.0) + st * 77.0)) * 0.15 * STATIC);
+    color = mix(color, vec3(1.0), step(1.0 - 0.001 * STATIC, hash(vec2(floor(pix.x / 10.0), floor(pix.y / 2.0) + st * 500.0) + st * 77.0)) * 0.15 * STATIC);
 
     // keep the window's alpha (background-opacity), raised where light is added
     float alpha = center.a;

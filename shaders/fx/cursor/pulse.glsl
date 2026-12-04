@@ -21,6 +21,19 @@ const float WIRE_WIDTH = 1.0; // line width, in screen pixels
 const float WIRE_GLOW = 4.0; // soft phosphor glow around the lines, in screen pixels
 const float WIRE_START = 0.15; // brightness near the old position, relative to near the new one
 
+// Screen pixels per point: 1 on a 1x monitor, 2 on Retina, so that sizes in
+// pixels (given for 1x) look the same on both. Ghostty does not say; the
+// cursor does, keeping the font's height: 1.32 em, 26.4 pixels at 1x for
+// font-size 20 (an underline, from its width: 0.6 em). Rounded, so the font a
+// step larger or smaller changes nothing; 2 while the cursor gives no size.
+const float CURSOR_HEIGHT_1X = 26.4;
+float pixelScale() {
+    bool under = iCurrentCursorStyle == CURSORSTYLE_UNDERLINE;
+    float h = under ? iCurrentCursor.z * 2.2 : iCurrentCursor.w;
+    if (h < 8.0 || h > 300.0) return 2.0;
+    return max(1.0, floor(h / CURSOR_HEIGHT_1X + 0.5));
+}
+
 float sdBox(vec2 p, vec2 c, vec2 h) {
     vec2 d = abs(p - c) - h;
     return length(max(d, 0.0)) + min(max(d.x, d.y), 0.0);
@@ -28,8 +41,9 @@ float sdBox(vec2 p, vec2 c, vec2 h) {
 
 // A thin glowing line: core plus soft glow, for a distance in pixels.
 float wire(float d) {
-    float core = 1.0 - smoothstep(WIRE_WIDTH * 0.5, WIRE_WIDTH * 0.5 + 1.0, d);
-    return core + exp(-d / WIRE_GLOW) * 0.3;
+    float ps = pixelScale();
+    float core = 1.0 - smoothstep(WIRE_WIDTH * ps * 0.5, WIRE_WIDTH * ps * 0.5 + 1.0, d);
+    return core + exp(-d / (WIRE_GLOW * ps)) * 0.3;
 }
 
 // Distance to a segment; `along` is where on it (0 = a, 1 = b).
