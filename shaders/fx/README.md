@@ -24,7 +24,9 @@ twinkling gold stars and glass fairy lights filling the top row, all behind the
 text; text keeps its colors).
 
 Advent of Code also glows like the site, only for text the apps mark (its
-`GLOW` switch, which costs about as much GPU power as the rest of the effect).
+highlights, `HIGHLIGHTS`, which are about 80-90% of its GPU time; its other
+parts switch off one by one for measuring: `FALLING_SNOW`, `SNOW_PILE`,
+`STAR_FIELD`, `FAIRY_LIGHTS`).
 The glow has to read the text as Ghostty drew it, before the navy changes the
 blends, so it lives in `aoc.glsl` and not in a pass of its own. A shader sees only pixels, so the marking is by color: a marker is a theme
 color moved a few steps in blue, which looks the same, and glows in its own
@@ -40,6 +42,14 @@ apart. Who draws in markers: `.tmux.conf` (session name, active tab),
 (project directory, cost, context), and the nvim config in `~/dotfiles/nvim`
 (functions, types). Not yet tried on an external display or with another
 `window-colorspace`.
+
+Marked text in other presets, their highlights: VHS draws marked text as the VCR's on-screen display, sharp over the
+tape, with "PLAY ▶" for a few seconds after the window gets focus; Thermal
+Camera makes it the hottest text; Amber CRT and Matrix show it in bright
+intensity; Game CRT in stronger colors with a bloom of its own; Acid in a
+faster rainbow with a pulsing glow. Each carries a copy of the detection
+(`markAt`, which finds a letter's background by a vote along its row, cheaper
+than aoc's glow spiral) and of `MARKERS`, which `check` checks in every preset.
 
 Each effect brings its own cursor instead of the default cursor shader
 (`../manga_frozen.glsl`): `// ghostty-fx-cursor:` lines name shaders from
@@ -89,7 +99,7 @@ uv run --with moderngl --with pillow tools/shader.py bench                 # all
 uv run --with moderngl --with pillow tools/shader.py bench aoc --age 0.1   # just after a cursor move
 uv run --with moderngl --with pillow tools/shader.py bench --image shot.png
 python3 tools/shader.py measure blank aoc off                              # live, about 25 s each
-sudo python3 tools/shader.py measure --power --rounds 3 aoc aoc:GLOW=false # GPU power, alternating
+sudo python3 tools/shader.py measure --power --rounds 3 aoc aoc:HIGHLIGHTS=false   # GPU power, alternating
 ```
 
 `bench` times each preset's whole chain (cursor stages, then the effect) on the GPU with timer queries, at three times the preview's size or on a screenshot of a real window (`--image`, which matters for effects that look at text). It defaults to an idle cursor; `--age 0.1` times the cursor animations. It reads back a pixel of every frame: a frame nobody reads may be skipped by the driver and then measures as nearly free. Its numbers come from OpenGL and rank presets; Ghostty renders with Metal.

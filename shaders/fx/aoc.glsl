@@ -22,9 +22,16 @@
 // window navy, a little denser than Ghostty's background-opacity (BG_TINT).
 // The navy only applies on a dark theme; on a light one the snow is
 // drawn darker so it stays visible.
-// - marked text glows like the site's title and keywords (GLOW, see
+// - marked text glows like the site's title and keywords (HIGHLIGHTS, see
 //   "Glowing text" below).
 
+// The parts, each on its own (tools/shader.py measure and bench time them
+// one by one, as in "aoc:FAIRY_LIGHTS=false"); HIGHLIGHTS, the glowing marked
+// text, is below.
+const bool FALLING_SNOW = true;
+const bool SNOW_PILE = true;
+const bool STAR_FIELD = true;
+const bool FAIRY_LIGHTS = true;
 const vec3 NAVY = vec3(0.059, 0.059, 0.137); // #0f0f23
 const vec3 GOLD = vec3(1.0, 1.0, 0.4); // #ffff66
 const float BG_TINT = 0.25; // how far the navy tints what is behind the window:
@@ -218,10 +225,10 @@ float sparkle(vec2 d, float size) {
 // much as straight stems. The few steps keep the marker's line apart from
 // its theme color's, also for half covered pixels.
 // The glow costs about as much GPU power as the rest of this effect
-// together: 390 of its 672 mW on an M4 Pro, measured as aoc:GLOW=false (290
+// together: 390 of its 672 mW on an M4 Pro, measured as aoc:HIGHLIGHTS=false (290
 // to 600 mW in earlier runs, depending on the screen; see fx/README.md,
 // Battery cost). false switches it off, and the compiler leaves all of it out.
-const bool GLOW = true;
+const bool HIGHLIGHTS = true;
 const int MARKER_COUNT = 5;
 const vec3 MARKERS[MARKER_COUNT] = vec3[](
     vec3(178.86, 225.31, 172.27), // #a6e3a7 = green #a6e3a1: tmux session, Claude's cost and context
@@ -402,7 +409,7 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord)
     float dark = 1.0 - smoothstep(0.35, 0.6, lum(bg));
     // the glow reads the text as Ghostty drew it, before the navy changes the
     // blends; at the top level, so the whole 2x2 block shares its taps
-    vec3 glow = GLOW && dark > 0.5 ? glowLight(fragCoord, rowGrid().x, src) : vec3(0.0);
+    vec3 glow = HIGHLIGHTS && dark > 0.5 ? glowLight(fragCoord, rowGrid().x, src) : vec3(0.0);
 
     // how much text there is here: 0 = background (or a panel close to it), 1 = text
     float ink = smoothstep(0.06, 0.22, distance(col, bg));
@@ -418,7 +425,7 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord)
     // snow, far to near
     // (not on text, where it would be hidden anyway)
     float snow = 0.0;
-    if (empty > 0.001) {
+    if (FALLING_SNOW && empty > 0.001) {
         snow = snowLayer(fragCoord, 26.0, 16.0, 0.8, 0.10, 0.0) * 0.3
              + snowLayer(fragCoord, 40.0, 28.0, 1.3, 0.10, 1.0) * 0.55
              + snowLayer(fragCoord, 64.0, 45.0, 2.2, 0.09, 2.0) * 0.85;
@@ -433,7 +440,7 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord)
     vec3 pileColor = flake;
     float rowH = rowGrid().x;
     float depth = res.y - fragCoord.y; // pixels above the bottom edge
-    if (depth < PILE * rowH + 2.0) {
+    if (SNOW_PILE && depth < PILE * rowH + 2.0) {
         float x = fragCoord.x / rowH;
         float shape = 0.3 + 0.55 * noise1(x / 4.0) + 0.15 * noise1(x * 1.3 + 4.0);
         float top = PILE * rowH * shape * pileFill(iDate.w);
@@ -456,7 +463,7 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord)
     float time = mod(iTime, 600.0);
     vec2 starCell = floor(fragCoord / 96.0);
     float star = 0.0;
-    if (hash(starCell + 51.3) < STAR_DENSITY) {
+    if (STAR_FIELD && hash(starCell + 51.3) < STAR_DENSITY) {
         vec2 pos = (starCell + 0.2 + 0.6 * vec2(hash(starCell + 3.3), hash(starCell + 7.7))) * 96.0;
         float tw = pow(0.5 + 0.5 * sin(time * mix(0.6, 1.4, hash(starCell + 9.1)) + hash(starCell) * 6.28), 6.0);
         star = sparkle(fragCoord - pos, 3.0 + 3.0 * tw) * (0.15 + 0.85 * tw) * STARS * empty * (1.0 - solid);
@@ -476,7 +483,7 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord)
     float row = grid.x;
     float spacing = LIGHT_SPACING * row;
     vec2 radius = vec2(BULB, BULB_TALL) * row;
-    if (fragCoord.y < grid.y + row * 1.3) {
+    if (FAIRY_LIGHTS && fragCoord.y < grid.y + row * 1.3) {
         float strong = smoothstep(0.3, 0.5, distance(col0, bg));
         float raised = smoothstep(0.01, 0.04, (lum(col0) - lum(bg)) * (dark > 0.5 ? 1.0 : -1.0));
         float open = (1.0 - raised) * (1.0 - strong);
