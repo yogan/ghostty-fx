@@ -382,7 +382,8 @@ def power_runs(paths):
         median, base = run["median"], run["median"]["off"]["gpu"]
         # presets no longer installed stay in the run, not here
         def cost(spec):
-            return round(median[spec]["gpu"] - base) if spec in median else None
+            # what a preset adds; below the baseline is noise, nothing measurable
+            return max(0, round(median[spec]["gpu"] - base)) if spec in median else None
 
         def busy(spec):
             return round(median[spec]["active"]) if spec in median else None

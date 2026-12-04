@@ -323,7 +323,8 @@ document.querySelectorAll("#src button").forEach(b => b.onclick = () => {
 const maxW = () => Math.max(...Object.values(run.extra).flatMap(e => [e.plain, e.acc]).filter(v => v != null)) / 1000;
 const pct = v => Math.min(100, Math.max(0, v) / 1000 / maxW() * 100);
 // in W, always three digits (0.26 W, 1.70 W, 22.7 W), so the column keeps its width
-const fmtP = mW => `${(mW / 1000).toFixed(mW < 9995 ? 2 : 1)} W`;
+// under 0.5 W the readings cannot tell a cost from nothing
+const fmtP = mW => mW < 500 ? "< 0.5 W" : `${(mW / 1000).toFixed(mW < 9995 ? 2 : 1)} W`;
 // a row's bar: the effect, and what its accents add (hatched while off)
 const segs = k => {
   const e = effective(k), o = otherRun();

@@ -176,6 +176,8 @@ def watts(name):
 
 
 def fmt_w(w):
+    if w < 0.5:
+        return "< 0.5 W"  # the readings cannot tell less from nothing
     return f"{w:.{2 if w < 1 else 1 if w < 9.5 else 0}f} W"
 
 
