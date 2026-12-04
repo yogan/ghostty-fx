@@ -127,6 +127,8 @@ uv run --with moderngl --with pillow tools/shader.py preview matrix /tmp/matrix.
 
 ## Performance
 
+**Keep `custom-shader-animation = always` for animated presets.** Repeated tests on this setup ruled out `true`: as soon as another window takes focus, animation stops in the previously focused terminal, even when it is still visible beside the active window or on another monitor. Even with Ghostty focused, Advent of Code's snowfall dropped to roughly one frame per second while idle. Moving the mouse or pressing a key triggered extra redraws but did not sustain smooth motion. When comparing shader optimizations, keep `always` enabled so a lower redraw rate cannot pass for cheaper frames.
+
 While an effect is on, every Ghostty window redraws at the display's rate (120 Hz here), focused or not (`custom-shader-animation = always`), and WindowServer blends the glass behind each new frame. That redrawing costs about as much as a cheap effect, before the effect does anything: on an M4 Pro with two windows, GPU utilization was 36% with effects off, 52% for an effect that changes nothing, and 68% for Advent of Code.
 
 ```sh

@@ -148,7 +148,7 @@ def effect_config(name):
             if not (shaders / cursor).is_file():
                 raise ValueError(f"missing cursor shader for {name}: {cursor}")
             lines.append(f"custom-shader = shaders/fx/{cursor}")
-    # redraw at the display's rate, so effects move, in every window
+    # Keep visible windows moving; `true` also stutters on focused idle snow (fx/README.md, Performance).
     lines.extend([f"custom-shader = {effect_path(name)}", "custom-shader-animation = always"])
     return "\n".join(lines) + "\n"
 
