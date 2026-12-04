@@ -2,7 +2,7 @@
 // ghostty-fx-config: cursor-style = block
 // ghostty-fx-cursor: cursor/glyphs.glsl
 // Power (GPU over effects off; M4 Pro, December 2026; see fx/README.md, Battery cost):
-// external 0.29 W, with highlights 1.95 W; built-in 0.34 W, with highlights 23.1 W.
+// external 0.29 W, with highlights 1.95 W; built-in 2.64 W, with highlights 9.82 W.
 // Highlights: text the apps mark glows or stands out (see "Marked text"
 // below); HIGHLIGHTS false leaves it out, as when running light. Marked text is in bright intensity, as on old terminals:
 // brighter, in the pale green of the rain's leading glyphs, with more bloom.

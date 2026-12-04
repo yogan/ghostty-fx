@@ -9,8 +9,8 @@ While off, next, prev and toggle all restore the last selection.
 Highlights switches, for every effect that has them (const bool HIGHLIGHTS),
 whether text the apps mark glows or stands out; without on or off it toggles.
 On a dense display (the built-in one, at 120 Hz about three times the pixels
-per second of a 1440p monitor at 60 Hz, or a 4K one) they keep the GPU at its
-limit, so while one is on, and on battery, they are off. Hammerspoon tells
+per second of a 1440p monitor at 60 Hz, or a 4K one) they add 8 to 11 W in
+most effects, so while one is on, and on battery, they are off. Hammerspoon tells
 power on plug and unplug, and display as screens change: dense while one is.
 Highlights there switches them until neither holds any more; while they show
 there, the alert warns. Under the effect's name it shows what it adds on this

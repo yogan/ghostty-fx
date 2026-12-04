@@ -1,7 +1,7 @@
 // ghostty-fx: Acid
 // ghostty-fx-cursor: cursor/echoes.glsl
 // Power (GPU over effects off; M4 Pro, December 2026; see fx/README.md, Battery cost):
-// external 0.28 W, with highlights 0.42 W; built-in 3.12 W, with highlights 12.0 W.
+// external 0.28 W, with highlights 0.42 W; built-in 4.63 W, with highlights 11.3 W.
 // Highlights: text the apps mark glows or stands out (see "Marked text"
 // below); HIGHLIGHTS false leaves it out, as when running light. Marked text trips harder: fully saturated rainbow bands
 // racing through its letters, swelling slowly.
