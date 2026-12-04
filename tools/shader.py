@@ -4,6 +4,7 @@ import argparse
 from pathlib import Path
 import re
 import subprocess
+import sys
 import tempfile
 
 
@@ -616,9 +617,29 @@ def measure(args):
         os.chmod(tmp.name, 0o644)
         os.replace(tmp.name, progress_path)
 
+    # In a terminal, a status line under the output, as the FX page shows it:
+    # a bar, the step under way and the time left, redrawn at each step.
+    tty = [sys.stdout.isatty()]  # a list, so the end can switch it off
+
+    def status():
+        if not tty[0] or not progress["total"]:
+            return
+        done, total = progress["done"], progress["total"]
+        took = time.time() - progress.get("loop_started", time.time())
+        per = took / done if done else progress["per"] + 1.5  # switching takes a moment too
+        left = round(per * (total - done) / 60)
+        filled = round(24 * done / total)
+        step = f"{progress['step']}, round {progress['round']}" if progress["step"] else "starting"
+        sys.stdout.write(f"\r\033[K{'█' * filled}{'░' * (24 - filled)}  {done}/{total}  {step}  "
+                         f"{'under a minute' if left < 1 else f'{left} min'} left")
+        sys.stdout.flush()
+
     def say(text=""):
+        if tty[0]:
+            sys.stdout.write("\r\033[K")  # the status line gives way, and comes back under it
         print(text, flush=True)
         report(text)
+        status()
 
     def utilization():
         out = subprocess.run(
@@ -741,10 +762,13 @@ def measure(args):
     try:
         for path, text in temporary.values():
             path.write_text(text)
+        stopped = False
         try:
+            progress["loop_started"] = time.time()
             for round_ in range(args.rounds):
                 for spec, _ in specs:
                     report(step=spec, round=round_ + 1, step_started=time.time())
+                    status()
                     effect = temporary[spec][0].stem if spec in temporary else spec
                     subprocess.run(as_user + fx + [effect], check=True, capture_output=True)
                     time.sleep(args.settle)
@@ -768,7 +792,12 @@ def measure(args):
                     say(f"{round_ + 1}  {spec:28} {line}{note}")
                     report(done=progress["done"] + 1)
         except KeyboardInterrupt:
-            say("stopped: what was measured so far follows")
+            stopped = True
+            say("stopped: what was measured so far follows"
+                + (f", not written to {args.json}, to keep the run there" if args.json else ""))
+        if tty[0]:
+            sys.stdout.write("\r\033[K")
+        tty[0] = False  # no status line from here on
         summary = {spec: {key: statistics.median(s[key] for s in samples) for key in samples[0]}
                    for spec, samples in results.items() if samples}
         if args.rounds > 1:
@@ -782,7 +811,7 @@ def measure(args):
                         f"GPU busy {m['active']:3.0f}%   GPU clock {m['clock']:4.0f} MHz")
                 else:
                     say(f"   {spec:28} {m['utilization']:4.0f}%")
-        if args.json:
+        if args.json and not stopped:
             import datetime
             if power_source() != source:
                 say(f"the Mac switched away from {source} power during the run")
