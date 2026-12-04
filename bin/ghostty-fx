@@ -12,7 +12,9 @@ On a dense display (the built-in one, at 120 Hz about three times the pixels
 per second of a 1440p monitor at 60 Hz, or a 4K one) they keep the GPU at its
 limit, so while one is on, and on battery, they are off. Hammerspoon tells
 power on plug and unplug, and display as screens change: dense while one is.
-Highlights there switches them until neither holds any more.
+Highlights there switches them until neither holds any more; while they show
+there, the alert warns. Under the effect's name it shows what it adds on this
+display, highlights apart, from the preset's Power lines.
 
 GHOSTTY_FX_HIGHLIGHTS=on or off overrides the saved state, as
 tools/shader.py measure does; GHOSTTY_FX_MEASURING=on tells the FX page
@@ -148,11 +150,44 @@ def resolve(name, names):
     return name if name in names else None
 
 
+def watts(name):
+    """What the preset adds over effects off on this display, in W, plain and
+    with highlights (None without them), from its "// Power" lines
+    (tools/shader.py headers); None for both without them."""
+    where = "built-in" if dense_display() else "external"
+    found = re.search(rf"\b{where} ([\d.]+) W(?:, with highlights ([\d.]+) W)?",
+                      (shaders / (name + ".glsl")).read_text())
+    if not found:
+        return None, None
+    return float(found.group(1)), float(found.group(2)) if found.group(2) else None
+
+
+def fmt_w(w):
+    return f"{w:.{2 if w < 1 else 1 if w < 9.5 else 0}f} W"
+
+
+def power_line(name):
+    """Under the alert's name: what the preset costs here, highlights apart
+    while they show, and a warning while they show where they are off by default."""
+    plain, lit = watts(name)
+    if plain is None:
+        cost = ""
+    elif has_highlights(name) and highlights_on() and lit is not None:
+        cost = f"{fmt_w(plain)}, highlights +{fmt_w(max(lit - plain, 0.0))}"
+    else:
+        cost = fmt_w(plain)
+    if has_highlights(name) and highlights_on() and light():
+        cost = f"⚠︎ {'battery' if on_battery() else 'GPU'} intense" + (f" · {cost}" if cost else "")
+    return f"\n{cost}" if cost else ""
+
+
 def describe(name):
-    """What the alert shows: the effect, and a star while its highlights show."""
+    """What the alert shows: the effect, a star while its highlights show, and
+    what it costs under it."""
     if not name:
         return "Effects off"
-    return label(name) + (f" {STAR}" if has_highlights(name) and highlights_on() else "")
+    star = f" {STAR}" if has_highlights(name) and highlights_on() else ""
+    return label(name) + star + power_line(name)
 
 
 def publish(name):
@@ -214,6 +249,8 @@ def main(args):
                 result = f"Highlights {'on ' + STAR if highlights_on() else 'off'}"
             else:
                 result = describe(current)
+            if command == "highlights" and not current and light() and highlights_on():
+                result += f"\n⚠︎ {'battery' if on_battery() else 'GPU'} intense"
         elif command == "off" or (command == "toggle" and raw):
             # While on, fx.conf itself remembers the selection. Save it before
             # clearing the config so interruption cannot lose that selection.

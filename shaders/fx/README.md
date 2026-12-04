@@ -2,7 +2,9 @@ Full-screen effect shaders, switched on demand with `ghostty-fx` (see
 `~/env/bin/ghostty-fx`), bound in `.hammerspoon/init.lua` to Ctrl+Shift+Cmd
 and the arrows while Ghostty is frontmost: Right/Left for the next/previous
 effect, Up for on/off, Down for highlights. The alert shows the effect's name,
-with ✦ while its highlights show.
+with ✦ while its highlights show, and under it what the effect adds on this
+display, highlights apart (from its Power lines, see Battery cost), with a
+warning while they show on battery or a dense display, where they cost much more.
 
 Highlights: text the apps mark glows or stands out (see Advent of Code and
 "Marked text in other presets" below). An effect has them behind its `const
