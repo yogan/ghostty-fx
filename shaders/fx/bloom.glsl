@@ -54,16 +54,31 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
 
   vec4 color = texture(iChannel0, uv);
 
-  vec2 step = vec2(1.414 * pixelScale()) / iResolution.xy;
+  // the spiral sized in points, so the glow is as wide on Retina as at 1x;
+  // there its 24 taps, twice as far apart on text twice as sharp, showed as
+  // grain, copies of single strokes. So the spiral turns a quarter further for
+  // each pixel of a 2x2 block, and the block shares its sums (through the
+  // screen-space derivatives): 96 taps for the cost of 24, at any scale.
+  float ps = pixelScale();
+  vec2 step = vec2(1.414 * ps) / iResolution.xy;
+  vec2 cell = mod(floor(fragCoord), 2.0);
+  float turn = (cell.x + 2.0 * cell.y) * 1.5708;
+  mat2 rot = mat2(cos(turn), sin(turn), -sin(turn), cos(turn));
 
+  vec4 glow = vec4(0.0);
   for (int i = 0; i < 24; i++) {
     vec3 s = samples[i];
-    vec4 c = texture(iChannel0, uv + s.xy * step);
+    vec4 c = texture(iChannel0, uv + rot * s.xy * step);
     float l = lum(c);
     if (l > 0.2) {
-      color += l * s.z * c * 0.2;
+      glow += l * s.z * c * 0.2;
     }
   }
+  // the block's sum, over four pixels: the same glow, from four turns
+  vec2 side = vec2(cell.x == (dFdx(cell.x) > 0.0 ? 0.0 : 1.0) ? 1.0 : -1.0,
+                   cell.y == (dFdy(cell.y) > 0.0 ? 0.0 : 1.0) ? 1.0 : -1.0);
+  vec4 pair = 2.0 * glow + side.x * dFdx(glow);
+  color += (2.0 * pair + side.y * dFdy(pair)) / 4.0;
 
   fragColor = color;
 }
