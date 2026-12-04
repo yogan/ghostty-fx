@@ -99,15 +99,28 @@
 // of the bloom's spread, and how fast
 const float MARK_GHOST_DRIFT = 0.3;
 const float MARK_GHOST_SPEED = 0.8;
-// and glitch: now and then a ghost snaps off to a spot nearby and holds it
-// a moment (how far, in steps of the spread; how often it may, per second;
-// the share of those moments it does), and in short bursts it jitters
-// (how far; the share of time)
-const float MARK_GHOST_JUMP = 0.9;
-const float MARK_GHOST_JUMP_RATE = 2.5;
-const float MARK_GHOST_JUMP_SHARE = 0.3;
-const float MARK_GHOST_JITTER = 0.25;
-const float MARK_GHOST_JITTER_SHARE = 0.12;
+// and now and then they glitch, for a spell: time runs in slots (so many
+// seconds each, about), and some of them (the chance) hold a spell, at a
+// random point in the slot and from very short to about a second long
+// (shortest, longest; short ones more often), so spells come at very
+// different intervals; between them the ghosts only float
+const float MARK_GHOST_SPELL_SLOT = 1.6;
+const float MARK_GHOST_SPELL_CHANCE = 0.3;
+const float MARK_GHOST_SPELL_SHORTEST = 0.06;
+const float MARK_GHOST_SPELL_LONGEST = 1.1;
+// in a spell, each moment (so many per second, on average, at no beat) a
+// share of the ghosts snaps off to a spot nearby and holds it (how far, in
+// steps of the spread; the share, on average), and another share jitters
+// through it (how far; its share)
+const float MARK_GHOST_JUMP = 1.4;
+const float MARK_GHOST_JUMP_RATE = 7.0;
+const float MARK_GHOST_JUMP_SHARE = 0.5;
+const float MARK_GHOST_JITTER = 0.3;
+const float MARK_GHOST_JITTER_SHARE = 0.25;
+// and some of the jittering ones (their share) flare up to so many times as
+// bright, flickering
+const float MARK_GHOST_FLARE_SHARE = 0.5;
+const float MARK_GHOST_FLARE = 3.0;
 // which of the bloom's taps, nearest first, make ghosts: from the second,
 // as the nearest sits so close it reads as a blurred copy of the text, and
 // how fast the farther ones fade: a ghost's weight is the tap's to this power
@@ -237,11 +250,15 @@ float gold_v2_noise(in vec2 xy, in float seed)
 // Terminal content over the terminal's background color: cells with the default
 // background come through transparent, so without this they turn black,
 // while apps that paint their own background (OpenCode, nvim) look lit.
-// "Hash without sine" (Dave Hoskins): random for large inputs too.
-vec2 hash22(vec2 p) {
-    vec3 p3 = fract(vec3(p.xyx) * vec3(0.1031, 0.1030, 0.0973));
-    p3 += dot(p3, p3.yzx + 33.33);
-    return fract((p3.xx + p3.yz) * p3.zy);
+// The ghosts' glitches for a moment: a jump's direction and what decides it
+// (x, y, -1 to 1; z, 0 to 1), from a small integer hash (PCG's output step).
+// Drawn once per pixel, not per ghost: each ghost takes its own turn of it,
+// as working it out for all 17 cost them a third more.
+vec3 glitch(float n) {
+    uint h = uint(n) * 747796405u + 2891336453u;
+    h = ((h >> ((h >> 28u) + 4u)) ^ h) * 277803737u;
+    h ^= h >> 22u;
+    return vec3(float(h & 1023u), float((h >> 10u) & 1023u), float(h >> 22u)) / vec3(511.5, 511.5, 1023.0) - vec3(1.0, 1.0, 0.0);
 }
 
 vec4 screen(vec2 uv) {
@@ -405,6 +422,21 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
     // Add bloom
     vec2 step = BLOOM_SPREAD * ps * vec2(1.414) / iResolution.xy;
 
+    // this moment's glitches, and this frame's jitter, shared by the ghosts
+    float gt = mod(iTime, 600.0);
+    // on two clocks, half the ghosts each, at a tempo that drifts (never
+    // backwards: the wobbles together stay under the rate), so the moments
+    // come at no beat
+    // whether a spell is on: this slot's chance, start and length
+    float slot = gt / MARK_GHOST_SPELL_SLOT + 0.3 * sin(gt * 0.9);
+    vec3 spell = glitch(floor(slot) + 1777.0);
+    float len = mix(MARK_GHOST_SPELL_SHORTEST, MARK_GHOST_SPELL_LONGEST, pow(spell.y * 0.5 + 0.5, 2.0)) / MARK_GHOST_SPELL_SLOT;
+    float start = (spell.x * 0.5 + 0.5) * max(1.0 - len, 0.0);
+    float on = spell.z < MARK_GHOST_SPELL_CHANCE && fract(slot) > start && fract(slot) < start + len ? 1.0 : 0.0;
+    float ca = gt * MARK_GHOST_JUMP_RATE + 0.6 * sin(gt * 1.7) + 0.3 * sin(gt * 4.3 + 1.0);
+    float cb = gt * MARK_GHOST_JUMP_RATE * 0.77 + 0.6 * sin(gt * 1.3 + 2.0) + 0.3 * sin(gt * 3.7);
+    vec3 jumpA = glitch(floor(ca)), jumpB = glitch(floor(cb) + 3571.0);
+    vec3 jitterG = glitch(floor(gt * 40.0) + 7919.0);
     for (int i = 0; i < 24; i++) {
         vec3 bloomSample = bloomSamples[i];
         vec4 neighbor = screen( uv + bloomSample.xy * step);
@@ -416,21 +448,32 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
         // pace and phase of its own (sine and cosine of one angle, which the
         // GPU works out together), now and then snapping off or jittering
         if (ACCENTS && i >= MARK_GHOST_FIRST && i < MARK_GHOSTS) {
-            float f = float(i), t = mod(iTime, 600.0);
-            float a = t * MARK_GHOST_SPEED * (1.0 + 0.13 * f) + f * 2.1;
+            float f = float(i);
+            float a = gt * MARK_GHOST_SPEED * (1.0 + 0.13 * f) + f * 2.1;
             vec2 drift = vec2(sin(a), cos(a)) * MARK_GHOST_DRIFT;
-            // its moment: each ghost on its own clock, so they glitch apart
-            float m = floor(t * MARK_GHOST_JUMP_RATE * (0.7 + 0.06 * f) + f * 0.37);
-            vec2 h = hash22(vec2(f * 7.0, m));
-            if (h.x < MARK_GHOST_JUMP_SHARE)
-                drift += (hash22(vec2(m, f * 13.0)) - 0.5) * 2.0 * MARK_GHOST_JUMP;
-            if (h.y < MARK_GHOST_JITTER_SHARE)
-                drift += (hash22(vec2(f * 3.0, floor(t * 40.0))) - 0.5) * 2.0 * MARK_GHOST_JITTER;
+            // its own turn of the moment's glitch: whether it jumps or
+            // jitters (a share of the ghosts each moment), and which way: the
+            // moment's direction turned by the tap's own
+            vec3 g = (i & 1) == 0 ? jumpA : jumpB;
+            // each moment its mood: calm, a few jumps, or many jumping, and
+            // jitter the more the fewer jump
+            float mood = fract(g.z * 31.7), pick = fract(g.z + f * 0.618);
+            bool jumps = pick < on * MARK_GHOST_JUMP_SHARE * (0.1 + 1.8 * mood);
+            bool jitters = pick > 1.0 - on * MARK_GHOST_JITTER_SHARE * (1.9 - 1.8 * mood);
+            vec2 o = jumps ? g.xy * MARK_GHOST_JUMP : jitters ? jitterG.xy * MARK_GHOST_JITTER : vec2(0.0);
+            // some of the jittering ones flare up, flickering with the jitter
+            float flare = jitters && fract(pick * 13.1) < MARK_GHOST_FLARE_SHARE
+                        ? mix(1.0, MARK_GHOST_FLARE, jitterG.z) : 1.0;
+            // (the tap's weight, 1 over its distance, keeps far ghosts' jumps as short)
+            o *= bloomSample.z;
+            drift += o.x * bloomSample.xy + o.y * vec2(-bloomSample.y, bloomSample.x);
             vec2 tap = uv + (bloomSample.xy + drift) * step;
             vec4 P = markTexel(tap * iResolution.xy);
-            if (isMarker(P)) fragColor.rgb += P.rgb * pow(bloomSample.z, MARK_GHOST_FADE) * MARK_BLOOM;
+            if (isMarker(P)) fragColor.rgb += flare * P.rgb * pow(bloomSample.z, MARK_GHOST_FADE) * MARK_BLOOM;
         }
     }
+
+
 
     fragColor = clamp(fragColor, 0.0, 1.0);
 #endif
