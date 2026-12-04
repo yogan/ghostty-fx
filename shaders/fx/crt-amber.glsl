@@ -2,7 +2,7 @@
 // ghostty-fx-config: cursor-style = block
 // ghostty-fx-cursor: cursor/power.glsl
 // Power (GPU over effects off; M4 Pro, December 2026; see fx/README.md, Battery cost):
-// external 0.57 W, with highlights 0.82 W; built-in 1.12 W, with highlights 22.7 W.
+// external 0.28 W, with highlights 1.89 W; built-in 0.40 W, with highlights 21.3 W.
 // Highlights: text the apps mark glows or stands out (see "Marked text"
 // below); HIGHLIGHTS false leaves it out, as when running light. Marked text is in bright intensity, as on old terminals:
 // brighter, in a hotter, yellower amber, with more bloom.
@@ -85,7 +85,8 @@ vec4 screen(vec2 uv) {
     return vec4(c.rgb + iBackgroundColor * (1.0 - c.a), 1.0);
 }
 
-// Smooth random value in [-1, 1] over time, for an irregular flicker.
+// Smooth random value in [-1, 1] over time, for an irregular flicker. The
+// time must stay small (a clock that wraps): the hash falls apart for large ones.
 float flickerNoise(float t) {
     float i = floor(t);
     float f = fract(t);
@@ -108,7 +109,7 @@ float lum(vec3 c) {
 
 // ---------- Marked text ----------
 // Text the apps mark (tmux, fish, nvim, Claude's statusline) comes in a theme
-// color moved a few steps in blue, which looks the same: see "Glowing text" in
+// color moved a few steps in blue, which looks the same: see "Marked text" in
 // aoc.glsl, where this comes from. tools/shader.py check keeps MARKERS in step
 // with the hex in their comments. HIGHLIGHTS false leaves all of it out.
 const bool HIGHLIGHTS = true;
@@ -437,7 +438,7 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord)
     float hum = 0.5 + 0.5 * sin((uv.y - iTime * HUM_SPEED) * 6.2832);
     l *= 1.0 + ROLL_STRENGTH * smoothstep(0.85, 1.0, band)
              - HUM_STRENGTH * hum
-             + FLICKER * flickerNoise(iTime * FLICKER_SPEED);
+             + FLICKER * flickerNoise(mod(iTime, 600.0) * FLICKER_SPEED);
 
     // mix the amber color with the scanline intensity
     // marked text: its brightness eased into full along a soft knee (rising

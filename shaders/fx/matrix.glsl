@@ -2,7 +2,7 @@
 // ghostty-fx-config: cursor-style = block
 // ghostty-fx-cursor: cursor/glyphs.glsl
 // Power (GPU over effects off; M4 Pro, December 2026; see fx/README.md, Battery cost):
-// external 0.63 W, with highlights 0.79 W; built-in 1.70 W, with highlights 24.9 W.
+// external 0.29 W, with highlights 1.95 W; built-in 0.34 W, with highlights 23.1 W.
 // Highlights: text the apps mark glows or stands out (see "Marked text"
 // below); HIGHLIGHTS false leaves it out, as when running light. Marked text is in bright intensity, as on old terminals:
 // brighter, in the pale green of the rain's leading glyphs, with more bloom.
@@ -85,7 +85,8 @@ vec3 screen(vec4 c) {
     return c.rgb + iBackgroundColor * (1.0 - c.a);
 }
 
-// Smooth random value in [-1, 1] over time, for an irregular flicker.
+// Smooth random value in [-1, 1] over time, for an irregular flicker. The
+// time must stay small (a clock that wraps): the hash falls apart for large ones.
 float flickerNoise(float t) {
     float i = floor(t);
     float f = fract(t);
@@ -108,7 +109,7 @@ float lum(vec3 c) {
 
 // ---------- Marked text ----------
 // Text the apps mark (tmux, fish, nvim, Claude's statusline) comes in a theme
-// color moved a few steps in blue, which looks the same: see "Glowing text" in
+// color moved a few steps in blue, which looks the same: see "Marked text" in
 // aoc.glsl, where this comes from. tools/shader.py check keeps MARKERS in step
 // with the hex in their comments. HIGHLIGHTS false leaves all of it out.
 const bool HIGHLIGHTS = true;
@@ -427,7 +428,7 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord)
     // mix the amber color with the scanline intensity
     // rolling refresh band and flicker
     float band = 1.0 - fract(uv.y + iTime * ROLL_SPEED);
-    l *= 1.0 + ROLL_STRENGTH * smoothstep(0.85, 1.0, band) + FLICKER * flickerNoise(iTime * FLICKER_SPEED);
+    l *= 1.0 + ROLL_STRENGTH * smoothstep(0.85, 1.0, band) + FLICKER * flickerNoise(mod(iTime, 600.0) * FLICKER_SPEED);
 
     // marked text: its brightness eased into full along a soft knee (rising
     // all the way, so letters keep their shape, and short of 1.0, so no

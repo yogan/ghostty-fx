@@ -3,7 +3,7 @@
 // ghostty-fx-config: cursor-text = #0f0f23
 // ghostty-fx-cursor: cursor/stars.glsl
 // Power (GPU over effects off; M4 Pro, December 2026; see fx/README.md, Battery cost):
-// external 0.12 W, with highlights 1.26 W; built-in 0.15 W, with highlights 27.6 W.
+// external 0.10 W, with highlights 0.20 W; built-in 0.65 W, with highlights 1.56 W.
 // Advent of Code mood for December coding (own shader):
 // - the background turns the site's deep navy; text keeps its own colors, so
 //   syntax highlighting stays as it is,
@@ -21,12 +21,13 @@
 // window navy, a little denser than Ghostty's background-opacity (BG_TINT).
 // The navy only applies on a dark theme; on a light one the snow is
 // drawn darker so it stays visible.
-// - marked text glows like the site's title and keywords (HIGHLIGHTS, see
-//   "Glowing text" below).
+// - marked text lights up a little, and a glint runs along it where a
+//   snowflake lands on it, like light catching tinsel (HIGHLIGHTS, see
+//   "Marked text" below).
 
 // The parts, each on its own (tools/shader.py measure and bench time them
-// one by one, as in "aoc:FAIRY_LIGHTS=false"); HIGHLIGHTS, the glowing marked
-// text, is below.
+// one by one, as in "aoc:FAIRY_LIGHTS=false"); HIGHLIGHTS, the marked text,
+// is below.
 const bool FALLING_SNOW = true;
 const bool SNOW_PILE = true;
 const bool STAR_FIELD = true;
@@ -92,20 +93,45 @@ vec3 screen(vec2 uv) {
     return c.rgb + iBackgroundColor * (1.0 - c.a);
 }
 
-// One snow layer; y grows downward, so falling adds to y. The pattern repeats
-// after ROWS cells, and the clock wraps exactly then, so the wrap is seamless.
-float snowLayer(vec2 frag, float size, float speed, float radius, float density, float seed) {
-    const float ROWS = 64.0;
-    float period = ROWS * size / speed;
-    float fall = speed * mod(iTime + seed * 97.0, period);
+// The snow's layers, far to near: the size of a flake's cell and how fast it
+// falls (in pixels of a 1x screen, per second), the share of cells with a
+// flake, and a seed. The snow and the glints its flakes start (snowGlint)
+// both read them here, so they agree on where every flake is.
+const vec4 SNOW_FAR = vec4(26.0, 16.0, 0.10, 0.0);
+const vec4 SNOW_MID = vec4(40.0, 28.0, 0.10, 1.0);
+const vec4 SNOW_NEAR = vec4(64.0, 45.0, 0.09, 2.0);
+// The pattern repeats after this many cells, and each layer's clock wraps
+// exactly then, so the wrap is seamless.
+const float SNOW_ROWS = 64.0;
+
+// How far a layer has fallen; y grows downward, so falling adds to y.
+float snowFall(vec4 layer) {
+    return layer.y * mod(iTime + layer.w * 97.0, SNOW_ROWS * layer.x / layer.y);
+}
+
+// The flake of a layer's cell (its id), if the cell has one, and its center
+// before it sways.
+vec2 flakeId(vec2 cell, vec4 layer) {
+    return vec2(cell.x, mod(cell.y, SNOW_ROWS)) + layer.w * 13.7;
+}
+vec2 flakeCenter(vec2 cell, vec2 id, vec4 layer) {
+    return (cell + 0.3 + 0.4 * vec2(hash(id + 1.7), hash(id + 4.1))) * layer.x;
+}
+
+// The sway, with the flake's height on screen, so it is continuous over the wrap.
+float flakeSway(float onScreen, vec2 id, vec4 layer) {
+    return sin(onScreen / (layer.x * 1.7) + hash(id + 8.3) * 6.28) * layer.x * 0.25;
+}
+
+// One snow layer, its flakes of about this radius.
+float snowLayer(vec2 frag, vec4 layer, float radius) {
+    float fall = snowFall(layer);
     vec2 q = vec2(frag.x, frag.y - fall);
-    vec2 cell = floor(q / size);
-    vec2 id = vec2(cell.x, mod(cell.y, ROWS)) + seed * 13.7;
-    if (hash(id) > density) return 0.0;
-    vec2 center = (cell + 0.3 + 0.4 * vec2(hash(id + 1.7), hash(id + 4.1))) * size;
-    // sway with the flake's height on screen, so it is continuous over the wrap
-    float onScreen = center.y + fall;
-    center.x += sin(onScreen / (size * 1.7) + hash(id + 8.3) * 6.28) * size * 0.25;
+    vec2 cell = floor(q / layer.x);
+    vec2 id = flakeId(cell, layer);
+    if (hash(id) > layer.z) return 0.0;
+    vec2 center = flakeCenter(cell, id, layer);
+    center.x += flakeSway(center.y + fall, id, layer);
     float d = distance(q, center);
     float r = radius * mix(0.7, 1.3, hash(id + 2.9));
     // in pixels of a 1x screen (frag too), its edge as sharp as the screen allows
@@ -227,22 +253,18 @@ float sparkle(vec2 d, float size) {
     return arms + exp(-length(d) / (size * 0.25)) * 0.6;
 }
 
-// Glowing text, as on the site, whose green title and bright keywords have a
-// text-shadow in their own color: only for text the apps mark (tmux, fish,
-// nvim, Claude's statusline). A shader sees only pixels, so the marking is by
+// Marked text: text the apps mark (tmux, fish, nvim, Claude's statusline)
+// lights up. A shader sees only pixels, so the marking is by
 // color: a marker is a theme color moved a few steps in blue, which looks the
 // same. Ghostty converts colors to Display P3 before shaders see them, so
 // MARKERS holds what each marker arrives as; tools/shader.py check recomputes
 // them from the hex in each comment, and that they stay apart from the color
 // they imitate. Ghostty blends a letter's edges into its background along a
 // straight line, so a pixel on the line from its background to a marker is
-// that much covered by marked text: round letters and thin strokes glow as
-// much as straight stems. The few steps keep the marker's line apart from
-// its theme color's, also for half covered pixels.
-// The glow is nearly all of this effect's cost: on an M4 Pro's built-in
-// display, on battery, 27.6 W of GPU over effects off with it and 0.09 W
-// without (aoc:HIGHLIGHTS=false; see fx/README.md, Battery cost). false
-// switches it off, and the compiler leaves all of it out.
+// that much covered by marked text: round letters and thin strokes light up
+// as much as straight stems. The few steps keep the marker's line apart from
+// its theme color's, also for half covered pixels. false switches it off,
+// and the compiler leaves all of it out.
 const bool HIGHLIGHTS = true;
 const int MARKER_COUNT = 5;
 const vec3 MARKERS[MARKER_COUNT] = vec3[](
@@ -254,20 +276,7 @@ const vec3 MARKERS[MARKER_COUNT] = vec3[](
 );
 const float MARK_FIT = 1.2; // how far off the line a pixel may be, in steps of 255
 const float MARK_MIN = 0.3; // coverage below which a marker and its theme color look alike
-// Like the site's two shadows (0 0 2px, 0 0 5px at its 13px font): a tight
-// glow, in pixels, and a wider soft one, in rows.
-const float GLOW_NEAR = 1.0; // sigma of the tight glow, in pixels
-const float GLOW_FAR = 0.11; // sigma of the wide glow, in rows
-const float GLOW_NEAR_GAIN = 0.45; // strength of the tight glow
-const float GLOW_FAR_GAIN = 0.6; // strength of the wide glow
-const float TEXT_LUM = 0.65; // a letter's brightness where it covers a pixel
-// The tight glow reads the 21 pixels of a 5x5 square but its corners: exact,
-// and sharp at the edge of a letter. The wide one reads a spiral that covers
-// its disc evenly; the four pixels of a 2x2 block read different taps of it
-// and add them up (see quadSum), so each pixel gets four times as many: dense
-// enough that a letter's copies merge, without the grain a random pattern
-// leaves, and its blocks don't show in a glow this soft.
-const int FAR_TAPS = 16;
+
 
 // One texel, unfiltered. Ghostty's texel rows run the same way as its
 // fragment coordinates (checked live against texture() at texel centers).
@@ -311,107 +320,99 @@ bool isMarker(vec4 P) {
     return false;
 }
 
-// The sum of a value over the 2x2 block of pixels the GPU shades together,
-// from the differences to the neighbours it keeps for derivatives. Which of a
-// pair a pixel is comes from the parity of its coordinate, whichever way the
-// blocks are aligned. Ghostty's Metal gives each row its own derivative
-// (checked live: a block sum of a non-linear value came out exact). Call it
-// outside branches that differ between pixels, so all four take part.
-vec2 blockSide(vec2 fragCoord) { // per axis: +1 if the neighbour is after this pixel
-    vec2 p = mod(floor(fragCoord), 2.0);
-    float sx = (p.x == (dFdx(p.x) > 0.0 ? 0.0 : 1.0)) ? 1.0 : -1.0;
-    float sy = (p.y == (dFdy(p.y) > 0.0 ? 0.0 : 1.0)) ? 1.0 : -1.0;
-    return vec2(sx, sy);
-}
-vec4 quadSum(vec4 v, vec2 fragCoord) {
-    vec2 s = blockSide(fragCoord);
-    vec4 pair = 2.0 * v + s.x * dFdx(v);
-    return 2.0 * pair + s.y * dFdy(pair);
+// Marked letters lit a little from within, and a glint running along them,
+// like light catching tinsel, from where a big flake lands on them, a
+// fainter one from a middle-sized one (or, GLINT_ON_SNOW false, sweeping
+// across the screen every few seconds). Only this pixel and a few beside it
+// on its row are read, to tell its letter's background. Most pixels stop
+// after two reads: the inside of a letter's stem is a marker's own color,
+// and a pixel like both of its neighbours is no letter's edge.
+const float LIT_GAIN = 0.1; // how much brighter marked letters are
+const float GLINT_GAIN = 0.8; // the glint at its brightest
+const float GLINT_MID = 0.45; // a middle-sized flake's, against a big one's
+const bool GLINT_ON_SNOW = true;
+const float GLINT_SPEED = 260.0; // how fast it runs out from where a flake lands, in pixels of a 1x screen per second
+const float GLINT_BAND = 14.0; // its width, in those pixels
+const float GLINT_TIME = 0.9; // how long it runs, in seconds
+const float GLINT_EVERY = 7.0; // without snow: seconds from one sweep to the next
+const float GLINT_WIDTH = 0.035; // its width, in screen widths
+
+// The glint at a marked pixel from a layer's flakes that landed on its row
+// in the last GLINT_TIME: each of the few columns of flakes near it holds at
+// most one that crossed the row's top since, found from the clock, as
+// snowLayer draws it. A flake lands where the row above leaves it room, on
+// empty background; otherwise it has met other text already. y0 is the
+// row's top and fx the pixel's x, in pixels of a 1x screen.
+float snowGlint(float y0, float fx, vec4 layer, const int reach) {
+    float ps = pixelScale();
+    float fall = snowFall(layer);
+    float glint = 0.0;
+    for (int k = -reach; k <= reach; k++) {
+        float cx = floor(fx / layer.x) + float(k);
+        for (int j = -1; j <= 1; j++) {
+            vec2 cell = vec2(cx, floor((y0 - fall) / layer.x) + float(j));
+            vec2 id = flakeId(cell, layer);
+            if (hash(id) > layer.z) continue;
+            vec2 c = flakeCenter(cell, id, layer);
+            float since = (c.y + fall - y0) / layer.y;
+            if (since < 0.0 || since > GLINT_TIME) continue;
+            float x = c.x + flakeSway(y0, id, layer); // where it landed
+            vec4 above = texel(vec2(x, y0 - 2.0) * ps);
+            if (distance(above.rgb + iBackgroundColor * (1.0 - above.a), iBackgroundColor) > 0.1) continue;
+            float d = abs(fx - x);
+            float fade = 1.0 - since / GLINT_TIME;
+            glint = max(glint, exp(-pow((d - GLINT_SPEED * since) / GLINT_BAND, 2.0)) * fade * fade
+                             + exp(-d / 6.0) * exp(-since * 8.0));
+        }
+    }
+    return min(glint, 1.0);
 }
 
-// The glow's light at a pixel, premultiplied: the marked text blurred by two
-// gaussians, the tight one from the pixels around, the wide one from a
-// spiral that this pixel and the three others of its 2x2 block read a share
-// of. A letter's background is the color most of the wide taps show (a
-// panel's fill, or the empty glass), so a glow works on panels too; taps of
-// that color are skipped, which is most of them. The glow lies behind text,
-// as on the site: a pixel shows as much of it as its letter leaves uncovered,
-// so letters stay sharp.
-vec3 glowLight(vec2 fragCoord, float row, vec4 P) {
-    float ps = pixelScale(); // the tight glow's taps are pixels of a 1x screen
-    vec2 p = mod(floor(fragCoord), 2.0);
-    float slot = p.x + 2.0 * p.y;
-    // The wide taps: tap j of the block's spiral lies at angle j times the
-    // golden angle and radius reach * sqrt((j + 0.5) / n), so this pixel's
-    // taps (j = 4i + slot) turn by four golden angles from one to the next,
-    // and their weights, exp(-3.125 (j + 0.5) / n) at that radius, shrink
-    // by the same factor each: no sine, cosine or exp per tap.
-    const float N = 4.0 * float(FAR_TAPS);
-    const float TURN = 4.0 * 2.39996;
-    const mat2 STEP = mat2(cos(TURN), sin(TURN), -sin(TURN), cos(TURN));
-    const float SHRINK = exp(-3.125 * 4.0 / N);
-    float reach = 2.5 * GLOW_FAR * row;
-    vec2 dir = vec2(cos(slot * 2.39996), sin(slot * 2.39996));
-    float w = exp(-3.125 * (slot + 0.5) / N);
-    vec4 taps[FAR_TAPS];
-    float weight[FAR_TAPS];
-    // the background: a majority vote over the wide taps, in which the
-    // marker's own color takes no part (bold marked text can fill most taps)
-    vec4 B = P;
-    int votes = 0;
-    for (int i = 0; i < FAR_TAPS; i++) {
-        float r = reach * sqrt((4.0 * float(i) + slot + 0.5) / N);
-        taps[i] = texel(fragCoord + r * dir);
-        weight[i] = w;
-        dir = STEP * dir;
-        w *= SHRINK;
-        // a tap like the candidate is no marker, as the candidate never is
-        if (votes > 0 && same(taps[i], B)) {
-            votes++;
-        } else if (!isMarker(taps[i])) {
-            if (votes == 0) {
-                B = taps[i];
-                votes = 1;
-            } else {
-                votes--;
+vec3 litText(vec2 fragCoord, float row, vec4 P) {
+    vec4 m;
+    if (isMarker(P)) {
+        m = vec4(P.rgb, 1.0);
+    } else {
+        vec4 taps[6];
+        for (int i = 0; i < 6; i++) {
+            float side = (i % 2 == 0) ? 1.0 : -1.0;
+            taps[i] = texel(fragCoord + vec2(side * 0.3 * float(i / 2 + 1) * row, 0.0));
+            if (i == 1 && same(P, taps[0]) && same(P, taps[1])) return vec3(0.0);
+        }
+        // the background: a majority vote, markers left out
+        vec4 B = P;
+        int votes = 0;
+        for (int i = 0; i < 6; i++) {
+            if (votes > 0 && same(taps[i], B)) votes++;
+            else if (!isMarker(taps[i])) {
+                if (votes == 0) { B = taps[i]; votes = 1; } else votes--;
             }
         }
-    }
-    vec4 line[MARKER_COUNT];
-    for (int i = 0; i < MARKER_COUNT; i++) {
-        vec4 d = vec4(MARKERS[i] / 255.0, 1.0) - B;
-        line[i] = d / max(dot(d, d), 1e-6);
-    }
-    vec4 far = vec4(0.0); // rgb: marked color, a: the weights
-    for (int i = 0; i < FAR_TAPS; i++) {
-        far.a += weight[i];
-        if (!same(taps[i], B)) far.rgb += marked(taps[i], B, line).rgb * weight[i];
-    }
-    // Where none of the block's wide taps (64, about ten of them within three
-    // pixels) found marked text, none is close enough for the tight glow
-    // either: the block skips it, all four pixels together.
-    far = quadSum(far, fragCoord);
-    vec4 near = vec4(0.0, 0.0, 0.0, 1.0);
-    if (far.r + far.g + far.b > 0.0) {
-        near.a = 0.0;
-        for (int y = -2; y <= 2; y++) {
-            for (int x = -2; x <= 2; x++) {
-                if (abs(x) == 2 && abs(y) == 2) continue;
-                vec2 o = vec2(x, y);
-                float wn = exp(-0.5 * dot(o, o) / (GLOW_NEAR * GLOW_NEAR));
-                near.a += wn;
-                vec4 t = texel(fragCoord + o * ps);
-                if (!same(t, B)) near.rgb += marked(t, B, line).rgb * wn;
-            }
+        vec4 line[MARKER_COUNT];
+        for (int i = 0; i < MARKER_COUNT; i++) {
+            vec4 d = vec4(MARKERS[i] / 255.0, 1.0) - B;
+            line[i] = d / max(dot(d, d), 1e-6);
         }
+        m = marked(P, B, line);
+        if (m.a <= 0.0) return vec3(0.0);
     }
-    vec3 glow = near.rgb / near.a * GLOW_NEAR_GAIN + far.rgb / far.a * GLOW_FAR_GAIN;
-    vec3 back = B.rgb + iBackgroundColor * (1.0 - B.a);
-    vec3 own = P.rgb + iBackgroundColor * (1.0 - P.a);
-    float cover = clamp((lum(own) - lum(back)) / max(TEXT_LUM - lum(back), 0.1), 0.0, 1.0);
-    // light added to a lighter panel washes it out instead of glowing
-    float panel = 1.0 - smoothstep(0.08, 0.35, lum(back));
-    return glow * (1.0 - cover) * mix(0.35, 1.0, panel);
+    float glint;
+    if (GLINT_ON_SNOW && FALLING_SNOW) {
+        float ps = pixelScale();
+        vec2 grid = rowGrid();
+        float y0 = (grid.y + floor((fragCoord.y - grid.y) / grid.x) * grid.x) / ps; // the row's top
+        float fx = fragCoord.x / ps;
+        // how far a glint reaches, in columns of each layer's flakes
+        const int NEAR_REACH = int(ceil(GLINT_SPEED * GLINT_TIME / SNOW_NEAR.x));
+        const int MID_REACH = int(ceil(GLINT_SPEED * GLINT_TIME / SNOW_MID.x));
+        glint = max(snowGlint(y0, fx, SNOW_NEAR, NEAR_REACH),
+                    GLINT_MID * snowGlint(y0, fx, SNOW_MID, MID_REACH));
+    } else {
+        float x = fragCoord.x / iResolution.x + 0.3 * fragCoord.y / iResolution.y;
+        float at = fract(iTime / GLINT_EVERY) * 1.8 - 0.4;
+        glint = exp(-pow((x - at) / GLINT_WIDTH, 2.0));
+    }
+    return m.rgb * (LIT_GAIN + GLINT_GAIN * glint);
 }
 
 void mainImage(out vec4 fragColor, in vec2 fragCoord)
@@ -423,9 +424,9 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord)
     vec3 col = src.rgb + bg * (1.0 - src.a);
     vec3 col0 = col; // before the navy shift
     float dark = 1.0 - smoothstep(0.35, 0.6, lum(bg));
-    // the glow reads the text as Ghostty drew it, before the navy changes the
-    // blends; at the top level, so the whole 2x2 block shares its taps
-    vec3 glow = HIGHLIGHTS && dark > 0.5 ? glowLight(fragCoord, rowGrid().x, src) : vec3(0.0);
+    // marked text's light reads the text as Ghostty drew it, before the navy
+    // changes the blends
+    vec3 glow = HIGHLIGHTS && dark > 0.5 ? litText(fragCoord, rowGrid().x, src) : vec3(0.0);
 
     // how much text there is here: 0 = background (or a panel close to it), 1 = text
     float ink = smoothstep(0.06, 0.22, distance(col, bg));
@@ -444,9 +445,9 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord)
     // flakes and stars in pixels of a 1x screen
     vec2 f1 = fragCoord / pixelScale();
     if (FALLING_SNOW && empty > 0.001) {
-        snow = snowLayer(f1, 26.0, 16.0, 0.8, 0.10, 0.0) * 0.3
-             + snowLayer(f1, 40.0, 28.0, 1.3, 0.10, 1.0) * 0.55
-             + snowLayer(f1, 64.0, 45.0, 2.2, 0.09, 2.0) * 0.85;
+        snow = snowLayer(f1, SNOW_FAR, 0.8) * 0.3
+             + snowLayer(f1, SNOW_MID, 1.3) * 0.55
+             + snowLayer(f1, SNOW_NEAR, 2.2) * 0.85;
     }
     vec3 flake = mix(vec3(0.35, 0.45, 0.6), vec3(0.85, 0.92, 1.0), dark);
 

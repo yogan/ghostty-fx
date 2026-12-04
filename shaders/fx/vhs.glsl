@@ -1,7 +1,7 @@
 // ghostty-fx: VHS
 // ghostty-fx-cursor: cursor/glitch.glsl
 // Power (GPU over effects off; M4 Pro, December 2026; see fx/README.md, Battery cost):
-// external 0.25 W, with highlights 0.71 W; built-in 0.10 W, with highlights 15.7 W.
+// external 0.09 W, with highlights 0.96 W; built-in 0.69 W, with highlights 15.1 W.
 // Highlights: text the apps mark glows or stands out (see "Marked text"
 // below); HIGHLIGHTS false leaves it out, as when running light. Marked text is the VCR's on-screen display: drawn after
 // the tape, so only the tube bends it (and a frame jump moves it with the
@@ -116,7 +116,7 @@ const vec4 BG_UNDERLAY = vec4(0.05, 0.05, 0.05, 0.75);
 
 // ---------- Marked text ----------
 // Text the apps mark (tmux, fish, nvim, Claude's statusline) comes in a theme
-// color moved a few steps in blue, which looks the same: see "Glowing text" in
+// color moved a few steps in blue, which looks the same: see "Marked text" in
 // aoc.glsl, where this comes from. tools/shader.py check keeps MARKERS in step
 // with the hex in their comments. HIGHLIGHTS false leaves all of it out.
 const bool HIGHLIGHTS = true;

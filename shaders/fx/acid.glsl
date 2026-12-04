@@ -1,10 +1,10 @@
 // ghostty-fx: Acid
 // ghostty-fx-cursor: cursor/echoes.glsl
 // Power (GPU over effects off; M4 Pro, December 2026; see fx/README.md, Battery cost):
-// external 0.28 W, with highlights 2.02 W; built-in 3.61 W, with highlights 29.3 W.
+// external 0.28 W, with highlights 0.42 W; built-in 3.12 W, with highlights 12.0 W.
 // Highlights: text the apps mark glows or stands out (see "Marked text"
 // below); HIGHLIGHTS false leaves it out, as when running light. Marked text trips harder: fully saturated rainbow bands
-// racing through its letters, and a pulsing neon glow in the opposite hues.
+// racing through its letters, swelling slowly.
 // Psychedelic rainbow for ghostty-fx (own shader):
 // - a dark rainbow plasma flowing behind the text,
 // - text in bright rainbow colors, shifted against the plasma so it stays readable,
@@ -26,9 +26,6 @@ const float GLOW_RADIUS = 3.5; // in screen pixels
 const float BLEED = 2.0; // colors bleed sideways, in screen pixels
 const float MARK_HUE_SPEED = 0.6; // how fast the bands race through marked text, in rounds per second
 const float MARK_BANDS = 9.0; // rainbows across the screen width in marked text
-const float MARK_GLOW = 1.4; // its neon glow
-const float MARK_GLOW_RADIUS = 8.0; // in screen pixels
-const int MARK_GLOW_TAPS = 32; // per pixel; a 2x2 block shares its four sets
 
 vec3 hsv2rgb(vec3 c) {
     vec3 p = abs(fract(c.xxx + vec3(0.0, 2.0 / 3.0, 1.0 / 3.0)) * 6.0 - 3.0);
@@ -51,7 +48,7 @@ vec3 screen(vec2 uv) {
 
 // ---------- Marked text ----------
 // Text the apps mark (tmux, fish, nvim, Claude's statusline) comes in a theme
-// color moved a few steps in blue, which looks the same: see "Glowing text" in
+// color moved a few steps in blue, which looks the same: see "Marked text" in
 // aoc.glsl, where this comes from. tools/shader.py check keeps MARKERS in step
 // with the hex in their comments. HIGHLIGHTS false leaves all of it out.
 const bool HIGHLIGHTS = true;
@@ -201,14 +198,6 @@ bool markAnchored(vec2 p, int reach) {
     return false;
 }
 
-// markOver for a glow's or bloom's filtered tap at screen position p (in
-// pixels), over the background B of the pixel it glows for. A tap that blurs
-// into marked text is near its stems, so one pixel of reach keeps it cheap.
-vec4 markTap(vec2 p, vec4 B) {
-    vec4 m = markOver(texture(iChannel0, p / iResolution.xy), B);
-    return m.a > 0.0 && markAnchored(p, 1) ? m : vec4(0.0);
-}
-
 // Marked text at screen position p (in pixels, any fraction), as markOver,
 // and in B the background of the letters there: the color that most of the
 // pixels left and right of p show, markers left out (the glass, or the panel
@@ -218,8 +207,7 @@ vec4 markTap(vec2 p, vec4 B) {
 // the screen reads it, so marked letters line up with the rest and keep
 // smooth edges: a filtered pixel of marked text is a blend of the marker and
 // B too. An edge too faint to tell from the theme color (below MARK_MIN)
-// counts when a pixel beside it is marked. A glow or bloom passes B to
-// markTap for its own filtered taps, for the same reason.
+// counts when a pixel beside it is marked.
 vec4 markAt(vec2 p, out vec4 B) {
     float row = iCurrentCursor.w > 0.0 ? iCurrentCursor.w : 24.0;
     vec2 px = 1.0 / iResolution.xy;
@@ -282,21 +270,6 @@ vec4 markAt(vec2 p, out vec4 B) {
 }
 // ---------- end of marked text ----------
 
-// The sum of a value over the 2x2 block of pixels the GPU shades together,
-// from the differences to the neighbours it keeps for derivatives (as in
-// aoc.glsl). Call it outside branches that differ between pixels.
-vec2 blockSide(vec2 fragCoord) { // per axis: +1 if the neighbour is after this pixel
-    vec2 p = mod(floor(fragCoord), 2.0);
-    float sx = (p.x == (dFdx(p.x) > 0.0 ? 0.0 : 1.0)) ? 1.0 : -1.0;
-    float sy = (p.y == (dFdy(p.y) > 0.0 ? 0.0 : 1.0)) ? 1.0 : -1.0;
-    return vec2(sx, sy);
-}
-vec4 quadSum(vec4 v, vec2 fragCoord) {
-    vec2 s = blockSide(fragCoord);
-    vec4 pair = 2.0 * v + s.x * dFdx(v);
-    return 2.0 * pair + s.y * dFdy(pair);
-}
-
 // Screen pixels per point: 1 on a 1x monitor, 2 on Retina, so that sizes in
 // pixels (given for 1x) look the same on both. Ghostty does not say; the
 // cursor does, keeping the font's height: 1.32 em, 26.4 pixels at 1x for
@@ -353,12 +326,13 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord)
     vec4 markBack;
     float marked = HIGHLIGHTS ? markAt(wuv * res, markBack).a : 0.0;
     float markHue = fract(uv.x * MARK_BANDS - uv.y * 2.0 - t * MARK_HUE_SPEED + 0.15 * sin(t * 1.7 + uv.y * 30.0));
-    vec3 trippy = hsv2rgb(vec3(markHue, 1.0, 1.0)) * (1.1 + 0.25 * sin(t * 5.0 + uv.x * 40.0));
+    // a slow, wide swell along them, as smooth as the plasma
+    float shimmer = 0.15 * sin(t * 1.2 + uv.x * 6.0);
+    vec3 trippy = hsv2rgb(vec3(markHue, 1.0, 1.0)) * (1.1 + shimmer);
     color = mix(color, trippy, marked);
 
     // neon glow: light from nearby text, in two rings, tinted by the rainbow
     float glow = 0.0;
-    float markGlow = 0.0;
     for (int i = 0; i < 12; i++) {
         float a = float(i) * 0.5236;
         vec2 dir = vec2(cos(a), sin(a)) * ps / res;
@@ -368,28 +342,6 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord)
     glow = clamp(glow / 10.8, 0.0, 1.0);
     vec3 glowColor = hsv2rgb(vec3(fract(textHue + 0.08), 0.9, 1.0));
     color += glowColor * glow * GLOW * (1.0 - 0.6 * ink.g);
-    // marked text's own glow: a spiral of filtered taps, so it comes out as a
-    // soft cloud rather than copies of the letters around them. The four
-    // pixels of a 2x2 block each read a quarter of one spiral (tap 4i + slot)
-    // and share the sum, so each gets four times the taps.
-    vec2 glow2 = vec2(0.0); // x: marked, y: weights
-    if (HIGHLIGHTS) {
-        vec2 bp = mod(floor(fragCoord), 2.0);
-        float slot = bp.x + 2.0 * bp.y;
-        const float N = 4.0 * float(MARK_GLOW_TAPS);
-        for (int i = 0; i < MARK_GLOW_TAPS; i++) {
-            float j = 4.0 * float(i) + slot;
-            float r = MARK_GLOW_RADIUS * sqrt((j + 0.5) / N);
-            float a = j * 2.39996;
-            float wi = 1.0 - 0.6 * r / MARK_GLOW_RADIUS;
-            glow2 += vec2(markTap(wuv * res + vec2(cos(a), sin(a)) * r * ps, markBack).a * wi, wi);
-        }
-    }
-    glow2 = quadSum(vec4(glow2, 0.0, 0.0), fragCoord).xy;
-    markGlow = glow2.y > 0.0 ? glow2.x / glow2.y : 0.0;
-    markGlow = clamp(markGlow * 2.5, 0.0, 1.0) * (0.65 + 0.35 * sin(t * 3.0));
-    color += hsv2rgb(vec3(fract(markHue + 0.5), 1.0, 1.0)) * markGlow * MARK_GLOW * (1.0 - marked);
-
     // color bleed: red smears one way, blue the other, like an overdriven signal
     float inkL = clamp(distance(screen(wuv - vec2(BLEED * ps, 0.0) / res), bg) / range, 0.0, 1.0);
     float inkR = clamp(distance(screen(wuv + vec2(BLEED * ps, 0.0) / res), bg) / range, 0.0, 1.0);
