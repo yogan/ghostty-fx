@@ -1,12 +1,14 @@
 // ghostty-fx cursor: teleport (Bloom)
 // Longer jumps: the cursor dissolves into sparkles where it was, and beams in
 // where it lands, with a column of light that collapses onto the cell. Typing
-// only gives the new cell a quick shimmer. Runs before Bloom, which makes the
+// only gives the new cell a quick soft glow. Runs before Bloom, which makes the
 // sparkles glow.
 
 const float DURATION = 0.35; // seconds
 const float SHIMMER_DURATION = 0.12; // for short moves (typing)
-const float SPARKLE_SIZE = 2.0; // in screen pixels
+const float SPARKLE_CELL = 3.0; // one sparkle at most per cell this wide, in points
+const float SPARKLE_RADIUS = 1.2; // its soft dot, in points
+const float GLOW_WIDTH = 4.0; // typing's glow around the cell, in points
 const float BEAM_HEIGHT = 5.0; // in cell heights, at the start
 const float STRENGTH = 0.9;
 
@@ -36,12 +38,18 @@ float sdBox(vec2 p, vec2 c, vec2 h) {
     return length(max(d, 0.0)) + min(max(d.x, d.y), 0.0);
 }
 
-// Twinkling sparkles inside a box, `amount` of them lit (0..1).
+// Twinkling sparkles inside a box, `amount` of them lit (0..1): soft round
+// dots, each somewhere in its own cell, so they neither line up in a grid nor
+// show their pixels (Bloom glows them, and would glow squares as squares).
 float sparkles(vec2 q, vec2 center, vec2 halfSize, float amount) {
     if (sdBox(q, center, halfSize) > 0.0) return 0.0;
-    vec2 cell = floor(q / (SPARKLE_SIZE * pixelScale()));
-    float r = hash(cell + floor(mod(iTime, 600.0) * 40.0));
-    return step(1.0 - amount, r);
+    float ps = pixelScale(), size = SPARKLE_CELL * ps;
+    vec2 cell = floor(q / size);
+    float seed = floor(mod(iTime, 600.0) * 40.0);
+    if (hash(cell + seed) < 1.0 - amount) return 0.0;
+    vec2 at = (cell + 0.2 + 0.6 * vec2(hash(cell + seed + 17.0), hash(cell + seed + 43.0))) * size;
+    float r = SPARKLE_RADIUS * ps;
+    return 1.0 - smoothstep(r * 0.3, r, distance(q, at));
 }
 
 void mainImage(out vec4 fragColor, in vec2 fragCoord)
@@ -62,10 +70,11 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord)
     vec2 cellHalf = vec2(max(c.z, c.w * 0.5), c.w) * 0.5; // a bar cursor still gets a cell
 
     if (jump < c.w * 2.0) {
-        // typing: quick shimmer on the new cell
+        // typing: a quick soft glow around the new cell, fading out
         if (t > SHIMMER_DURATION) return;
         float k = 1.0 - t / SHIMMER_DURATION;
-        a = sparkles(fragCoord, cc, cellHalf * 1.3, 0.25 * k) * k;
+        float d = sdBox(fragCoord, cc, cellHalf);
+        a = 0.45 * k * k * (1.0 - smoothstep(0.0, GLOW_WIDTH * pixelScale(), max(d, 0.0)));
     } else {
         if (t > DURATION) return;
         float k = t / DURATION; // 0 -> 1
@@ -77,8 +86,9 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord)
 
         // new place: a column of light collapsing onto the cell
         float h = mix(BEAM_HEIGHT, 0.5, k) * c.w;
-        float beam = 1.0 - smoothstep(0.0, 2.0, sdBox(fragCoord, cc, vec2(cellHalf.x * 0.8, h)));
-        beam *= 0.35 * (1.0 - k) * (0.6 + 0.4 * sin(fragCoord.y * 0.8 + iTime * 30.0));
+        float ps = pixelScale();
+        float beam = 1.0 - smoothstep(0.0, 2.0 * ps, sdBox(fragCoord, cc, vec2(cellHalf.x * 0.8, h)));
+        beam *= 0.35 * (1.0 - k) * (0.6 + 0.4 * sin(fragCoord.y * 0.8 / ps + mod(iTime, 600.0) * 30.0));
         // and sparkles materializing in the cell
         float spark = sparkles(fragCoord, cc, cellHalf * 1.2, 0.5 * (1.0 - k));
         a = max(a, max(beam, spark * (1.0 - k)));
