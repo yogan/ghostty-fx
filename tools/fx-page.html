@@ -149,6 +149,7 @@ body.hl #hl .knob{background:rgba(224,122,64,.35)}body.hl #hl .knob::after{left:
 .top{display:flex;align-items:center;gap:12px;min-width:0}.top .titles{flex:1;min-width:0}
 .top .src button{white-space:nowrap;padding-left:10px;padding-right:10px}
 .legend{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:3px 12px;font-size:10px;color:var(--dim);opacity:.7;margin:6px 12px 0}
+.row.cheap .name svg{color:var(--accent)}
 .legend i{display:inline-block;width:8px;height:8px;border-radius:2px;margin-right:5px;vertical-align:0}
 </style></head>
 <body><main class="app">
@@ -363,10 +364,15 @@ $("hl").onclick = () => {
   localStorage.setItem("ghostty-fx-highlights", hl ? "1" : "0");
   choose(sel);
 };
+// highlights ghostty-fx keeps on where it would turn them off (on battery or a
+// dense display): where the effect costs less than cheap_w with them, in this run
+const cheap = k => k !== OFF && fx[k].highlights && val(k) !== null && val(k) / 1000 < DATA.cheap_w;
+const CHEAP_TITLE = `on battery and on a dense display highlights stay on where the effect costs under ${DATA.cheap_w} W with them`;
 function legend() {
   const o = otherRun(), hatch = "repeating-linear-gradient(135deg,rgba(224,122,64,.6) 0 2px,transparent 2px 4px)";
   $("legend").innerHTML = `<span><i style="background:var(--fx)"></i>effect</span>` +
     `<span><i style="background:${hl ? "var(--hl)" : hatch};${hl ? "" : "box-shadow:inset 0 0 0 1px var(--hl)"}"></i>highlights</span>` +
+    (document.querySelector(".row.cheap") ? `<span title="${CHEAP_TITLE}" style="color:var(--accent)">${SPARK.replace('width="11" height="11"', 'width="9" height="9"')} stays on</span>` : "") +
     (o ? `<span><i style="width:2px;background:rgba(230,232,242,.55)"></i>${SOURCE[o.display]}</span>` : "") +
     // kept in its place while no row is live, so the others stay put
     `<span${document.querySelector(".row.live") ? "" : ' style="visibility:hidden"'}><i style="border-radius:50%;background:var(--accent)"></i>live</span>`;
@@ -402,6 +408,7 @@ function update() {
       : `${SOURCE[r.display]}: ${fmtRun(k, r)}`).join(" · ");
     $("t-" + k).innerHTML = known ? segs(k) : "";
     row.classList.toggle("unmeasured", !known);
+    row.classList.toggle("cheap", cheap(k));
     row.classList.toggle("est", estimated(e));
   }
   document.querySelectorAll(".row").forEach(r => {

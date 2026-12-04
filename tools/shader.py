@@ -430,6 +430,9 @@ def page(args):
         machine=machine,
         battery_wh=args.battery_wh or runs[-1]["battery_wh"] or battery_wh() or 70.0,
         light_w=args.light_w,
+        # ghostty-fx keeps highlights on while light where the effect costs less with them
+        cheap_w=float(re.search(r"^CHEAP_W = ([\d.]+)", (Path(__file__).resolve().parents[3] / "bin" / "ghostty-fx")
+                                .read_text(), re.M).group(1)),
         font_pt=font_size(),
         cursor=cursor_config(),
         current=current_preset(),

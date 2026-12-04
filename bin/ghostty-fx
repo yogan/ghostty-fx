@@ -10,7 +10,9 @@ Highlights switches, for every effect that has them (const bool HIGHLIGHTS),
 whether text the apps mark glows or stands out; without on or off it toggles.
 On a dense display (the built-in one, at 120 Hz about three times the pixels
 per second of a 1440p monitor at 60 Hz, or a 4K one) they add 8 to 11 W in
-most effects, so while one is on, and on battery, they are off. Hammerspoon tells
+most effects, so while one is on, and on battery, they are off, but where the
+effect costs less than 3 W with them there, as measured (CHEAP_W, from the
+Power lines). Hammerspoon tells
 power on plug and unplug, and display as screens change: dense while one is.
 Highlights there switches them until neither holds any more; while they show
 there, the alert warns. Under the effect's name it shows what it adds on this
@@ -98,19 +100,33 @@ def light():
     return on_battery() or dense_display()
 
 
-def highlights_on():
-    """Whether highlights show: forced, chosen while light, off while light, or the choice."""
+# An effect that costs less than this with its highlights on the display, as
+# measured (the preset's Power lines), keeps them on while light: what the
+# battery pays, all in, and far from the ~1 W the readings swing by.
+CHEAP_W = 3.0
+
+
+def cheap(name):
+    """Whether the preset costs less than CHEAP_W with highlights on this display."""
+    plain, lit = watts(name) if name else (None, None)
+    return lit is not None and lit < CHEAP_W
+
+
+def highlights_on(name=None):
+    """Whether highlights show (for the effect name): forced, chosen while light,
+    while light only where cheap, or the choice."""
     for value in (os.environ.get("GHOSTTY_FX_HIGHLIGHTS"), read_optional(override_state).strip()):
         if value in ("on", "off"):
             return value == "on"
-    return not light() and read_optional(highlights_state).strip() != "off"
+    chosen = read_optional(highlights_state).strip() != "off"
+    return chosen and (not light() or cheap(name))
 
 
 def effect_path(name):
     """The effect file Ghostty runs: the preset, or a copy with highlights off."""
     path = shaders / (name + ".glsl")
     text = path.read_text()
-    if highlights_on() or SWITCH.search(text) is None or SWITCH.search(text).group(1) == "false":
+    if highlights_on(name) or SWITCH.search(text) is None or SWITCH.search(text).group(1) == "false":
         return f"shaders/fx/{name}.glsl"
     running.mkdir(exist_ok=True)
     copy = running / f"{name}-no-highlights.glsl"
@@ -172,11 +188,11 @@ def power_line(name):
     plain, lit = watts(name)
     if plain is None:
         cost = ""
-    elif has_highlights(name) and highlights_on() and lit is not None:
+    elif has_highlights(name) and highlights_on(name) and lit is not None:
         cost = f"{fmt_w(plain)}, highlights +{fmt_w(max(lit - plain, 0.0))}"
     else:
         cost = fmt_w(plain)
-    if has_highlights(name) and highlights_on() and light():
+    if has_highlights(name) and highlights_on(name) and light() and not cheap(name):
         cost = f"⚠︎ {'battery' if on_battery() else 'GPU'} intense" + (f" · {cost}" if cost else "")
     return f"\n{cost}" if cost else ""
 
@@ -186,13 +202,13 @@ def describe(name):
     what it costs under it."""
     if not name:
         return "Effects off"
-    star = f" {STAR}" if has_highlights(name) and highlights_on() else ""
+    star = f" {STAR}" if has_highlights(name) and highlights_on(name) else ""
     return label(name) + star + power_line(name)
 
 
 def publish(name):
     """The state, for the FX page to pick up when opened (fx-state.js)."""
-    data = dict(preset=name, highlights=highlights_on(), power="battery" if on_battery() else "ac",
+    data = dict(preset=name, highlights=highlights_on(name), power="battery" if on_battery() else "ac",
                 display="dense" if dense_display() else "normal", light=light(),
                 measuring=os.environ.get("GHOSTTY_FX_MEASURING") == "on")
     write_atomic(page_state, f"ghosttyFxState({json.dumps(data)});\n")
@@ -237,7 +253,7 @@ def main(args):
                 if light() != was:
                     override_state.unlink(missing_ok=True)  # light or not anew: its default
             else:
-                on = (args[1] == "on") if args[1:] else not highlights_on()
+                on = (args[1] == "on") if args[1:] else not highlights_on(current)
                 if light():
                     write_atomic(override_state, ("on" if on else "off") + "\n")
                 else:

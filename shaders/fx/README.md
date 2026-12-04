@@ -14,7 +14,10 @@ such an effect's cost, and on a dense display they add 8 to 11 W in most
 presets (see Battery cost): over 400 million pixels per second, such as the built-in one (3024 × 1964 at
 120 Hz, three times a 1440p monitor at 60 Hz) or a 4K monitor. So while any
 screen is dense (Ghostty runs one shader for all its windows), and on battery,
-highlights are off. Hammerspoon tells `ghostty-fx power battery|ac` on unplug
+highlights are off, but where the effect costs less than 3 W with them there as
+measured (`CHEAP_W` in `ghostty-fx`, from the preset's Power lines; now Advent of Code and VHS):
+what the battery pays, all in, and far from the 1 W the readings swing by. The
+FX page shows those rows' star green. Hammerspoon tells `ghostty-fx power battery|ac` on unplug
 and plug, `display dense|normal` as screens change, and both once at start.
 Down there turns highlights on until neither holds any more. See Battery cost for why.
 
@@ -159,6 +162,6 @@ python3 tools/shader.py page -o ~/Documents/claude-artifacts/env/ghostty-fx.html
 The last runs (M4 Pro), GPU power over effects off, which the headers carry per preset:
 
 - External (4 December 2026, on AC, two 1440p monitors at 1× and 60 Hz): without highlights 0.01 W for Game CRT, 0.04 W for Color CRT, 0.1 to 0.45 W for the others (Advent of Code 0.10 W). Highlights add almost nothing in Thermal, 0.1 W in Advent of Code and Acid, 0.5 W in Game CRT, 0.9 W in VHS and 1.6 to 1.7 W in Amber CRT and Matrix, which keep the GPU about 75% busy (effects off: 45%).
-- Built-in (4 December 2026, on battery, 3024 × 1964 at 120 Hz: about three times the pixels per second): effects off already keeps the GPU about 60% busy at 1.1 to 1.9 W, and light loads swing by about 1 W from one reading to the next, so presets under 3 W (Color CRT, Bloom, VHS, Advent of Code, the CRTs without highlights) differ between runs by that much. Without highlights the presets add 0.15 W (Advent of Code) to 2.6 W, but 4.6 W for Acid and 5.9 W for Thermal. With highlights Advent of Code adds 2 W, VHS 1.5 W (from about 9.7 hours of battery to 8 under a light load), Thermal 8.3 W, Amber CRT, Matrix and Game CRT 9.3 to 9.8 W and Acid 11.3 W (about 4 hours), keeping the GPU 72 to 88% busy. Hence highlights off there.
+- Built-in (4 December 2026, on battery, 3024 × 1964 at 120 Hz: about three times the pixels per second): effects off already keeps the GPU about 60% busy at 1.1 to 1.9 W, and light loads swing by about 1 W from one reading to the next, so presets under 3 W (Color CRT, Bloom, VHS, Advent of Code, the CRTs without highlights) differ between runs by that much. Without highlights the presets add 0.15 W (Advent of Code) to 2.6 W, but 4.6 W for Acid and 5.9 W for Thermal. With highlights Advent of Code adds 2 W, VHS 1.5 W (from about 9.7 hours of battery to 8 under a light load), Thermal 8.3 W, Amber CRT, Matrix and Game CRT 9.3 to 9.8 W and Acid 11.3 W (about 4 hours), keeping the GPU 72 to 88% busy. Hence highlights off there, but in Advent of Code and VHS.
 
 A GPU at its limit, as the earlier highlights kept it (Amber CRT and Matrix 21 to 23 W, VHS 15 W), also drops frames (the display's 8.3 ms per frame are not enough), so Ghostty stutters and lags a little when typing, other apps that draw with the GPU can stutter, and the Mac warms up. The display, not the power source, makes the difference: on AC with the built-in display alone (`tools/power-builtin-ac.json`, 4 December 2026) effects off keeps the GPU 53% busy at 1.1 W, and the earlier highlights added as much as on battery (Advent of Code 24.5 W, VHS 14.3 W, Thermal 23.5 W; without them 0.15, 0.18 and 4.0 W). `tools/power-aoc-builtin.json` adds Advent of Code without some of its parts (the lights, snow and stars cost nothing measurable), and `tools/power-aoc-external.json` showed that the screen's content counts too (Advent of Code's earlier highlights took 2.4 W one day, 1.26 W in the full run).
