@@ -1,13 +1,20 @@
 // ghostty-fx cursor: grain trail (Game CRT)
 // On a move, a cloud of glittering signal grain sprays along the path: fine
-// specks that flicker in the CRT's fringe colors, densest where the cursor
-// left and settling quickly. Typing only sheds a few specks off the old cell.
+// specks that flicker in the CRT's fringe colors and fly apart in every
+// direction as they fade, where the cursor was first and where it lands last,
+// so the spraying runs along the path as the cursor did. Typing only sheds a
+// few specks off the old cell.
 // Runs before Game CRT, which curves and tints them with the picture.
 
-const float DURATION = 0.45; // seconds until the grain has settled
-const float DENSITY = 0.22; // share of specks lit at the start
+const float DURATION = 0.45; // seconds until a spot's grain has settled, typing
+const float DENSITY = 0.22; // share of specks lit at the start, typing
+const float JUMP_DURATION = 0.28; // the same on a jump: quicker, and sparser
+const float JUMP_DENSITY = 0.15;
+const float LAG = 0.14; // seconds the new cell sprays after the old one, on a jump
 const float SPREAD = 0.9; // how far grain scatters off the path, in cell heights
-const float SPECK = 2.0; // speck size, in screen pixels
+const float SPECK_CELL = 3.0; // one speck at most per cell this wide, in points
+const float SPECK_RADIUS = 1.0; // its soft dot, in points: on Retina rounder than a 1x pixel
+const float FLY = 1.6; // how far the specks fly apart by the end, in their distances to the path
 const float STRENGTH = 0.75;
 
 // Screen pixels per point: 1 on a 1x monitor, 2 on Retina, so that sizes in
@@ -36,7 +43,7 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord)
     fragColor = texture(iChannel0, fragCoord / iResolution.xy);
 
     float t = iTime - iTimeCursorChange;
-    if (t > DURATION) return;
+    if (t > max(DURATION, JUMP_DURATION + LAG)) return;
 
     vec4 c = iCurrentCursor;
     vec4 p = iPreviousCursor;
@@ -46,27 +53,48 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord)
     vec2 ab = cc - pc;
     if (length(ab) < 0.5) return;
 
-    // distance to the path, and where along it (0 = old cell, 1 = new cell)
+    // where along the path (0 = old cell, 1 = new cell), and this spot's own
+    // time: on a jump each spot sprays LAG later the nearer the new cell it is
     float s = clamp(dot(fragCoord - pc, ab) / dot(ab, ab), 0.0, 1.0);
-    float d = length(fragCoord - (pc + ab * s));
-    float k = t / DURATION;
+    bool typing = length(ab) < c.w * 2.0;
+    float k = typing ? t / DURATION : (t - s * LAG) / JUMP_DURATION;
+    if (k < 0.0 || k > 1.0) return;
 
     // the cloud: wider and denser near the old cell, thinning toward the new one
-    float width = c.w * SPREAD * (1.2 - 0.7 * s) * (0.6 + 0.6 * k);
-    float cloud = exp(-pow(d / width, 2.0)) * (1.0 - s * 0.7);
-    // typing: just the old cell's surroundings
-    if (length(ab) < c.w * 2.0) cloud *= 0.5;
+    float width = c.w * SPREAD * (1.2 - 0.7 * s);
+    vec2 v = fragCoord - (pc + ab * s); // from the path, out to this pixel
 
-    // flickering specks, each its own fringe color
-    vec2 cell = floor(fragCoord / (SPECK * pixelScale()));
+    // Specks in three layers, each flying apart at its own speed: a pixel
+    // looks back to where its specks started, nearer the path by how far they
+    // have flown, so each flies straight out from the path, each its own way.
+    // The pattern is the move's own (seeded by when it began), fixed while it
+    // flies: specks keep their color and only twinkle.
+    float ps = pixelScale(), size = SPECK_CELL * ps, radius = SPECK_RADIUS * ps;
+    float seed = floor(mod(iTimeCursorChange, 600.0) * 60.0);
     float frame = floor(mod(iTime, 600.0) * 45.0);
-    float r = hash(cell + frame);
-    float lit = step(1.0 - DENSITY * cloud * (1.0 - k), r);
-    float hue = hash(cell * 1.7 + frame * 0.37);
-    vec3 col = hue < 0.33 ? vec3(1.0, 0.45, 0.4) : hue < 0.66 ? vec3(0.45, 1.0, 0.6) : vec3(0.5, 0.65, 1.0);
+    float lit = 0.0;
+    vec3 col = vec3(0.0);
+    for (int i = 0; i < 3; i++) {
+        float fi = float(i);
+        float grow = 1.0 + FLY * k * (0.45 + 0.55 * fi); // the farther layers fly faster
+        vec2 q = pc + ab * s + v / grow; // where this layer's speck here started
+        float cloud = exp(-pow(length(v) / grow / (width * 0.6), 2.0)) * (typing ? (1.0 - s * 0.7) * 0.5 : 1.0 - s * 0.4);
+        vec2 cell = floor(q / size) + fi * 101.0;
+        if (hash(cell + seed) >= (typing ? DENSITY : JUMP_DENSITY) * 1.4 * cloud) continue;
+        // its own spot in the cell, and its dot, as large at any distance
+        vec2 at = (floor(q / size) + 0.2 + 0.6 * vec2(hash(cell + seed + 17.0), hash(cell + seed + 43.0))) * size;
+        float dot_ = 1.0 - smoothstep(radius * 0.5, radius, length(q - at) * grow);
+        float twinkle = 0.75 + 0.25 * hash(cell + vec2(37.0, 91.0) * frame);
+        if (dot_ * twinkle <= lit) continue;
+        lit = dot_ * twinkle;
+        float hue = hash(cell * 1.7 + seed * 0.37);
+        col = hue < 0.33 ? vec3(1.0, 0.45, 0.4) : hue < 0.66 ? vec3(0.45, 1.0, 0.6) : vec3(0.5, 0.65, 1.0);
+    }
     col = mix(col, iCurrentCursorColor.rgb, 0.4);
 
-    float a = clamp(lit * STRENGTH * (1.0 - k * k), 0.0, 1.0);
+    // on a jump the older grain, toward the old cell, fades early
+    float fade = typing ? 1.0 - k * k : (1.0 - k) * (1.0 - k);
+    float a = clamp(lit * STRENGTH * fade, 0.0, 1.0);
     fragColor.rgb = min(fragColor.rgb + col * a, 1.0);
     fragColor.a = max(max(fragColor.a, a), max(fragColor.r, max(fragColor.g, fragColor.b)));
 }
