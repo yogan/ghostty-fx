@@ -182,18 +182,26 @@ def fmt_w(w):
 
 
 def power_line(name):
-    """Under the alert's name: what the preset costs here, accents apart
-    while they show, and a warning while they show where they are off by default."""
+    """Under the alert's name: what the preset costs here in all, then, while
+    its accents show, their part of it (after " · ", which the alert dims),
+    with a warning while they show where they are off by default."""
     plain, lit = watts(name)
     if plain is None:
-        cost = ""
-    elif has_accents(name) and accents_on(name) and lit is not None:
-        cost = f"{fmt_w(plain)}, accents +{fmt_w(max(lit - plain, 0.0))}"
-    else:
-        cost = fmt_w(plain)
-    if has_accents(name) and accents_on(name) and light() and not cheap(name):
-        cost = f"⚠︎ {'battery' if on_battery() else 'GPU'} intense" + (f" · {cost}" if cost else "")
-    return f"\n{cost}" if cost else ""
+        return f"\n⚠︎ costly {costly_where()}" if warned(name) else ""
+    shown = has_accents(name) and accents_on(name) and lit is not None
+    total = fmt_w(lit if shown else plain)
+    cost = f"⚠︎ {total} {costly_where()}" if warned(name) else total
+    return f"\n{cost}" + (f" · {fmt_w(max(lit - plain, 0.0))} accents" if shown else "")
+
+
+def warned(name):
+    """Whether the alert warns: accents showing where they are off by default."""
+    return has_accents(name) and accents_on(name) and light() and not cheap(name)
+
+
+def costly_where():
+    """Where accents cost much: what the warning says it is about."""
+    return "on battery" if on_battery() else "on this display"
 
 
 def describe(name):
@@ -265,7 +273,7 @@ def main(args):
             else:
                 result = describe(current)
             if command == "accents" and not current and light() and accents_on():
-                result += f"\n⚠︎ {'battery' if on_battery() else 'GPU'} intense"
+                result += f"\n⚠︎ costly {costly_where()}"
         elif command == "off" or (command == "toggle" and raw):
             # While on, fx.conf itself remembers the selection. Save it before
             # clearing the config so interruption cannot lose that selection.
