@@ -50,7 +50,7 @@
     "clock": 1576.0
    }
   ],
-  "aoc:HIGHLIGHTS=false": [
+  "aoc:ACCENTS=false": [
    {
     "gpu": 1232.0,
     "cpu": 680.0,
@@ -96,7 +96,7 @@
     "clock": 1562.0
    }
   ],
-  "vhs:HIGHLIGHTS=false": [
+  "vhs:ACCENTS=false": [
    {
     "gpu": 1138.5,
     "cpu": 482.5,
@@ -142,7 +142,7 @@
     "clock": 1575.0
    }
   ],
-  "thermal:HIGHLIGHTS=false": [
+  "thermal:ACCENTS=false": [
    {
     "gpu": 2676.5,
     "cpu": 516.0,
@@ -181,7 +181,7 @@
    "active": 99.955,
    "clock": 1578.0
   },
-  "aoc:HIGHLIGHTS=false": {
+  "aoc:ACCENTS=false": {
    "gpu": 1232.0,
    "cpu": 680.0,
    "mac": 18384.0,
@@ -195,7 +195,7 @@
    "active": 93.935,
    "clock": 1565.0
   },
-  "vhs:HIGHLIGHTS=false": {
+  "vhs:ACCENTS=false": {
    "gpu": 1259.5,
    "cpu": 686.5,
    "mac": 24518.0,
@@ -209,7 +209,7 @@
    "active": 99.36500000000001,
    "clock": 1576.0
   },
-  "thermal:HIGHLIGHTS=false": {
+  "thermal:ACCENTS=false": {
    "gpu": 5082.5,
    "cpu": 516.0,
    "mac": 24518.0,

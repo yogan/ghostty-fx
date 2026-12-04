@@ -51,7 +51,7 @@
     "clock": 612.5
    }
   ],
-  "aoc:HIGHLIGHTS=false": [
+  "aoc:ACCENTS=false": [
    {
     "gpu": 178.5,
     "cpu": 359.5,
@@ -90,7 +90,7 @@
    "active": 85.24000000000001,
    "clock": 612.5
   },
-  "aoc:HIGHLIGHTS=false": {
+  "aoc:ACCENTS=false": {
    "gpu": 183.0,
    "cpu": 352.0,
    "mac": 7446.0,

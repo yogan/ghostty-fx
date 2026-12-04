@@ -5,7 +5,7 @@
 <title>Ghostty FX</title><link rel="icon" id="icon">
 <style>
 :root{color-scheme:dark;--bg:#0b0b14;--card:rgba(255,255,255,.035);--line:rgba(255,255,255,.08);--text:#e6e8f2;--dim:#8d92ad;
- --fx:#5f8fec;--hl:#e07a40;--accent:#a6e3a7;--gold:#f9e2af;
+ --fx:#5f8fec;--acc:#e07a40;--green:#a6e3a7;--gold:#f9e2af;
  --mono:"JetBrainsMono Nerd Font","JetBrains Mono",ui-monospace,SFMono-Regular,Menlo,monospace}
 *{box-sizing:border-box}
 html{background:var(--bg)}
@@ -24,12 +24,12 @@ body{margin:0;min-height:100vh;color:var(--text);font:15px/1.5 -apple-system,Bli
 .c-note{margin-left:auto;letter-spacing:0;text-transform:none;font-weight:400}
 .est-note{color:#e07a40;border:1px dashed #e07a40;border-radius:9px;padding:2px 8px;transition:opacity .2s}
 @media (max-width:1000px){.side{grid-column:auto;grid-row:auto}.app{grid-template-columns:1fr;height:auto;max-width:none}.screen{min-height:60vw}}
-h1{font:700 20px/1.15 var(--mono);margin:0;color:var(--accent);text-shadow:0 0 6px rgba(166,227,167,.5),0 0 22px rgba(166,227,167,.22)}
+h1{font:700 20px/1.15 var(--mono);margin:0;color:var(--green);text-shadow:0 0 6px rgba(166,227,167,.5),0 0 22px rgba(166,227,167,.22)}
 h1{display:flex;align-items:center;gap:10px}h1 img{width:30px;height:30px;flex:none}
 .card{background:var(--card);border:1px solid var(--line);border-radius:14px}
 
 /* battery gauge: the charge left, then what the effect drains (blue) and its
-   highlights (orange; hatched over the charge while off, a preview); a tick
+   accents (orange; hatched over the charge while off, a preview); a tick
    above where the charge ends with effects off, the loss under the drain */
 .gauge{padding:18px 20px 14px}
 .g-area{position:relative;margin:4px 12px 0 0}
@@ -39,11 +39,11 @@ h1{display:flex;align-items:center;gap:10px}h1 img{width:30px;height:30px;flex:n
  background:repeating-linear-gradient(90deg,transparent 0 calc(100% / 9 - 1px),rgba(255,255,255,.06) calc(100% / 9 - 1px) calc(100% / 9)) content-box}
 .g-track::after{content:"";position:absolute;right:-12px;top:50%;width:8px;height:24px;transform:translateY(-50%);border-radius:0 5px 5px 0;background:rgba(255,255,255,.22)}
 .g-fill{position:relative;height:100%;border-radius:9px;overflow:hidden}
-.g-with,.g-fx,.g-hl,.g-pre{position:absolute;top:0;bottom:0;transition:left .25s,width .25s}
+.g-with,.g-fx,.g-acc,.g-pre{position:absolute;top:0;bottom:0;transition:left .25s,width .25s}
 .g-with{left:0;background:linear-gradient(180deg,#5f9a6c,#3d6a4a)}
 /* drained: only a tint of the color left, outlined, as charge that is gone */
 .g-fx{background:linear-gradient(90deg,rgba(95,143,236,.32),rgba(95,143,236,.12));box-shadow:inset 0 0 0 1.5px rgba(95,143,236,.75);border-left:2px solid #11111b}
-.g-hl{background:linear-gradient(90deg,rgba(224,122,64,.38),rgba(224,122,64,.14));box-shadow:inset 0 0 0 1.5px rgba(224,122,64,.8);border-left:2px solid #11111b}
+.g-acc{background:linear-gradient(90deg,rgba(224,122,64,.38),rgba(224,122,64,.14));box-shadow:inset 0 0 0 1.5px rgba(224,122,64,.8);border-left:2px solid #11111b}
 .g-pre{background:repeating-linear-gradient(135deg,rgba(224,122,64,.55) 0 4px,transparent 4px 9px);box-shadow:inset 0 0 0 2px rgba(224,122,64,.8)}
 .g-fx.est{background:repeating-linear-gradient(135deg,rgba(95,143,236,.5) 0 4px,transparent 4px 9px);box-shadow:inset 0 0 0 2px var(--fx)}
 .g-tick{position:absolute;top:-4px;bottom:-1px;width:1px;margin-left:-1px;background:rgba(230,232,242,.45);transition:left .25s,opacity .2s}
@@ -66,15 +66,15 @@ h1{display:flex;align-items:center;gap:10px}h1 img{width:30px;height:30px;flex:n
 .tip.on{opacity:1;transform:none}
 .tip.html{white-space:normal;max-width:none;padding:9px 12px 8px}
 .tip .t-head{display:flex;align-items:baseline;gap:10px;margin-bottom:6px;font:600 13px -apple-system,system-ui,sans-serif}
-.tip .t-live{margin-left:auto;font:600 11px var(--mono);color:var(--accent)}
+.tip .t-live{margin-left:auto;font:600 11px var(--mono);color:var(--green)}
 .tip table{border-collapse:collapse;font:12px/1.5 var(--mono)}
 .tip th{font:600 10px var(--mono);letter-spacing:.6px;text-transform:uppercase;color:var(--dim);text-align:right;padding:0 0 3px 16px;white-space:nowrap}
 .tip th i{display:inline-block;width:7px;height:7px;border-radius:2px;margin-right:5px;vertical-align:0}
-.tip .sw-fx{background:var(--fx)}.tip .sw-hl{background:var(--hl)}
+.tip .sw-fx{background:var(--fx)}.tip .sw-acc{background:var(--acc)}
 .tip td{text-align:right;padding:2px 0 2px 16px;white-space:nowrap;color:var(--dim)}
 .tip td:first-child,.tip th:first-child{text-align:left;padding-left:0}
 .tip tr.here td{color:var(--text)}.tip tr.here td:first-child{color:var(--gold)}
-.tip .t-on{color:var(--accent)}
+.tip .t-on{color:var(--green)}
 .tip .t-note{margin-top:6px;font:11px var(--mono);color:var(--dim)}
 
 /* terminal */
@@ -86,10 +86,10 @@ h1{display:flex;align-items:center;gap:10px}h1 img{width:30px;height:30px;flex:n
 .apply{margin-left:auto;width:62px;font:600 11px var(--mono);letter-spacing:.4px;color:#11111b;background:var(--gold);border:1px solid var(--gold);border-radius:10px;padding:4px 0;cursor:pointer;text-transform:none}
 .apply:hover:not(:disabled){filter:brightness(1.08)}
 .apply:disabled{cursor:default}
-.apply.live{color:var(--accent);background:none;border-color:rgba(166,227,167,.4)}
+.apply.live{color:var(--green);background:none;border-color:rgba(166,227,167,.4)}
 .apply.wait{opacity:.6}
 /* what Ghostty runs: a dot, so long names keep their room */
-.row.live .name::after{content:"";flex:none;width:7px;height:7px;border-radius:50%;background:var(--accent);box-shadow:0 0 0 2px rgba(166,227,167,.2)}
+.row.live .name::after{content:"";flex:none;width:7px;height:7px;border-radius:50%;background:var(--green);box-shadow:0 0 0 2px rgba(166,227,167,.2)}
 /* a switch set otherwise than in Ghostty */
 .sw.prev{border-style:dashed;border-color:rgba(249,226,175,.55)}
 .font{display:flex;align-items:center;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:var(--card)}
@@ -100,22 +100,22 @@ h1{display:flex;align-items:center;gap:10px}h1 img{width:30px;height:30px;flex:n
 .screen .paused[hidden]{display:none}
 .screen .paused{position:absolute;inset:0;display:flex;flex-direction:column;gap:10px;padding:22px 26px;background:#11111b;color:var(--dim);font:13px/1.5 var(--mono);overflow:hidden}
 .paused .m-head{display:flex;gap:14px;align-items:baseline;color:var(--text)}
-.paused .m-head b{color:var(--accent);font-weight:600}
+.paused .m-head b{color:var(--green);font-weight:600}
 .paused .m-head span{margin-left:auto;color:var(--dim)}
 .paused .m-bar{height:4px;border-radius:2px;background:rgba(255,255,255,.08);overflow:hidden}
-.paused .m-bar i{display:block;height:100%;background:var(--accent);border-radius:2px;transition:width .5s linear}
+.paused .m-bar i{display:block;height:100%;background:var(--green);border-radius:2px;transition:width .5s linear}
 .paused pre{margin:0;flex:1;overflow:hidden;display:flex;flex-direction:column;justify-content:flex-end;white-space:pre;color:#bac2de;font:inherit}
 .paused pre .now{color:var(--gold)}
 
 /* load */
 .load{display:grid;grid-template-columns:auto 1fr;gap:18px;align-items:start;margin-top:16px;padding-top:18px;border-top:1px solid var(--line)}
-.load .lbl{font-weight:600;font-size:13px;line-height:1.2}.load .lbl span{display:block;font:700 15px var(--mono);color:var(--accent);margin-top:2px}
+.load .lbl{font-weight:600;font-size:13px;line-height:1.2}.load .lbl span{display:block;font:700 15px var(--mono);color:var(--green);margin-top:2px}
 .slider{position:relative;padding-bottom:34px;margin-top:4px}
 .slider input{width:100%;margin:0;accent-color:var(--fx)}
 .mark{position:absolute;top:16px;transform:translateX(-50%);text-align:center;font:11px/1.35 var(--mono);color:var(--dim);cursor:pointer;background:none;border:0;padding:0 4px;white-space:nowrap}
 .mark::before{content:"";display:block;width:1px;height:5px;margin:0 auto 2px;background:var(--dim)}
 .mark b{display:block;color:var(--text);font-weight:600}
-.mark.on b{color:var(--accent)}.mark.on::before{background:var(--accent)}
+.mark.on b{color:var(--green)}.mark.on::before{background:var(--green)}
 
 /* effects */
 .effects{padding:18px 8px 14px}.effects .c-head{padding:0 12px 10px}
@@ -125,17 +125,17 @@ h1{display:flex;align-items:center;gap:10px}h1 img{width:30px;height:30px;flex:n
 .row.sel .name,.row.sel .v span{color:var(--gold)}
 .row .name{font-size:13px;padding-left:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:flex;align-items:center;gap:8px}
 .row .name svg{flex:none;color:var(--dim);transition:color .15s}
-body.hl .row .name svg{color:var(--hl)}
+body.acc .row .name svg{color:var(--acc)}
 .sw{display:flex;align-items:center;gap:7px;font:600 11px var(--mono);letter-spacing:.6px;color:var(--dim);background:none;border:1px solid var(--line);border-radius:10px;padding:4px 9px 4px 8px;cursor:pointer;text-transform:none;transition:all .15s}
 .sw:hover:not(:disabled){color:var(--text);border-color:rgba(255,255,255,.25)}
 .sw:disabled{opacity:.4;cursor:default}
 .sw svg{color:currentColor}
 .sw .knob{position:relative;width:24px;height:13px;border-radius:7px;background:rgba(255,255,255,.14);transition:background .15s}
 .sw .knob::after{content:"";position:absolute;left:2px;top:2px;width:9px;height:9px;border-radius:50%;background:var(--dim);transition:all .15s}
-body.hl #hl{color:var(--hl);border-color:rgba(224,122,64,.5)}
-body.hl #hl .knob{background:rgba(224,122,64,.35)}body.hl #hl .knob::after{left:13px;background:var(--hl)}
-#fxsw.on{color:var(--accent);border-color:rgba(166,227,167,.4)}
-#fxsw.on .knob{background:rgba(166,227,167,.3)}#fxsw.on .knob::after{left:13px;background:var(--accent)}
+body.acc #acc{color:var(--acc);border-color:rgba(224,122,64,.5)}
+body.acc #acc .knob{background:rgba(224,122,64,.35)}body.acc #acc .knob::after{left:13px;background:var(--acc)}
+#fxsw.on{color:var(--green);border-color:rgba(166,227,167,.4)}
+#fxsw.on .knob{background:rgba(166,227,167,.3)}#fxsw.on .knob::after{left:13px;background:var(--green)}
 .sw.prev{border-style:dashed}
 .c-head.tools{gap:8px;text-transform:none;letter-spacing:0}
 /* table heads, over the number columns of the rows */
@@ -153,7 +153,7 @@ body.hl #hl .knob{background:rgba(224,122,64,.35)}body.hl #hl .knob::after{left:
 .track{position:relative;height:8px;border-radius:4px;background:rgba(255,255,255,.04)}
 .seg{position:absolute;top:0;height:8px}
 .seg.a{background:linear-gradient(90deg,#3e6fd0,var(--fx));border-radius:4px 0 0 4px}
-.seg.b{background:linear-gradient(90deg,#c9662f,var(--hl));border-left:2px solid #11111b}
+.seg.b{background:linear-gradient(90deg,#c9662f,var(--acc));border-left:2px solid #11111b}
 .seg.b.preview{background:repeating-linear-gradient(135deg,rgba(224,122,64,.45) 0 3px,transparent 3px 6px);box-shadow:inset 0 0 0 1px rgba(224,122,64,.7);border-left:0}
 .seg.end{border-radius:4px}
 .row.est .seg.a{background:repeating-linear-gradient(135deg,rgba(95,143,236,.55) 0 3px,transparent 3px 6px);box-shadow:inset 0 0 0 1px var(--fx)}.seg.b.end{border-radius:0 4px 4px 0}
@@ -172,12 +172,12 @@ body.hl #hl .knob{background:rgba(224,122,64,.35)}body.hl #hl .knob::after{left:
 .src button{display:flex;align-items:center;gap:7px;font:600 12px var(--mono);color:var(--dim);background:none;border:0;padding:7px 13px;cursor:pointer;transition:all .15s}
 .src button+button{border-left:1px solid var(--line)}
 .src button:hover{color:var(--text);background:rgba(255,255,255,.05)}
-.src button.on{color:#11111b;background:var(--accent)}
+.src button.on{color:#11111b;background:var(--green)}
 .src small{font-weight:400;opacity:.75}
 /* the header over the preview: the title, and at its right edge the font size and the display */
 .top{display:flex;align-items:center;gap:12px;min-width:0}.top .titles{flex:1;min-width:0}
 .top .src button{white-space:nowrap;padding-left:10px;padding-right:10px}
-.row.cheap .name svg{color:var(--accent)}
+.row.cheap .name svg{color:var(--green)}
 </style></head>
 <body><main class="app">
 <header class="top">
@@ -196,12 +196,12 @@ body.hl #hl .knob{background:rgba(224,122,64,.35)}body.hl #hl .knob::after{left:
  <div class="card gauge">
   <div class="c-head">
    <svg width="22" height="12" viewBox="0 0 26 14" aria-hidden="true"><rect x="1" y="1" width="21" height="12" rx="3" fill="none" stroke="currentColor" stroke-width="1.6"/><rect x="23" y="4.5" width="2.5" height="5" rx="1" fill="currentColor"/><rect x="3" y="3" width="13" height="8" rx="1.5" fill="#a6e3a7"/></svg>
-   <span id="g-title">Battery time</span><span class="c-note est-note hide" id="g-est" title="not measured with highlights: the cost without them">estimate</span>
+   <span id="g-title">Battery time</span><span class="c-note est-note hide" id="g-est" title="not measured with accents: the cost without them">estimate</span>
    <div class="units" role="group" aria-label="show"><button data-u="h" title="battery time">h</button><button data-u="W" title="what the Mac draws">W</button></div>
   </div>
   <div class="g-area" id="g-area">
    <div class="g-top"><span class="g-full" id="g-full"></span></div>
-   <div class="g-track"><div class="g-fill" id="g-fill"><div class="g-with" id="g-with"></div><div class="g-fx" id="g-fx"></div><div class="g-hl" id="g-hl"></div><div class="g-pre" id="g-pre"></div><span class="g-time" id="g-time"></span></div><div class="g-tick" id="g-tick"></div></div>
+   <div class="g-track"><div class="g-fill" id="g-fill"><div class="g-with" id="g-with"></div><div class="g-fx" id="g-fx"></div><div class="g-acc" id="g-acc"></div><div class="g-pre" id="g-pre"></div><span class="g-time" id="g-time"></span></div><div class="g-tick" id="g-tick"></div></div>
    <div class="g-bottom"><div class="g-call" id="g-pcall"><b aria-hidden="true">​</b><small class="pre" id="g-prev"></small></div><div class="g-call" id="g-call"><b id="g-loss"></b></div></div>
   </div>
   <div class="load">
@@ -214,7 +214,7 @@ body.hl #hl .knob{background:rgba(224,122,64,.35)}body.hl #hl .knob::after{left:
   <!-- what to run, and Apply: one place, always the same controls, so nothing moves -->
   <div class="c-head tools">
    <button class="sw" id="fxsw" title="effects on or off (off: Ghostty's default cursor shader only)"><svg width="14" height="15" viewBox="0 0 14 15" aria-hidden="true"><path d="M7 1C3.7 1 1.5 3.4 1.5 6.6V14l1.8-1.3L5 14l2-1.4L9 14l1.7-1.3 1.8 1.3V6.6C12.5 3.4 10.3 1 7 1z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/><circle cx="5" cy="6.5" r="1" fill="#a6e3a7"/><circle cx="9" cy="6.5" r="1" fill="#a6e3a7"/></svg>Effects<span class="knob"></span></button>
-   <button class="sw" id="hl" title="text the apps mark, such as tmux's current tab, glows or casts a shadow; the bars show what it adds">SPARK Highlights<span class="knob"></span></button>
+   <button class="sw" id="acc" title="text the apps mark, such as tmux's current tab, glows or casts a shadow; the bars show what it adds">SPARK Accents<span class="knob"></span></button>
    <button class="apply live" id="apply" disabled title="what Ghostty runs">Live</button>
   </div>
   <div class="cols"><span></span><span></span><span title="extra GPU power over effects off">power</span><span title="how much of the time the GPU was busy (red: always, at its full clock)">GPU</span></div>
@@ -239,32 +239,32 @@ const fx = Object.fromEntries(DATA.effects.map(e => [e.key, e]));
 const RUNS = DATA.runs, SOURCE = { external: "External 1440p · 60 Hz", builtin: "Built-in · 120 Hz" };
 let run = RUNS.find(r => r.display === localStorage.getItem("ghostty-fx-display")) || RUNS[RUNS.length - 1];
 const otherRun = () => RUNS.find(r => r !== run);
-// What runs: a preset's key, with its highlights where it has them, or the
-// key and "~" for it without (its own chain). The Highlights switch picks
+// What runs: a preset's key, with its accents where it has them, or the
+// key and "~" for it without (its own chain). The Accents switch picks
 // for every row that has them, and each such row's bar shows what they add,
 // hatched while the switch is off.
 const plainOf = k => k + "~";
 const keyOf = ck => ck.endsWith("~") ? ck.slice(0, -1) : ck;
 const name = ck => ck === OFF ? "Effects off" : fx[keyOf(ck)].name;
 const order = DATA.effects.map(e => e.key);
-let hl = localStorage.getItem("ghostty-fx-highlights") !== "0";
-const effective = k => k !== OFF && fx[k].highlights && !hl ? plainOf(k) : k;
+let acc = localStorage.getItem("ghostty-fx-accents") !== "0";
+const effective = k => k !== OFF && fx[k].accents && !acc ? plainOf(k) : k;
 // the extra power of what runs, in a run; null where the run did not measure it
 const val = (ck, r = run) => {
   const e = r.extra[keyOf(ck)];
-  return e ? (fx[keyOf(ck)].highlights && !ck.endsWith("~") ? e.hl : e.plain) ?? null : null;
+  return e ? (fx[keyOf(ck)].accents && !ck.endsWith("~") ? e.acc : e.plain) ?? null : null;
 };
 // how much of the time the GPU was busy with it, in % (100: it never rests,
 // at its full clock; frames take longer than the display allows)
 const busy = (ck, r = run) => {
   if (ck === OFF) return r.off_active ?? null;
   const e = r.active && r.active[keyOf(ck)];
-  return e ? (fx[keyOf(ck)].highlights && !ck.endsWith("~") ? e.hl : e.plain) ?? null : null;
+  return e ? (fx[keyOf(ck)].accents && !ck.endsWith("~") ? e.acc : e.plain) ?? null : null;
 };
 // A preset the run did not measure counts as nothing until it is, but one
-// with highlights counts as without them: an estimate, as it does at least that work.
+// with accents counts as without them: an estimate, as it does at least that work.
 const measured = ck => ck === OFF || val(ck) !== null;
-const estimated = ck => !measured(ck) && !ck.endsWith("~") && ck !== OFF && fx[ck].highlights && val(plainOf(ck)) !== null;
+const estimated = ck => !measured(ck) && !ck.endsWith("~") && ck !== OFF && fx[ck].accents && val(plainOf(ck)) !== null;
 const extra = ck => ck === OFF ? 0 : measured(ck) ? val(ck) / 1000 : estimated(ck) ? val(plainOf(ck)) / 1000 : 0;
 // 3:24 h, or 45 min under an hour
 const fmtM = m => { m = Math.round(m); return m < 60 ? `${m} min` : `${Math.floor(m / 60)}:${String(m % 60).padStart(2, "0")} h`; };
@@ -318,25 +318,25 @@ document.querySelectorAll("#src button").forEach(b => b.onclick = () => {
 // ---------- effects list ----------
 // each run on its own scale (on battery they can differ tenfold); the other
 // run's tick stops at the end, as an arrow, where it is off this scale
-const maxW = () => Math.max(...Object.values(run.extra).flatMap(e => [e.plain, e.hl]).filter(v => v != null)) / 1000;
+const maxW = () => Math.max(...Object.values(run.extra).flatMap(e => [e.plain, e.acc]).filter(v => v != null)) / 1000;
 const pct = v => Math.min(100, Math.max(0, v) / 1000 / maxW() * 100);
 // in W, always three digits (0.26 W, 1.70 W, 22.7 W), so the column keeps its width
 const fmtP = mW => `${(mW / 1000).toFixed(mW < 9995 ? 2 : 1)} W`;
-// a row's bar: the effect, and what its highlights add (hatched while off)
+// a row's bar: the effect, and what its accents add (hatched while off)
 const segs = k => {
   const e = effective(k), o = otherRun();
-  const b = fx[k].highlights ? val(plainOf(k)) : val(k), v = fx[k].highlights ? val(k) : null;
+  const b = fx[k].accents ? val(plainOf(k)) : val(k), v = fx[k].accents ? val(k) : null;
   const bar = v != null && b != null && v > b
-    ? `<div class="seg a" style="width:${pct(b)}%"></div><div class="seg b end${hl ? "" : " preview"}" style="left:${pct(b)}%;width:${pct(v) - pct(b)}%"></div>`
+    ? `<div class="seg a" style="width:${pct(b)}%"></div><div class="seg b end${acc ? "" : " preview"}" style="left:${pct(b)}%;width:${pct(v) - pct(b)}%"></div>`
     : `<div class="seg a end" style="width:${pct(extra(e) * 1000)}%"></div>`;
   const ov = o && !estimated(e) ? val(e, o) : null;
   return bar + (ov !== null ? `<div class="ghost${ov / 1000 > maxW() ? " over" : ""}" style="left:${pct(ov)}%"></div>` : "");
 };
-const SPARK = `<svg width="11" height="11" viewBox="0 0 12 12" aria-label="has highlights"><path d="M6 0c.5 3.2 2.8 5.5 6 6-3.2.5-5.5 2.8-6 6-.5-3.2-2.8-5.5-6-6 3.2-.5 5.5-2.8 6-6z" fill="currentColor"/></svg>`;
-$("hl").innerHTML = $("hl").innerHTML.replace("SPARK", SPARK);
+const SPARK = `<svg width="11" height="11" viewBox="0 0 12 12" aria-label="has accents"><path d="M6 0c.5 3.2 2.8 5.5 6 6-3.2.5-5.5 2.8-6 6-.5-3.2-2.8-5.5-6-6 3.2-.5 5.5-2.8 6-6z" fill="currentColor"/></svg>`;
+$("acc").innerHTML = $("acc").innerHTML.replace("SPARK", SPARK);
 $("rows").innerHTML = order.map(k => {
   const hint = "not measured";
-  return `<div class="row" data-k="${k}"><div class="name"><span>${name(k)}</span>${fx[k].highlights ? SPARK : ""}</div>` +
+  return `<div class="row" data-k="${k}"><div class="name"><span>${name(k)}</span>${fx[k].accents ? SPARK : ""}</div>` +
     `<div class="track" id="t-${k}"></div><div class="v" id="v-${k}"></div><div class="busy" id="b-${k}"></div><div class="hint">${hint}</div></div>`;
 }).join("");
 // the effect to run while effects are on: picking a row turns them on
@@ -359,23 +359,23 @@ window.ghosttyFxState = s => {
   const was = run;
   run = RUNS.find(r => r.display === (s.display === "dense" ? "builtin" : "external")) || run;
   if (run !== was) refit();
-  hl = s.highlights;
+  acc = s.accents === true;
   sel = s.preset && fx[s.preset] ? s.preset : OFF;
-  live = { preset: sel, hl };
+  live = { preset: sel, acc };
   applying = false;
   subtitle(); choose(sel);
 };
 // What Ghostty runs, from its state (null until known). Picking a row or the
-// Highlights switch previews; Apply hands it to Hammerspoon, which runs
+// Accents switch previews; Apply hands it to Hammerspoon, which runs
 // ghostty-fx, and the state that follows makes it live here too.
 let live = null, applying = false;
-const HL_TITLE = $("hl").title;
-const previewing = () => live !== null && (sel !== live.preset || hl !== live.hl);
+const ACC_TITLE = $("acc").title;
+const previewing = () => live !== null && (sel !== live.preset || acc !== live.acc);
 $("apply").onclick = () => {
   // until Ghostty's state follows (or, if it never does, a few seconds)
   applying = true; update();
   setTimeout(() => { applying = false; update(); }, 5000);
-  location.href = `hammerspoon://ghostty-fx?preset=${encodeURIComponent(sel === OFF ? "off" : sel)}&highlights=${hl ? "on" : "off"}`;
+  location.href = `hammerspoon://ghostty-fx?preset=${encodeURIComponent(sel === OFF ? "off" : sel)}&accents=${acc ? "on" : "off"}`;
 };
 const loadScript = url => {
   const tag = document.createElement("script");
@@ -399,22 +399,22 @@ window.ghosttyFxMeasure = m => {
   $("m-log").innerHTML = m.lines.slice(-60).map(esc).join("\n")
     + (m.step ? `\n<span class="now">${m.round}  ${esc(m.step.padEnd(28))} measuring…</span>` : "");
 };
-$("hl").onclick = () => {
-  hl = !hl;
-  localStorage.setItem("ghostty-fx-highlights", hl ? "1" : "0");
+$("acc").onclick = () => {
+  acc = !acc;
+  localStorage.setItem("ghostty-fx-accents", acc ? "1" : "0");
   choose(sel);
 };
-// highlights ghostty-fx keeps on where it would turn them off (on battery or a
+// accents ghostty-fx keeps on where it would turn them off (on battery or a
 // dense display): where the effect costs less than cheap_w with them, in this run
-const cheap = (k, r = run) => k !== OFF && fx[k].highlights && val(k, r) !== null && val(k, r) / 1000 < DATA.cheap_w;
-// a row's tooltip: per display what the effect adds and what its highlights
+const cheap = (k, r = run) => k !== OFF && fx[k].accents && val(k, r) !== null && val(k, r) / 1000 < DATA.cheap_w;
+// a row's tooltip: per display what the effect adds and what its accents
 // add on top, and how busy the GPU was; the display shown marked, live and
-// highlights that stay on said
+// accents that stay on said
 const esc = s => String(s).replace(/[&<>"]/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[ch]);
 const rowTip = k => {
-  const has = fx[k].highlights, W = v => v === null ? "—" : fmtP(v);
+  const has = fx[k].accents, W = v => v === null ? "—" : fmtP(v);
   const head = `<div class="t-head"><b>${esc(fx[k].name)}</b>${live !== null && live.preset === k ? '<span class="t-live">● live</span>' : ""}</div>`;
-  const cols = `<tr><th></th><th><i class="sw-fx"></i>effect</th>${has ? '<th><i class="sw-hl"></i>highlights</th>' : ""}<th>GPU</th></tr>`;
+  const cols = `<tr><th></th><th><i class="sw-fx"></i>effect</th>${has ? '<th><i class="sw-acc"></i>accents</th>' : ""}<th>GPU</th></tr>`;
   const rows = RUNS.map(r => {
     const a = val(has ? plainOf(k) : k, r), b = has ? val(k, r) : null;
     const ba = busy(has ? plainOf(k) : k, r), bb = has ? busy(k, r) : null;
@@ -424,7 +424,7 @@ const rowTip = k => {
     return `<tr${r === run ? ' class="here"' : ""}><td>${esc(SOURCE[r.display])}</td><td>${W(a)}</td>${has ? `<td>${add}${stays}</td>` : ""}<td>${gpu}</td></tr>`;
   }).join("");
   const note = has && RUNS.some(r => cheap(k, r))
-    ? `<div class="t-note"><span class="t-on">✦</span> stays on, on battery: under ${DATA.cheap_w} W with highlights</div>` : "";
+    ? `<div class="t-note"><span class="t-on">✦</span> stays on, on battery: under ${DATA.cheap_w} W with accents</div>` : "";
   return head + `<table>${cols}${rows}</table>` + note;
 };
 // ---------- load ----------
@@ -469,15 +469,15 @@ function update() {
   a.classList.toggle("wait", applying);
   a.disabled = !prev || applying;
   a.title = live === null ? "Ghostty's state is not known yet"
-    : prev ? `run this in Ghostty (through Hammerspoon); it runs ${name(live.preset)}${live.preset === OFF ? "" : live.hl ? ", highlights on" : ", highlights off"}`
+    : prev ? `run this in Ghostty (through Hammerspoon); it runs ${name(live.preset)}${live.preset === OFF ? "" : live.acc ? ", accents on" : ", accents off"}`
     : "what Ghostty runs";
   $("fxsw").classList.toggle("on", !fxOff);
   $("fxsw").classList.toggle("prev", live !== null && fxOff !== (live.preset === OFF));
-  $("hl").disabled = fxOff;
-  $("hl").classList.toggle("prev", live !== null && !fxOff && hl !== live.hl);
-  $("hl").title = live !== null && hl !== live.hl ? `preview: Ghostty has highlights ${live.hl ? "on" : "off"}` : HL_TITLE;
+  $("acc").disabled = fxOff;
+  $("acc").classList.toggle("prev", live !== null && !fxOff && acc !== live.acc);
+  $("acc").title = live !== null && acc !== live.acc ? `preview: Ghostty has accents ${live.acc ? "on" : "off"}` : ACC_TITLE;
   document.querySelectorAll("#src button").forEach(b => b.classList.toggle("on", b.dataset.s === run.display));
-  document.body.classList.toggle("hl", hl);
+  document.body.classList.toggle("acc", acc);
   fitFacts();
   // keep the chosen effect in view when the list scrolls
   const list = $("rows"), chosen = list.querySelector(".row.sel");
@@ -488,12 +488,12 @@ function update() {
   }
 
   // the battery: what runs (tNow), and where the charge would end without
-  // the effect (t0) and without its highlights (t1)
-  const k = sel, has = k !== OFF && fx[k].highlights;
+  // the effect (t0) and without its accents (t1)
+  const k = sel, has = k !== OFF && fx[k].accents;
   const wFx = k === OFF ? 0 : extra(has ? plainOf(k) : k);
-  const wHl = has && measured(k) ? Math.max(0, extra(k) - wFx) : 0;
-  const t0 = DATA.battery_wh / load, t1 = DATA.battery_wh / (load + wFx), t2 = DATA.battery_wh / (load + wFx + wHl);
-  const on = has && hl, tNow = on ? t2 : t1, wNow = on ? wFx + wHl : wFx;
+  const wAcc = has && measured(k) ? Math.max(0, extra(k) - wFx) : 0;
+  const t0 = DATA.battery_wh / load, t1 = DATA.battery_wh / (load + wFx), t2 = DATA.battery_wh / (load + wFx + wAcc);
+  const on = has && acc, tNow = on ? t2 : t1, wNow = on ? wFx + wAcc : wFx;
   const P = h => Math.min(100, h / SCALE_H * 100);
   const guess = estimated(effective(sel));
   $("g-est").classList.toggle("hide", !guess);
@@ -503,12 +503,12 @@ function update() {
   const W = units === "W", fmtW = w => `${w < 10 ? w.toFixed(1) : w.toFixed(0)} W`;
   const place = (id, from, to) => { $(id).style.left = P(from) + "%"; $(id).style.width = Math.max(0, P(to) - P(from)) + "%"; };
   place("g-with", 0, tNow);
-  place("g-hl", on ? t2 : t1, on ? t1 : t1);
+  place("g-acc", on ? t2 : t1, on ? t1 : t1);
   place("g-fx", t1, t0);
-  place("g-pre", !on && wHl > 0 ? t2 : t1, t1);
+  place("g-pre", !on && wAcc > 0 ? t2 : t1, t1);
   $("g-fx").classList.toggle("est", guess);
-  $("g-hl").style.opacity = on && wHl > 0 ? 1 : 0;
-  $("g-pre").style.opacity = !on && wHl > 0 ? 1 : 0;
+  $("g-acc").style.opacity = on && wAcc > 0 ? 1 : 0;
+  $("g-pre").style.opacity = !on && wAcc > 0 ? 1 : 0;
   $("g-time").innerHTML = big(W ? fmtW(load + wNow) : fmtH(tNow));
   $("g-title").textContent = W ? "Power draw" : "Battery time";
   const off = wNow === 0;
@@ -519,25 +519,25 @@ function update() {
   const fullLbl = $("g-full");
   fullLbl.textContent = W ? fmtW(load) : fmtH(t0);
   fullLbl.style.left = Math.max(fullLbl.offsetWidth / 2, Math.min(width - fullLbl.offsetWidth / 2, tickX)) + "px";
-  for (const id of ["g-tick", "g-full", "g-call"]) $(id).classList.toggle("hide", off && !(id !== "g-call" && wHl > 0));
+  for (const id of ["g-tick", "g-full", "g-call"]) $(id).classList.toggle("hide", off && !(id !== "g-call" && wAcc > 0));
   const time = $("g-time"), inside = P(tNow) / 100 * area > time.offsetWidth + 24;
   time.style.left = inside ? "12px" : `calc(${P(t0)}% + 10px)`;
-  // the loss, under the drain; while highlights are off, what they would add
+  // the loss, under the drain; while accents are off, what they would add
   $("g-loss").innerHTML = big(W ? "+" + fmtW(wNow) : "−" + fmtM((t0 - tNow) * 60));
   // tooltips: what each part is
   const nm = k === OFF ? "" : fx[k].name, dt = (a, b) => fmtM((a - b) * 60);
-  $("g-with").title = W ? `the Mac draws ${fmtW(load + wNow)}` : `${fmtH(tNow)} left` + (nm ? ` with ${nm}${on ? " and highlights" : ""}` : "");
+  $("g-with").title = W ? `the Mac draws ${fmtW(load + wNow)}` : `${fmtH(tNow)} left` + (nm ? ` with ${nm}${on ? " and accents" : ""}` : "");
   $("g-fx").title = nm ? (W ? `${nm}: +${fmtW(wFx)}` : `lost to ${nm}: ${dt(t0, t1)}`) : "";
-  $("g-hl").title = on && wHl > 0 ? (W ? `highlights: +${fmtW(wHl)}` : `lost to highlights: ${dt(t1, t2)}`) : "";
-  $("g-pre").title = !on && wHl > 0 ? (W ? `highlights would add ${fmtW(wHl)}` : `highlights would take ${dt(t1, t2)}`) : "";
-  $("g-prev").innerHTML = !on && wHl > 0 ? big(W ? `+${fmtW(wHl)}` : `−${fmtM((t1 - t2) * 60)}`) : "";
+  $("g-acc").title = on && wAcc > 0 ? (W ? `accents: +${fmtW(wAcc)}` : `lost to accents: ${dt(t1, t2)}`) : "";
+  $("g-pre").title = !on && wAcc > 0 ? (W ? `accents would add ${fmtW(wAcc)}` : `accents would take ${dt(t1, t2)}`) : "";
+  $("g-prev").innerHTML = !on && wAcc > 0 ? big(W ? `+${fmtW(wAcc)}` : `−${fmtM((t1 - t2) * 60)}`) : "";
   // each under its own part: the loss under the drain (the effect's while
-  // highlights are off), what highlights would take under their preview,
+  // accents are off), what accents would take under their preview,
   // which is left of it; pushed apart where they would overlap
   const X = h => x0 + P(h) / 100 * area, gap = 10;
   const call = $("g-call"), pcall = $("g-pcall"), cw = call.offsetWidth, pw = pcall.offsetWidth;
   let lx = (X(on ? t2 : t1) + X(t0)) / 2, px = (X(t2) + X(t1)) / 2;
-  const pre = !on && wHl > 0;
+  const pre = !on && wAcc > 0;
   if (pre && px + pw / 2 + gap > lx - cw / 2) {
     const over = px + pw / 2 + gap - (lx - cw / 2);
     px -= over / 2; lx += over / 2;

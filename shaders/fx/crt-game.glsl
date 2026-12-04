@@ -2,9 +2,9 @@
 // ghostty-fx-config: cursor-style = block
 // ghostty-fx-cursor: cursor/grain.glsl
 // Power (GPU over effects off; M4 Pro, December 2026; see fx/README.md, Battery cost):
-// external 0.01 W, with highlights 0.50 W; built-in 2.49 W, with highlights 9.82 W.
-// Highlights: text the apps mark glows or stands out (see "Marked text"
-// below); HIGHLIGHTS false leaves it out, as when running light. Marked text is lit like a game's highlighted menu entry:
+// external 0.01 W, with accents 0.50 W; built-in 2.49 W, with accents 9.82 W.
+// Accents: text the apps mark glows or stands out (see "Marked text"
+// below); ACCENTS false leaves it out, as when running light. Marked text is lit like a game's highlighted menu entry:
 // in stronger colors, with ghosts of it in its own color drifting and glitching around it.
 // In-game CRT shader
 // Author: sarphiv
@@ -253,11 +253,11 @@ vec4 screen(vec2 uv) {
 // Text the apps mark (tmux, fish, nvim, Claude's statusline) comes in a theme
 // color moved a few steps in blue, which looks the same: see "Marked text" in
 // aoc.glsl, where this comes from. tools/shader.py check keeps MARKERS in step
-// with the hex in their comments. HIGHLIGHTS false leaves all of it out.
+// with the hex in their comments. ACCENTS false leaves all of it out.
 // Here marked letters are told by their stems alone: a pixel in a marker's
 // own color, one read where telling their soft edges takes a dozen and a
 // fit to every theme color (as aoc.glsl does). The edges stay as other text.
-const bool HIGHLIGHTS = true;
+const bool ACCENTS = true;
 const int MARKER_COUNT = 5;
 const vec3 MARKERS[MARKER_COUNT] = vec3[](
     vec3(178.86, 225.31, 172.27), // #a6e3a7 = green #a6e3a1: tmux session, Claude's cost and context
@@ -320,7 +320,7 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
 
 
     // marked text, by its stems (see "Marked text")
-    float marked = HIGHLIGHTS && isMarker(markTexel(uv * iResolution.xy)) ? 1.0 : 0.0;
+    float marked = ACCENTS && isMarker(markTexel(uv * iResolution.xy)) ? 1.0 : 0.0;
 
     // Retrieve colors from appropriate locations
     fragColor.r = screen( vec2(uv.x + 0.0003 * COLOR_FRINGING_SPREAD, uv.y + 0.0003 * COLOR_FRINGING_SPREAD)).x;
@@ -415,7 +415,7 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
         // adds one, in its color, the tap drifting on a small circle at a
         // pace and phase of its own (sine and cosine of one angle, which the
         // GPU works out together), now and then snapping off or jittering
-        if (HIGHLIGHTS && i >= MARK_GHOST_FIRST && i < MARK_GHOSTS) {
+        if (ACCENTS && i >= MARK_GHOST_FIRST && i < MARK_GHOSTS) {
             float f = float(i), t = mod(iTime, 600.0);
             float a = t * MARK_GHOST_SPEED * (1.0 + 0.13 * f) + f * 2.1;
             vec2 drift = vec2(sin(a), cos(a)) * MARK_GHOST_DRIFT;

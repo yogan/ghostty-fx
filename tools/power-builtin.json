@@ -97,7 +97,7 @@
     "clock": 1551.0
    }
   ],
-  "crt-amber:HIGHLIGHTS=false": [
+  "crt-amber:ACCENTS=false": [
    {
     "gpu": 1974.0,
     "cpu": 452.5,
@@ -143,7 +143,7 @@
     "clock": 1552.0
    }
   ],
-  "matrix:HIGHLIGHTS=false": [
+  "matrix:ACCENTS=false": [
    {
     "gpu": 1823.5,
     "cpu": 436.5,
@@ -189,7 +189,7 @@
     "clock": 1550.5
    }
   ],
-  "crt-game:HIGHLIGHTS=false": [
+  "crt-game:ACCENTS=false": [
    {
     "gpu": 2179.5,
     "cpu": 478.0,
@@ -258,7 +258,7 @@
     "clock": 1491.5
    }
   ],
-  "vhs:HIGHLIGHTS=false": [
+  "vhs:ACCENTS=false": [
    {
     "gpu": 1357.5,
     "cpu": 437.5,
@@ -304,7 +304,7 @@
     "clock": 1434.5
    }
   ],
-  "thermal:HIGHLIGHTS=false": [
+  "thermal:ACCENTS=false": [
    {
     "gpu": 7606.5,
     "cpu": 428.5,
@@ -350,7 +350,7 @@
     "clock": 1557.0
    }
   ],
-  "acid:HIGHLIGHTS=false": [
+  "acid:ACCENTS=false": [
    {
     "gpu": 6058.5,
     "cpu": 483.5,
@@ -426,7 +426,7 @@
    "active": 83.97,
    "clock": 1538.0
   },
-  "crt-amber:HIGHLIGHTS=false": {
+  "crt-amber:ACCENTS=false": {
    "gpu": 3480.0,
    "cpu": 456.0,
    "mac": 34315.0,
@@ -440,7 +440,7 @@
    "active": 81.78999999999999,
    "clock": 1544.0
   },
-  "matrix:HIGHLIGHTS=false": {
+  "matrix:ACCENTS=false": {
    "gpu": 4070.0,
    "cpu": 436.5,
    "mac": 31965.0,
@@ -454,7 +454,7 @@
    "active": 71.6,
    "clock": 1539.0
   },
-  "crt-game:HIGHLIGHTS=false": {
+  "crt-game:ACCENTS=false": {
    "gpu": 3923.5,
    "cpu": 463.0,
    "mac": 34888.0,
@@ -475,7 +475,7 @@
    "active": 58.495000000000005,
    "clock": 1242.5
   },
-  "vhs:HIGHLIGHTS=false": {
+  "vhs:ACCENTS=false": {
    "gpu": 2050.0,
    "cpu": 437.5,
    "mac": 21606.0,
@@ -489,7 +489,7 @@
    "active": 84.405,
    "clock": 1453.5
   },
-  "thermal:HIGHLIGHTS=false": {
+  "thermal:ACCENTS=false": {
    "gpu": 7344.0,
    "cpu": 428.5,
    "mac": 32744.0,
@@ -503,7 +503,7 @@
    "active": 87.9,
    "clock": 1554.0
   },
-  "acid:HIGHLIGHTS=false": {
+  "acid:ACCENTS=false": {
    "gpu": 6058.5,
    "cpu": 454.5,
    "mac": 34057.0,

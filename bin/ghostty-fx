@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""Usage: ghostty-fx [list | next | prev | toggle | off | <id> | highlights [on|off]
+"""Usage: ghostty-fx [list | next | prev | toggle | off | <id> | accents [on|off]
                   | power ac|battery | display dense|normal]
 
 With no arguments, show the selected effect. List shows IDs and display names.
 Next/prev rotate in fx/order, then through unlisted effects alphabetically.
 While off, next, prev and toggle all restore the last selection.
 
-Highlights switches, for every effect that has them (const bool HIGHLIGHTS),
+Accents switches, for every effect that has them (const bool ACCENTS),
 whether text the apps mark glows or stands out; without on or off it toggles.
 On a dense display (the built-in one, at 120 Hz about three times the pixels
 per second of a 1440p monitor at 60 Hz, or a 4K one) they add 8 to 11 W in
@@ -14,11 +14,11 @@ most effects, so while one is on, and on battery, they are off, but where the
 effect costs less than 3 W with them there, as measured (CHEAP_W, from the
 Power lines). Hammerspoon tells
 power on plug and unplug, and display as screens change: dense while one is.
-Highlights there switches them until neither holds any more; while they show
+Accents there switches them until neither holds any more; while they show
 there, the alert warns. Under the effect's name it shows what it adds on this
-display, highlights apart, from the preset's Power lines.
+display, accents apart, from the preset's Power lines.
 
-GHOSTTY_FX_HIGHLIGHTS=on or off overrides the saved state, as
+GHOSTTY_FX_ACCENTS=on or off overrides the saved state, as
 tools/shader.py measure does; GHOSTTY_FX_MEASURING=on tells the FX page
 (it pauses its preview, which would use the GPU).
 """
@@ -40,14 +40,14 @@ state = config / "fx.conf"
 last = config / "fx.last"
 power_state = config / "fx.power"
 display_state = config / "fx.display"
-highlights_state = config / "fx.highlights"  # the choice, on AC power
+accents_state = config / "fx.accents"  # the choice, on AC power
 override_state = config / "fx.override"  # a choice while off by default, until no longer
-# An effect with highlights switched off runs from a copy with the switch set;
+# An effect with accents switched off runs from a copy with the switch set;
 # its name says so, so Ghostty, reading a new path, compiles it anew.
 running = config / "fx-run"
 # What the FX page shows on opening: it loads this as a script.
 page_state = config / "fx-state.js"
-SWITCH = re.compile(r"^const bool HIGHLIGHTS = (true|false);", re.M)
+SWITCH = re.compile(r"^const bool ACCENTS = (true|false);", re.M)
 STAR = "✦"
 
 
@@ -83,7 +83,7 @@ def label(name):
     return name
 
 
-def has_highlights(name):
+def has_accents(name):
     return bool(SWITCH.search((shaders / (name + ".glsl")).read_text()))
 
 
@@ -96,41 +96,41 @@ def dense_display():
 
 
 def light():
-    """Whether highlights are off by default: with a dense display on, or on battery."""
+    """Whether accents are off by default: with a dense display on, or on battery."""
     return on_battery() or dense_display()
 
 
-# An effect that costs less than this with its highlights on the display, as
+# An effect that costs less than this with its accents on the display, as
 # measured (the preset's Power lines), keeps them on while light: what the
 # battery pays, all in, and far from the ~1 W the readings swing by.
 CHEAP_W = 3.0
 
 
 def cheap(name):
-    """Whether the preset costs less than CHEAP_W with highlights on this display."""
+    """Whether the preset costs less than CHEAP_W with accents on this display."""
     plain, lit = watts(name) if name else (None, None)
     return lit is not None and lit < CHEAP_W
 
 
-def highlights_on(name=None):
-    """Whether highlights show (for the effect name): forced, chosen while light,
+def accents_on(name=None):
+    """Whether accents show (for the effect name): forced, chosen while light,
     while light only where cheap, or the choice."""
-    for value in (os.environ.get("GHOSTTY_FX_HIGHLIGHTS"), read_optional(override_state).strip()):
+    for value in (os.environ.get("GHOSTTY_FX_ACCENTS"), read_optional(override_state).strip()):
         if value in ("on", "off"):
             return value == "on"
-    chosen = read_optional(highlights_state).strip() != "off"
+    chosen = read_optional(accents_state).strip() != "off"
     return chosen and (not light() or cheap(name))
 
 
 def effect_path(name):
-    """The effect file Ghostty runs: the preset, or a copy with highlights off."""
+    """The effect file Ghostty runs: the preset, or a copy with accents off."""
     path = shaders / (name + ".glsl")
     text = path.read_text()
-    if highlights_on(name) or SWITCH.search(text) is None or SWITCH.search(text).group(1) == "false":
+    if accents_on(name) or SWITCH.search(text) is None or SWITCH.search(text).group(1) == "false":
         return f"shaders/fx/{name}.glsl"
     running.mkdir(exist_ok=True)
-    copy = running / f"{name}-no-highlights.glsl"
-    write_atomic(copy, SWITCH.sub("const bool HIGHLIGHTS = false;", text))
+    copy = running / f"{name}-no-accents.glsl"
+    write_atomic(copy, SWITCH.sub("const bool ACCENTS = false;", text))
     return f"fx-run/{copy.name}"
 
 
@@ -156,22 +156,19 @@ def effect_config(name):
 def selected():
     text = read_optional(state)
     chosen = re.findall(r"^# ghostty-fx selected: (\S+)$", text, re.M)
-    matches = chosen or re.findall(r"^custom-shader = shaders/fx/([^/\n]+)\.glsl$", text, re.M)
-    return matches[-1] if matches else None
+    return chosen[-1] if chosen else None
 
 
 def resolve(name, names):
-    # crt-amber-marks and the like were the effects with highlights, before the switch
-    name = name.removesuffix("-marks") if name else name
     return name if name in names else None
 
 
 def watts(name):
     """What the preset adds over effects off on this display, in W, plain and
-    with highlights (None without them), from its "// Power" lines
+    with accents (None without them), from its "// Power" lines
     (tools/shader.py headers); None for both without them."""
     where = "built-in" if dense_display() else "external"
-    found = re.search(rf"\b{where} ([\d.]+) W(?:, with highlights ([\d.]+) W)?",
+    found = re.search(rf"\b{where} ([\d.]+) W(?:, with accents ([\d.]+) W)?",
                       (shaders / (name + ".glsl")).read_text())
     if not found:
         return None, None
@@ -183,32 +180,32 @@ def fmt_w(w):
 
 
 def power_line(name):
-    """Under the alert's name: what the preset costs here, highlights apart
+    """Under the alert's name: what the preset costs here, accents apart
     while they show, and a warning while they show where they are off by default."""
     plain, lit = watts(name)
     if plain is None:
         cost = ""
-    elif has_highlights(name) and highlights_on(name) and lit is not None:
-        cost = f"{fmt_w(plain)}, highlights +{fmt_w(max(lit - plain, 0.0))}"
+    elif has_accents(name) and accents_on(name) and lit is not None:
+        cost = f"{fmt_w(plain)}, accents +{fmt_w(max(lit - plain, 0.0))}"
     else:
         cost = fmt_w(plain)
-    if has_highlights(name) and highlights_on(name) and light() and not cheap(name):
+    if has_accents(name) and accents_on(name) and light() and not cheap(name):
         cost = f"⚠︎ {'battery' if on_battery() else 'GPU'} intense" + (f" · {cost}" if cost else "")
     return f"\n{cost}" if cost else ""
 
 
 def describe(name):
-    """What the alert shows: the effect, a star while its highlights show, and
+    """What the alert shows: the effect, a star while its accents show, and
     what it costs under it."""
     if not name:
         return "Effects off"
-    star = f" {STAR}" if has_highlights(name) and highlights_on(name) else ""
+    star = f" {STAR}" if has_accents(name) and accents_on(name) else ""
     return label(name) + star + power_line(name)
 
 
 def publish(name):
     """The state, for the FX page to pick up when opened (fx-state.js)."""
-    data = dict(preset=name, highlights=highlights_on(name), power="battery" if on_battery() else "ac",
+    data = dict(preset=name, accents=accents_on(name), power="battery" if on_battery() else "ac",
                 display="dense" if dense_display() else "normal", light=light(),
                 measuring=os.environ.get("GHOSTTY_FX_MEASURING") == "on")
     write_atomic(page_state, f"ghosttyFxState({json.dumps(data)});\n")
@@ -220,7 +217,7 @@ def main(args):
         return
     valid = (len(args) <= 1 or (args[0] == "power" and args[1:] in (["ac"], ["battery"]))
              or (args[0] == "display" and args[1:] in (["dense"], ["normal"]))
-             or (args[0] == "highlights" and args[1:] in (["on"], ["off"])))
+             or (args[0] == "accents" and args[1:] in (["on"], ["off"])))
     if not valid:
         raise ValueError(__doc__.splitlines()[0])
     names = available()
@@ -244,28 +241,28 @@ def main(args):
         command = args[0]
         raw = selected()
         current = resolve(raw, names)
-        if command == "highlights" and not args[1:] and current and not has_highlights(current):
-            return  # a toggle on an effect without highlights: nothing to do, nothing to show
-        if command in ("power", "display", "highlights"):
+        if command == "accents" and not args[1:] and current and not has_accents(current):
+            return  # a toggle on an effect without accents: nothing to do, nothing to show
+        if command in ("power", "display", "accents"):
             if command in ("power", "display"):
                 was = light()
                 write_atomic(power_state if command == "power" else display_state, args[1] + "\n")
                 if light() != was:
                     override_state.unlink(missing_ok=True)  # light or not anew: its default
             else:
-                on = (args[1] == "on") if args[1:] else not highlights_on(current)
+                on = (args[1] == "on") if args[1:] else not accents_on(current)
                 if light():
                     write_atomic(override_state, ("on" if on else "off") + "\n")
                 else:
-                    write_atomic(highlights_state, ("on" if on else "off") + "\n")
+                    write_atomic(accents_state, ("on" if on else "off") + "\n")
             if current:
                 write_atomic(state, effect_config(current))
             name = current
-            if command == "highlights" and not current:
-                result = f"Highlights {'on ' + STAR if highlights_on() else 'off'}"
+            if command == "accents" and not current:
+                result = f"Accents {'on ' + STAR if accents_on() else 'off'}"
             else:
                 result = describe(current)
-            if command == "highlights" and not current and light() and highlights_on():
+            if command == "accents" and not current and light() and accents_on():
                 result += f"\n⚠︎ {'battery' if on_battery() else 'GPU'} intense"
         elif command == "off" or (command == "toggle" and raw):
             # While on, fx.conf itself remembers the selection. Save it before

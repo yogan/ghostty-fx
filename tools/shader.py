@@ -339,16 +339,14 @@ def power_run(path):
     # what the Mac drew over the whole run; NaN where the battery gave no reading
     loads = [s["mac"] for samples in run["rounds"].values() for s in samples
              if isinstance(s.get("mac"), (int, float)) and s["mac"] == s["mac"]]
-    date = run.get("date") or datetime.date.fromtimestamp(path.stat().st_mtime).isoformat()
     return dict(
         median=run["median"],
         mac_w=round(statistics.median(loads) / 1000, 1) if loads else 7.0,
-        machine=run.get("machine") or chip(),
-        date=datetime.date.fromisoformat(date[:10]),
-        battery_wh=run.get("battery_wh"),
-        source=run.get("source", "ac"),
-        # runs from before this was recorded: on AC with the monitors, on battery without
-        display=run.get("display") or ("builtin" if run.get("source") == "battery" else "external"),
+        machine=run["machine"],
+        date=datetime.date.fromisoformat(run["date"][:10]),
+        battery_wh=run["battery_wh"],
+        source=run["source"],
+        display=run["display"],
     )
 
 
@@ -373,7 +371,7 @@ def power_runs(paths):
     paths, every tools/power*.json: a full run per display, and
     smaller ones that add what it lacks (each against its own effects off, as
     baselines drift). Per preset: its extra GPU power (mW) and how much of the
-    time the GPU was busy (%), plain and with highlights."""
+    time the GPU was busy (%), plain and with accents."""
     import json
 
     here = Path(__file__).parent
@@ -382,22 +380,15 @@ def power_runs(paths):
     for path in paths:
         run = power_run(path)
         median, base = run["median"], run["median"]["off"]["gpu"]
-        # Presets no longer installed stay in the run, not here. Earlier runs
-        # measured highlights as presets of their own (crt-amber-marks), and AoC's as GLOW.
+        # presets no longer installed stay in the run, not here
         def cost(spec):
             return round(median[spec]["gpu"] - base) if spec in median else None
 
         def busy(spec):
-            return round(median[spec]["active"]) if spec in median and "active" in median[spec] else None
+            return round(median[spec]["active"]) if spec in median else None
         extra, active = {}, {}
         for key in available():
-            if not has_highlights(key):
-                specs = dict(plain=key)
-            elif key + "-marks" in median:
-                specs = dict(plain=key, hl=key + "-marks")
-            else:
-                plain = f"{key}:HIGHLIGHTS=false"
-                specs = dict(plain=plain if plain in median else f"{key}:GLOW=false", hl=key)
+            specs = dict(plain=f"{key}:ACCENTS=false", acc=key) if has_accents(key) else dict(plain=key)
             extra[key] = {part: cost(spec) for part, spec in specs.items()}
             active[key] = {part: busy(spec) for part, spec in specs.items()}
         runs.append(dict(display=run["display"], source=run["source"], date=run["date"], active=active, off_active=busy("off"),
@@ -424,13 +415,13 @@ def page(args):
     for r in runs:
         r["date"] = r["date"].isoformat()
     # every preset, in the switcher's order; one a run did not measure has no number in it
-    effects = [dict(key=key, name=label(SHADERS / "fx" / (key + ".glsl")), highlights=has_highlights(key))
+    effects = [dict(key=key, name=label(SHADERS / "fx" / (key + ".glsl")), accents=has_accents(key))
                for key in available()]
     data = dict(
         machine=machine,
         battery_wh=args.battery_wh or runs[-1]["battery_wh"] or battery_wh() or 70.0,
         light_w=args.light_w,
-        # ghostty-fx keeps highlights on while light where the effect costs less with them
+        # ghostty-fx keeps accents on while light where the effect costs less with them
         cheap_w=float(re.search(r"^CHEAP_W = ([\d.]+)", (Path(__file__).resolve().parents[3] / "bin" / "ghostty-fx")
                                 .read_text(), re.M).group(1)),
         font_pt=font_size(),
@@ -449,9 +440,9 @@ def page(args):
         path = SHADERS / "fx" / (e["key"] + ".glsl")
         chains[e["key"]] = dict(stages=[webgl_source(stage) for stage in stages(e["key"])],
                                 cursor=cursor_config(path.read_text()))
-        if e["highlights"]:
-            # without highlights: "~" after the key
-            plain = re.sub(r"^const bool HIGHLIGHTS = true;", "const bool HIGHLIGHTS = false;",
+        if e["accents"]:
+            # without accents: "~" after the key
+            plain = re.sub(r"^const bool ACCENTS = true;", "const bool ACCENTS = false;",
                            path.read_text(), flags=re.M)
             chains[e["key"] + "~"] = dict(stages=[webgl_source(stage) for stage in stages(e["key"])[:-1]]
                                           + [webgl_source(path, plain)], cursor=chains[e["key"]]["cursor"])
@@ -461,7 +452,7 @@ def page(args):
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(html)
     for r in runs:
-        unmeasured = [k + (" without highlights" if part == "plain" and len(v) > 1 else "")
+        unmeasured = [k + (" without accents" if part == "plain" and len(v) > 1 else "")
                       for k, v in r["extra"].items() for part, mw in v.items() if mw is None]
         print(f"{args.output}: {r['display']} display, measured {r['date']}"
               + (f"; not measured: {', '.join(unmeasured)}" if unmeasured else ""))
@@ -479,13 +470,12 @@ def headers(args):
         for r in runs:
             e = r["extra"][preset]
             parts.append(f"{place[r['display']]} {watts(e['plain'])}"
-                         + (f", with highlights {watts(e['hl'])}" if "hl" in e else ""))
+                         + (f", with accents {watts(e["acc"])}" if "acc" in e else ""))
         lines = (f"// Power (GPU over effects off; {machine}, {when}; see fx/README.md, Battery cost):\n"
                  f"// {'; '.join(parts)}.\n")
         text = path.read_text()
-        # an earlier run's lines, in this form or the one before
+        # an earlier run's lines
         text = re.sub(r"^// Power \(GPU.*?\n// .*?\n", "", text, count=1, flags=re.M)
-        text = re.sub(r"^// Power: .*?Battery cost\)\.\n", "", text, count=1, flags=re.M | re.S)
         head = text.splitlines(keepends=True)
         last = max(i for i, line in enumerate(head) if line.startswith("// ghostty-fx"))
         head.insert(last + 1, lines)
@@ -591,11 +581,11 @@ def measure(args):
     import statistics
     import time
 
-    # each preset in full, also where ghostty-fx turns highlights off (built-in
+    # each preset in full, also where ghostty-fx turns accents off (built-in
     # display, battery); the selection from before is restored as ghostty-fx's
     # saved state says: fx[3:]. The FX page pauses its preview while
     # ghostty-fx says it is measuring.
-    fx = ["env", "GHOSTTY_FX_HIGHLIGHTS=on", "GHOSTTY_FX_MEASURING=on", str(Path(__file__).resolve().parents[3] / "bin" / "ghostty-fx")]
+    fx = ["env", "GHOSTTY_FX_ACCENTS=on", "GHOSTTY_FX_MEASURING=on", str(Path(__file__).resolve().parents[3] / "bin" / "ghostty-fx")]
     # powermetrics needs root; Ghostty, its config and System Events are the user's
     user = os.environ.get("SUDO_USER") if os.geteuid() == 0 else None
     if args.power and os.geteuid() != 0:
@@ -722,9 +712,9 @@ def measure(args):
         return subprocess.run(as_user + ["osascript", "-e", script], capture_output=True, text=True).stdout.strip()
 
     # "all": the baseline, an effect that changes nothing, then every preset as the switcher orders them
-    # each with highlights, then without
-    every = [v for name in available() for v in [name] + ([f"{name}:HIGHLIGHTS=false"]
-             if has_highlights(name) else [])]
+    # each with accents, then without
+    every = [v for name in available() for v in [name] + ([f"{name}:ACCENTS=false"]
+             if has_accents(name) else [])]
     presets = [p for spec in args.presets for p in (["off", "blank"] + every if spec == "all" else [spec])]
     specs = [variant(spec) for spec in presets]
     before = selection((home / ".config/ghostty/fx.conf").read_text())
@@ -830,9 +820,9 @@ def measure(args):
             path.unlink(missing_ok=True)
 
 
-def has_highlights(name):
-    """Whether a preset has highlights to switch off (const bool HIGHLIGHTS)."""
-    return bool(re.search(r"^const bool HIGHLIGHTS = true;", (SHADERS / "fx" / (name + ".glsl")).read_text(), re.M))
+def has_accents(name):
+    """Whether a preset has accents to switch off (const bool ACCENTS)."""
+    return bool(re.search(r"^const bool ACCENTS = true;", (SHADERS / "fx" / (name + ".glsl")).read_text(), re.M))
 
 
 def available():

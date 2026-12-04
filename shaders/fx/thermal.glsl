@@ -1,9 +1,9 @@
 // ghostty-fx: Thermal Camera
 // ghostty-fx-config: cursor-style = bar
 // Power (GPU over effects off; M4 Pro, December 2026; see fx/README.md, Battery cost):
-// external 0.45 W, with highlights 0.44 W; built-in 5.91 W, with highlights 8.28 W.
-// Highlights: text the apps mark glows or stands out (see "Marked text"
-// below); HIGHLIGHTS false leaves it out, as when running light. Marked text runs hot: white-hot letters, and heat
+// external 0.45 W, with accents 0.44 W; built-in 5.91 W, with accents 8.28 W.
+// Accents: text the apps mark glows or stands out (see "Marked text"
+// below); ACCENTS false leaves it out, as when running light. Marked text runs hot: white-hot letters, and heat
 // stirring behind them, red areas welling up and drifting upward as warm air
 // does, as around the cursor while typing.
 // The terminal through an infrared camera, for ghostty-fx (own shader):
@@ -96,12 +96,12 @@ float line(float d, float w) {
 // Text the apps mark (tmux, fish, nvim, Claude's statusline) comes in a theme
 // color moved a few steps in blue, which looks the same: see "Marked text" in
 // aoc.glsl, where this comes from. tools/shader.py check keeps MARKERS in step
-// with the hex in their comments. HIGHLIGHTS false leaves all of it out.
+// with the hex in their comments. ACCENTS false leaves all of it out.
 // Here marked letters are told by their stems alone: a pixel in a marker's
 // own color, one read where telling their soft edges takes a dozen and a
 // fit to every theme color (as aoc.glsl does). The edges keep the heat of
 // other text, which next to white-hot hardly shows.
-const bool HIGHLIGHTS = true;
+const bool ACCENTS = true;
 const int MARKER_COUNT = 5;
 const vec3 MARKERS[MARKER_COUNT] = vec3[](
     vec3(178.86, 225.31, 172.27), // #a6e3a7 = green #a6e3a1: tmux session, Claude's cost and context
@@ -180,7 +180,7 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord)
     // so the heat stirs behind text, not on it
     float marked = 0.0;
     float ink = 0.0;
-    if (HIGHLIGHTS) {
+    if (ACCENTS) {
         vec2 q = fragCoord + shimmer * SHIMMER * res;
         vec4 P = markTexel(q);
         marked = isMarker(P) ? 1.0 : 0.0;
@@ -203,7 +203,7 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord)
         // its marker's own color, read at a pixel's center, as between pixels
         // the screen reads as a blend. The screen there is read already, so
         // this costs next to nothing.
-        if (HIGHLIGHTS) {
+        if (ACCENTS) {
             markGlow += (isMarker(texture(iChannel0, (floor((uv + o) * res) + 0.5) / res)) ? 1.0 : 0.0)
                       + 0.5 * (isMarker(texture(iChannel0, (floor((uv + o * 2.0) * res) + 0.5) / res)) ? 1.0 : 0.0);
         }
@@ -246,7 +246,7 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord)
                + CURSOR_HEAT * cursorHeat
                + RESIDUE * residue
                + NOISE * (hash(p1 + fract(mod(t, 600.0) * 13.0)) - 0.5);
-    if (HIGHLIGHTS) {
+    if (ACCENTS) {
         // Marked text: heat stirring behind it, where marked letters are
         // near, in areas that well up and drift, as at the cursor while
         // typing; it takes the place of the background only, so other text

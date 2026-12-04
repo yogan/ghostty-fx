@@ -1,9 +1,9 @@
 // ghostty-fx: VHS
 // ghostty-fx-cursor: cursor/glitch.glsl
 // Power (GPU over effects off; M4 Pro, December 2026; see fx/README.md, Battery cost):
-// external 0.09 W, with highlights 0.96 W; built-in 0.62 W, with highlights 1.50 W.
-// Highlights: text the apps mark glows or stands out (see "Marked text"
-// below); HIGHLIGHTS false leaves it out, as when running light. Marked text is the VCR's on-screen display: drawn after
+// external 0.09 W, with accents 0.96 W; built-in 0.62 W, with accents 1.50 W.
+// Accents: text the apps mark glows or stands out (see "Marked text"
+// below); ACCENTS false leaves it out, as when running light. Marked text is the VCR's on-screen display: drawn after
 // the tape, so only the tube bends it (and a frame jump moves it with the
 // picture), while the picture around wobbles, bleeds and smears. After the window gets focus, "PLAY ▶" shows for a few
 // seconds, as when a tape starts, and "PAUSE ❚❚" after it loses focus (the
@@ -118,12 +118,12 @@ const vec4 BG_UNDERLAY = vec4(0.05, 0.05, 0.05, 0.75);
 // Text the apps mark (tmux, fish, nvim, Claude's statusline) comes in a theme
 // color moved a few steps in blue, which looks the same: see "Marked text" in
 // aoc.glsl, where this comes from. tools/shader.py check keeps MARKERS in step
-// with the hex in their comments. HIGHLIGHTS false leaves all of it out.
+// with the hex in their comments. ACCENTS false leaves all of it out.
 // Here marked letters are told by their stems and the pixels beside them:
 // a marker's own color there or a pixel to a side, five reads where telling
 // their soft edges takes a dozen and a fit to every theme color (as aoc.glsl
 // does).
-const bool HIGHLIGHTS = true;
+const bool ACCENTS = true;
 const int MARKER_COUNT = 5;
 const vec3 MARKERS[MARKER_COUNT] = vec3[](
     vec3(178.86, 225.31, 172.27), // #a6e3a7 = green #a6e3a1: tmux session, Claude's cost and context
@@ -276,7 +276,7 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
     alpha = max(alpha, clamp(max(color.r, max(color.g, color.b)), 0.0, 1.0));
 
     // --- On-screen display: marked text and "PLAY ▶", sharp over the tape ---
-    if (HIGHLIGHTS) {
+    if (ACCENTS) {
         // marked text follows the picture when the frame jumps (it is in the
         // picture), but not the tape's wobble; "PLAY ▶" stays where it is
         vec2 q = tube * iResolution.xy;

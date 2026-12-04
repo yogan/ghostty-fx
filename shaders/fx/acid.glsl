@@ -1,9 +1,9 @@
 // ghostty-fx: Acid
 // ghostty-fx-cursor: cursor/echoes.glsl
 // Power (GPU over effects off; M4 Pro, December 2026; see fx/README.md, Battery cost):
-// external 0.28 W, with highlights 0.42 W; built-in 4.63 W, with highlights 11.3 W.
-// Highlights: text the apps mark glows or stands out (see "Marked text"
-// below); HIGHLIGHTS false leaves it out, as when running light. Marked text trips harder: fully saturated rainbow bands
+// external 0.28 W, with accents 0.42 W; built-in 4.63 W, with accents 11.3 W.
+// Accents: text the apps mark glows or stands out (see "Marked text"
+// below); ACCENTS false leaves it out, as when running light. Marked text trips harder: fully saturated rainbow bands
 // racing through its letters, swelling slowly.
 // Psychedelic rainbow for ghostty-fx (own shader):
 // - a dark rainbow plasma flowing behind the text,
@@ -50,8 +50,8 @@ vec3 screen(vec2 uv) {
 // Text the apps mark (tmux, fish, nvim, Claude's statusline) comes in a theme
 // color moved a few steps in blue, which looks the same: see "Marked text" in
 // aoc.glsl, where this comes from. tools/shader.py check keeps MARKERS in step
-// with the hex in their comments. HIGHLIGHTS false leaves all of it out.
-const bool HIGHLIGHTS = true;
+// with the hex in their comments. ACCENTS false leaves all of it out.
+const bool ACCENTS = true;
 const int MARKER_COUNT = 5;
 const vec3 MARKERS[MARKER_COUNT] = vec3[](
     vec3(178.86, 225.31, 172.27), // #a6e3a7 = green #a6e3a1: tmux session, Claude's cost and context
@@ -324,7 +324,7 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord)
 
     // marked text: its own, faster rainbow
     vec4 markBack;
-    float marked = HIGHLIGHTS ? markAt(wuv * res, markBack).a : 0.0;
+    float marked = ACCENTS ? markAt(wuv * res, markBack).a : 0.0;
     float markHue = fract(uv.x * MARK_BANDS - uv.y * 2.0 - t * MARK_HUE_SPEED + 0.15 * sin(t * 1.7 + uv.y * 30.0));
     // a slow, wide swell along them, as smooth as the plasma
     float shimmer = 0.15 * sin(t * 1.2 + uv.x * 6.0);

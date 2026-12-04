@@ -97,7 +97,7 @@
     "clock": 712.0
    }
   ],
-  "crt-amber:HIGHLIGHTS=false": [
+  "crt-amber:ACCENTS=false": [
    {
     "gpu": 522.0,
     "cpu": 313.0,
@@ -143,7 +143,7 @@
     "clock": 680.0
    }
   ],
-  "matrix:HIGHLIGHTS=false": [
+  "matrix:ACCENTS=false": [
    {
     "gpu": 560.5,
     "cpu": 336.0,
@@ -189,7 +189,7 @@
     "clock": 638.5
    }
   ],
-  "crt-game:HIGHLIGHTS=false": [
+  "crt-game:ACCENTS=false": [
    {
     "gpu": 280.0,
     "cpu": 498.5,
@@ -258,7 +258,7 @@
     "clock": 700.0
    }
   ],
-  "vhs:HIGHLIGHTS=false": [
+  "vhs:ACCENTS=false": [
    {
     "gpu": 355.0,
     "cpu": 504.0,
@@ -304,7 +304,7 @@
     "clock": 628.0
    }
   ],
-  "thermal:HIGHLIGHTS=false": [
+  "thermal:ACCENTS=false": [
    {
     "gpu": 753.5,
     "cpu": 310.5,
@@ -350,7 +350,7 @@
     "clock": 645.0
    }
   ],
-  "acid:HIGHLIGHTS=false": [
+  "acid:ACCENTS=false": [
    {
     "gpu": 463.0,
     "cpu": 288.0,
@@ -396,7 +396,7 @@
     "clock": 415.5
    }
   ],
-  "aoc:HIGHLIGHTS=false": [
+  "aoc:ACCENTS=false": [
    {
     "gpu": 355.0,
     "cpu": 374.0,
@@ -449,7 +449,7 @@
    "active": 73.82499999999999,
    "clock": 721.5
   },
-  "crt-amber:HIGHLIGHTS=false": {
+  "crt-amber:ACCENTS=false": {
    "gpu": 551.5,
    "cpu": 313.0,
    "mac": 11682.0,
@@ -463,7 +463,7 @@
    "active": 76.43,
    "clock": 760.5
   },
-  "matrix:HIGHLIGHTS=false": {
+  "matrix:ACCENTS=false": {
    "gpu": 560.5,
    "cpu": 323.5,
    "mac": 12531.0,
@@ -477,7 +477,7 @@
    "active": 58.205,
    "clock": 618.5
   },
-  "crt-game:HIGHLIGHTS=false": {
+  "crt-game:ACCENTS=false": {
    "gpu": 280.0,
    "cpu": 370.5,
    "mac": 9227.0,
@@ -498,7 +498,7 @@
    "active": 65.205,
    "clock": 693.5
   },
-  "vhs:HIGHLIGHTS=false": {
+  "vhs:ACCENTS=false": {
    "gpu": 367.5,
    "cpu": 504.0,
    "mac": 8596.0,
@@ -512,7 +512,7 @@
    "active": 57.82,
    "clock": 628.0
   },
-  "thermal:HIGHLIGHTS=false": {
+  "thermal:ACCENTS=false": {
    "gpu": 725.5,
    "cpu": 310.5,
    "mac": 9082.0,
@@ -526,7 +526,7 @@
    "active": 57.375,
    "clock": 668.0
   },
-  "acid:HIGHLIGHTS=false": {
+  "acid:ACCENTS=false": {
    "gpu": 548.0,
    "cpu": 312.5,
    "mac": 8983.0,
@@ -540,7 +540,7 @@
    "active": 53.085,
    "clock": 424.0
   },
-  "aoc:HIGHLIGHTS=false": {
+  "aoc:ACCENTS=false": {
    "gpu": 368.5,
    "cpu": 374.0,
    "mac": 6953.0,

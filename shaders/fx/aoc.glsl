@@ -3,7 +3,7 @@
 // ghostty-fx-config: cursor-text = #0f0f23
 // ghostty-fx-cursor: cursor/stars.glsl
 // Power (GPU over effects off; M4 Pro, December 2026; see fx/README.md, Battery cost):
-// external 0.10 W, with highlights 0.20 W; built-in 0.15 W, with highlights 2.03 W.
+// external 0.10 W, with accents 0.20 W; built-in 0.15 W, with accents 2.03 W.
 // Advent of Code mood for December coding (own shader):
 // - the background turns the site's deep navy; text keeps its own colors, so
 //   syntax highlighting stays as it is,
@@ -22,11 +22,11 @@
 // The navy only applies on a dark theme; on a light one the snow is
 // drawn darker so it stays visible.
 // - marked text lights up a little, and a glint runs along it where a
-//   snowflake lands on it, like light catching tinsel (HIGHLIGHTS, see
+//   snowflake lands on it, like light catching tinsel (ACCENTS, see
 //   "Marked text" below).
 
 // The parts, each on its own (tools/shader.py measure and bench time them
-// one by one, as in "aoc:FAIRY_LIGHTS=false"); HIGHLIGHTS, the marked text,
+// one by one, as in "aoc:FAIRY_LIGHTS=false"); ACCENTS, the marked text,
 // is below.
 const bool FALLING_SNOW = true;
 const bool SNOW_PILE = true;
@@ -265,7 +265,7 @@ float sparkle(vec2 d, float size) {
 // as much as straight stems. The few steps keep the marker's line apart from
 // its theme color's, also for half covered pixels. false switches it off,
 // and the compiler leaves all of it out.
-const bool HIGHLIGHTS = true;
+const bool ACCENTS = true;
 const int MARKER_COUNT = 5;
 const vec3 MARKERS[MARKER_COUNT] = vec3[](
     vec3(178.86, 225.31, 172.27), // #a6e3a7 = green #a6e3a1: tmux session, Claude's cost and context
@@ -426,7 +426,7 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord)
     float dark = 1.0 - smoothstep(0.35, 0.6, lum(bg));
     // marked text's light reads the text as Ghostty drew it, before the navy
     // changes the blends
-    vec3 glow = HIGHLIGHTS && dark > 0.5 ? litText(fragCoord, rowGrid().x, src) : vec3(0.0);
+    vec3 glow = ACCENTS && dark > 0.5 ? litText(fragCoord, rowGrid().x, src) : vec3(0.0);
 
     // how much text there is here: 0 = background (or a panel close to it), 1 = text
     float ink = smoothstep(0.06, 0.22, distance(col, bg));

@@ -2,9 +2,9 @@
 // ghostty-fx-config: cursor-style = block
 // ghostty-fx-cursor: cursor/glyphs.glsl
 // Power (GPU over effects off; M4 Pro, December 2026; see fx/README.md, Battery cost):
-// external 0.29 W, with highlights 1.95 W; built-in 2.64 W, with highlights 9.82 W.
-// Highlights: text the apps mark glows or stands out (see "Marked text"
-// below); HIGHLIGHTS false leaves it out, as when running light. Marked text is in bright intensity, as on old terminals:
+// external 0.29 W, with accents 1.95 W; built-in 2.64 W, with accents 9.82 W.
+// Accents: text the apps mark glows or stands out (see "Marked text"
+// below); ACCENTS false leaves it out, as when running light. Marked text is in bright intensity, as on old terminals:
 // brighter, in the pale green of the rain's leading glyphs, with more bloom.
 // Original shader collected from: https://www.shadertoy.com/view/WsVSzV
 // Licensed under Shadertoy's default since the original creator didn't provide any license. (CC BY NC SA 3.0)
@@ -111,12 +111,12 @@ float lum(vec3 c) {
 // Text the apps mark (tmux, fish, nvim, Claude's statusline) comes in a theme
 // color moved a few steps in blue, which looks the same: see "Marked text" in
 // aoc.glsl, where this comes from. tools/shader.py check keeps MARKERS in step
-// with the hex in their comments. HIGHLIGHTS false leaves all of it out.
+// with the hex in their comments. ACCENTS false leaves all of it out.
 // Here marked letters are told by their stems and the pixels beside them:
 // a marker's own color there or a pixel to a side, five reads where telling
 // their soft edges takes a dozen and a fit to every theme color (as aoc.glsl
 // does).
-const bool HIGHLIGHTS = true;
+const bool ACCENTS = true;
 const int MARKER_COUNT = 5;
 const vec3 MARKERS[MARKER_COUNT] = vec3[](
     vec3(178.86, 225.31, 172.27), // #a6e3a7 = green #a6e3a1: tmux session, Claude's cost and context
@@ -209,7 +209,7 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord)
     vec4 src = texture(iChannel0, uv);
     float l = pow(max(lum(screen(src)) - BLACK_LEVEL, 0.0) / (1.0 - BLACK_LEVEL), TEXT_GAMMA) * BRIGHTNESS;
 
-    float marked = HIGHLIGHTS && nearMarker(uv * iResolution.xy) ? 1.0 : 0.0;
+    float marked = ACCENTS && nearMarker(uv * iResolution.xy) ? 1.0 : 0.0;
 
     // bloom: add brightness of nearby bright pixels
     vec2 stepUV = vec2(BLOOM_RADIUS * ps) / iResolution.xy;
@@ -227,7 +227,7 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord)
     // one spiral alone, hard 2-pixel strokes moving across its taps step the
     // glow into dotted rings.
     vec2 markSum = vec2(0.0);
-    if (HIGHLIGHTS) {
+    if (ACCENTS) {
         vec2 cell = mod(floor(fragCoord), 2.0);
         float turn = (cell.x + 2.0 * cell.y) * 1.5708;
         mat2 rot = mat2(cos(turn), sin(turn), -sin(turn), cos(turn));
