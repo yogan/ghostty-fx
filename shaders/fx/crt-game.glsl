@@ -128,6 +128,21 @@ const int MARK_GHOST_FIRST = 1;
 const int MARK_GHOSTS = 18;
 const float MARK_GHOST_FADE = 2.0;
 
+// On a jump (a long move, not typing), ghosts of the text around where the
+// cursor lands blip out there, jittering, some flaring up, and fade: with or
+// without the accents, as the text's own colors. For so long (seconds), so
+// far around the new cell (across, and up and down, in cell heights), so
+// many of them (of the bloom's taps, from the second, so their copies sit
+// apart), how strong, how far they jitter (in steps of the spread), and the
+// share that flares up to so many times as bright.
+const float JUMP_GHOST_TIME = 0.4;
+const vec2 JUMP_GHOST_REACH = vec2(7.0, 1.6);
+const int JUMP_GHOSTS = 10;
+const float JUMP_GHOST_STRENGTH = 1.8;
+const float JUMP_GHOST_JITTER = 0.5;
+const float JUMP_GHOST_FLARE_SHARE = 0.35;
+const float JUMP_GHOST_FLARE = 3.0;
+
 // Backgrond opacity
 // [0, 1]
 #define BACKGROUND_OPACITY 1.0
@@ -474,6 +489,33 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
     }
 
 
+    // the jump's ghosts: only for a moment, and only around the new cell, so
+    // the rest of the time and screen they cost a comparison
+    float jt = iTime - iTimeCursorChange;
+    vec4 cur = iCurrentCursor, prev = iPreviousCursor;
+    vec2 cc = cur.xy + vec2(cur.z, -cur.w) * 0.5, pc = prev.xy + vec2(prev.z, -prev.w) * 0.5;
+    float near = 1.0 - length((uv * iResolution.xy - cc) / (cur.w * JUMP_GHOST_REACH));
+    if (jt >= 0.0 && jt < JUMP_GHOST_TIME && iCursorVisible != 0 && cur.w > 0.0 && prev.w > 0.0
+        && length(cc - pc) >= cur.w * 2.0 && near > 0.0) {
+        float k = jt / JUMP_GHOST_TIME;
+        float fade = smoothstep(0.0, 0.12, k) * (1.0 - k) * (1.0 - k) * smoothstep(0.0, 0.5, near);
+        vec3 jg = glitch(floor(mod(iTime, 600.0) * 40.0) + 4441.0); // this frame's jitter
+        vec3 add = vec3(0.0);
+        for (int i = 1; i <= JUMP_GHOSTS; i++) {
+            vec3 b = bloomSamples[i];
+            float f = float(i);
+            vec2 o = jg.xy * JUMP_GHOST_JITTER * b.z * (0.5 + fract(f * 0.618));
+            vec2 tap = uv + (b.xy + o.x * b.xy + o.y * vec2(-b.y, b.x)) * step;
+            vec4 P = screen(tap);
+            // text, not the cursor's block, which would ghost as blocks
+            vec2 inCursor = abs(tap * iResolution.xy - cc) - vec2(cur.z, cur.w) * 0.5;
+            float ink = smoothstep(0.08, 0.3, distance(P.rgb, iBackgroundColor)) * (max(inCursor.x, inCursor.y) > 2.0 * ps ? 1.0 : 0.0);
+            float flare = fract(jg.z * 7.0 + f * 0.37) < JUMP_GHOST_FLARE_SHARE
+                        ? mix(1.0, JUMP_GHOST_FLARE, fract(jg.z * 13.0 + f * 0.71)) : 1.0;
+            add += P.rgb * ink * pow(b.z, MARK_GHOST_FADE) * flare;
+        }
+        fragColor.rgb += add * JUMP_GHOST_STRENGTH * fade;
+    }
 
     fragColor = clamp(fragColor, 0.0, 1.0);
 #endif

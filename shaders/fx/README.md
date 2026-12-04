@@ -85,7 +85,7 @@ settings:
 |---|---|
 | Bloom | `teleport`: dissolves into soft sparkles and beams in on jumps, glows softly when typing |
 | Color CRT | block with a soft glow that follows the cursor's blinking, in any app, a faint ghost on moves, and a phosphor wireframe of the cursor sweeping to the new position on longer ones (`pulse`) |
-| Game CRT | block, sprays flickering signal `grain` along the path that flies apart every way, from where it was first to where it lands last; typing sheds a few specks |
+| Game CRT | block, sprays flickering signal `grain` along the path that flies apart every way, from where it was first to where it lands last, and ghosts of the text around where it lands blip out there, jittering; typing sheds a few specks |
 | Matrix | block, glyph rain: a faint rain falls in the background all the time; typed characters form and start a new, brighter stream; after jumps the new cell forms and new streams appear around it, closest first (`glyphs`) |
 | Amber CRT | block that switches off and on like an old tube (`power`) |
 | VHS | `glitch`: torn lines, static, inverted and color-shifted blocks scattered along the path; bigger jumps break more, longer, and the breaks hop around |
