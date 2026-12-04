@@ -309,7 +309,7 @@ window.ghosttyFxState = s => {
   applied = now;
   // while measure runs, the preview stops: it would use the GPU and spoil what is measured
   const stop = !!s.measuring;
-  if (stop !== paused) { paused = stop; $("paused").hidden = !paused; if (!paused && gl) requestAnimationFrame(render); }
+  if (stop !== paused) { paused = stop; $("paused").hidden = !paused; animate(); }
   // a dense display (see ghostty-fx) is what the built-in run measured
   const was = run;
   run = RUNS.find(r => r.display === (s.display === "dense" ? "builtin" : "external")) || run;
@@ -798,8 +798,18 @@ function render(now) {
   uniformInt(blit, "iChannel0", 0); uniform(blit, "iResolution", screen.width, screen.height, 1); uniform(blit, "iSource", W, H);
   gl.drawArrays(gl.TRIANGLES, 0, 3);
   frame++;
-  if (!paused) requestAnimationFrame(render);
+  if (!paused && !document.hidden) requestAnimationFrame(render); else looping = false;
 }
+// The preview runs only while it can be seen: not while measure runs, nor
+// while the tab is in the background (browsers slow a hidden tab's frames,
+// but needn't stop them). It picks up where the clock is, not with a jump.
+let looping = false;
+function animate() {
+  if (looping || !gl || paused || document.hidden) return;
+  looping = true; last = 0;
+  requestAnimationFrame(render);
+}
+document.addEventListener("visibilitychange", () => { if (!document.hidden) poll(); animate(); });
 function sceneChanged() { cursorNow = cursorPrev = null; lastKey = ""; }
 
 if (gl) {
@@ -828,11 +838,12 @@ if (gl) {
   $("font-v").onclick = () => font(FONT_PT);
   $("font-v").textContent = fontPt + " pt";
   new ResizeObserver(() => { clearTimeout(timer); timer = setTimeout(fit, 120); }).observe(screen.parentElement);
-  requestAnimationFrame(render);
+  animate();
 } else {
   $("screen").replaceWith(Object.assign(document.createElement("div"), { className: "nogl", textContent: "This browser has no WebGL2: no live preview." }));
 }
 update();
-poll(); setInterval(poll, 2000);
+// Ghostty's state, while the tab shows (and once it shows again)
+poll(); setInterval(() => { if (!document.hidden) poll(); }, 2000);
 </script>
 </body></html>
