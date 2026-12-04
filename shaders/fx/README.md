@@ -1,7 +1,20 @@
 Full-screen effect shaders, switched on demand with `ghostty-fx` (see
-`~/env/bin/ghostty-fx`, bound to Ctrl+Shift+Cmd+Right/Left (next/previous) and Ctrl+Shift+Cmd+E
-(on/off) in
-`.hammerspoon/init.lua`), active only while Ghostty is frontmost.
+`~/env/bin/ghostty-fx`), bound in `.hammerspoon/init.lua` to Ctrl+Shift+Cmd
+and the arrows while Ghostty is frontmost: Right/Left for the next/previous
+effect, Up for on/off, Down for highlights. The alert shows the effect's name,
+with ✦ while its highlights show.
+
+Highlights: text the apps mark glows or stands out (see Advent of Code and
+"Marked text in other presets" below). An effect has them behind its `const
+bool HIGHLIGHTS`; with them off, `ghostty-fx` runs a copy with the switch set
+(`~/.config/ghostty/fx-run/`). One switch serves all effects. They are most of
+such an effect's cost, and on a dense display they keep the GPU at its limit:
+over 400 million pixels per second, such as the built-in one (3024 × 1964 at
+120 Hz, three times a 1440p monitor at 60 Hz) or a 4K monitor. So while any
+screen is dense (Ghostty runs one shader for all its windows), and on battery,
+highlights are off. Hammerspoon tells `ghostty-fx power battery|ac` on unplug
+and plug, `display dense|normal` as screens change, and both once at start.
+Down there turns highlights on until neither holds any more. See Battery cost for why.
 
 From https://github.com/hackr-sh/ghostty-shaders (commit 6b3e4d1), with a
 `// ghostty-fx: <display name>` first line added, and renamed to our

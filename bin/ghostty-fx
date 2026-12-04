@@ -1,12 +1,26 @@
 #!/usr/bin/env python3
-"""Usage: ghostty-fx [list | next | prev | toggle | off | <id>]
+"""Usage: ghostty-fx [list | next | prev | toggle | off | <id> | highlights [on|off]
+                  | power ac|battery | display dense|normal]
 
 With no arguments, show the selected effect. List shows IDs and display names.
 Next/prev rotate in fx/order, then through unlisted effects alphabetically.
 While off, next, prev and toggle all restore the last selection.
+
+Highlights switches, for every effect that has them (const bool HIGHLIGHTS),
+whether text the apps mark glows or stands out; without on or off it toggles.
+On a dense display (the built-in one, at 120 Hz about three times the pixels
+per second of a 1440p monitor at 60 Hz, or a 4K one) they keep the GPU at its
+limit, so while one is on, and on battery, they are off. Hammerspoon tells
+power on plug and unplug, and display as screens change: dense while one is.
+Highlights there switches them until neither holds any more.
+
+GHOSTTY_FX_HIGHLIGHTS=on or off overrides the saved state, as
+tools/shader.py measure does; GHOSTTY_FX_MEASURING=on tells the battery page
+(it pauses its preview, which would use the GPU).
 """
 
 import fcntl
+import json
 import os
 from pathlib import Path
 import re
@@ -20,6 +34,17 @@ config = Path.home() / ".config" / "ghostty"
 shaders = config / "shaders" / "fx"
 state = config / "fx.conf"
 last = config / "fx.last"
+power_state = config / "fx.power"
+display_state = config / "fx.display"
+highlights_state = config / "fx.highlights"  # the choice, on AC power
+override_state = config / "fx.override"  # a choice while off by default, until no longer
+# An effect with highlights switched off runs from a copy with the switch set;
+# its name says so, so Ghostty, reading a new path, compiles it anew.
+running = config / "fx-run"
+# What the battery page shows on opening: it loads this as a script.
+page_state = config / "fx-state.js"
+SWITCH = re.compile(r"^const bool HIGHLIGHTS = (true|false);", re.M)
+STAR = "✦"
 
 
 def read_optional(path):
@@ -54,9 +79,48 @@ def label(name):
     return name
 
 
+def has_highlights(name):
+    return bool(SWITCH.search((shaders / (name + ".glsl")).read_text()))
+
+
+def on_battery():
+    return read_optional(power_state).strip() == "battery"
+
+
+def dense_display():
+    return read_optional(display_state).strip() == "dense"
+
+
+def light():
+    """Whether highlights are off by default: with a dense display on, or on battery."""
+    return on_battery() or dense_display()
+
+
+def highlights_on():
+    """Whether highlights show: forced, chosen while light, off while light, or the choice."""
+    for value in (os.environ.get("GHOSTTY_FX_HIGHLIGHTS"), read_optional(override_state).strip()):
+        if value in ("on", "off"):
+            return value == "on"
+    return not light() and read_optional(highlights_state).strip() != "off"
+
+
+def effect_path(name):
+    """The effect file Ghostty runs: the preset, or a copy with highlights off."""
+    path = shaders / (name + ".glsl")
+    text = path.read_text()
+    if highlights_on() or SWITCH.search(text) is None or SWITCH.search(text).group(1) == "false":
+        return f"shaders/fx/{name}.glsl"
+    running.mkdir(exist_ok=True)
+    copy = running / f"{name}-no-highlights.glsl"
+    write_atomic(copy, SWITCH.sub("const bool HIGHLIGHTS = false;", text))
+    return f"fx-run/{copy.name}"
+
+
 def effect_config(name):
+    # The selection, as chosen, for whoever reads fx.conf (tools/shader.py).
+    lines = [f"# ghostty-fx selected: {name}"]
     # Reset the default cursor shader; effect-specific cursors render first.
-    lines = ["custom-shader ="]
+    lines.append("custom-shader =")
     for line in (shaders / (name + ".glsl")).read_text().splitlines():
         key, _, value = line.partition(":")
         if key == "// ghostty-fx-config":
@@ -66,24 +130,47 @@ def effect_config(name):
             if not (shaders / cursor).is_file():
                 raise ValueError(f"missing cursor shader for {name}: {cursor}")
             lines.append(f"custom-shader = shaders/fx/{cursor}")
-    lines.extend([f"custom-shader = shaders/fx/{name}.glsl", "custom-shader-animation = always"])
+    # redraw at the display's rate, so effects move, in every window
+    lines.extend([f"custom-shader = {effect_path(name)}", "custom-shader-animation = always"])
     return "\n".join(lines) + "\n"
 
 
 def selected():
-    matches = re.findall(r"^custom-shader = shaders/fx/([^/\n]+)\.glsl$", read_optional(state), re.M)
+    text = read_optional(state)
+    chosen = re.findall(r"^# ghostty-fx selected: (\S+)$", text, re.M)
+    matches = chosen or re.findall(r"^custom-shader = shaders/fx/([^/\n]+)\.glsl$", text, re.M)
     return matches[-1] if matches else None
 
 
 def resolve(name, names):
+    # crt-amber-marks and the like were the effects with highlights, before the switch
+    name = name.removesuffix("-marks") if name else name
     return name if name in names else None
+
+
+def describe(name):
+    """What the alert shows: the effect, and a star while its highlights show."""
+    if not name:
+        return "Effects off"
+    return label(name) + (f" {STAR}" if has_highlights(name) and highlights_on() else "")
+
+
+def publish(name):
+    """The state, for the battery page to pick up when opened (fx-state.js)."""
+    data = dict(preset=name, highlights=highlights_on(), power="battery" if on_battery() else "ac",
+                display="dense" if dense_display() else "normal", light=light(),
+                measuring=os.environ.get("GHOSTTY_FX_MEASURING") == "on")
+    write_atomic(page_state, f"ghosttyFxState({json.dumps(data)});\n")
 
 
 def main(args):
     if args in (["-h"], ["--help"]):
         print(__doc__.strip())
         return
-    if len(args) > 1:
+    valid = (len(args) <= 1 or (args[0] == "power" and args[1:] in (["ac"], ["battery"]))
+             or (args[0] == "display" and args[1:] in (["dense"], ["normal"]))
+             or (args[0] == "highlights" and args[1:] in (["on"], ["off"])))
+    if not valid:
         raise ValueError(__doc__.splitlines()[0])
     names = available()
     if args == ["list"]:
@@ -93,10 +180,10 @@ def main(args):
 
     if not args:
         name = selected()
-        if name and name not in names:
+        if name and not resolve(name, names):
             print(f"unavailable: {name}")
         else:
-            print(label(name) if name else "off")
+            print(describe(resolve(name, names)))
         return
 
     # Never unlink the lock: concurrent callers must lock the same inode, even
@@ -106,13 +193,35 @@ def main(args):
         command = args[0]
         raw = selected()
         current = resolve(raw, names)
-        if command == "off" or (command == "toggle" and raw):
+        if command == "highlights" and not args[1:] and current and not has_highlights(current):
+            return  # a toggle on an effect without highlights: nothing to do, nothing to show
+        if command in ("power", "display", "highlights"):
+            if command in ("power", "display"):
+                was = light()
+                write_atomic(power_state if command == "power" else display_state, args[1] + "\n")
+                if light() != was:
+                    override_state.unlink(missing_ok=True)  # light or not anew: its default
+            else:
+                on = (args[1] == "on") if args[1:] else not highlights_on()
+                if light():
+                    write_atomic(override_state, ("on" if on else "off") + "\n")
+                else:
+                    write_atomic(highlights_state, ("on" if on else "off") + "\n")
+            if current:
+                write_atomic(state, effect_config(current))
+            name = current
+            if command == "highlights" and not current:
+                result = f"Highlights {'on ' + STAR if highlights_on() else 'off'}"
+            else:
+                result = describe(current)
+        elif command == "off" or (command == "toggle" and raw):
             # While on, fx.conf itself remembers the selection. Save it before
             # clearing the config so interruption cannot lose that selection.
             if current:
                 write_atomic(last, current + "\n")
             write_atomic(state, "")
-            result = "off"
+            name = None
+            result = describe(None)
         else:
             if command in ("toggle", "next", "prev"):
                 if not names:
@@ -126,8 +235,9 @@ def main(args):
                 name = resolve(command, names)
                 if not name:
                     raise ValueError(f"unknown effect '{command}' (see: ghostty-fx list)")
-            result = label(name)
             write_atomic(state, effect_config(name))
+            result = describe(name)
+        publish(name)
 
         reload = subprocess.run(["pkill", "-USR2", "-U", str(os.getuid()), "-x", "ghostty"])
         if reload.returncode not in (0, 1):  # No running Ghostty is fine.
