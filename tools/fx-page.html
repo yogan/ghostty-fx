@@ -75,6 +75,8 @@ h1{display:flex;align-items:center;gap:10px}h1 img{width:30px;height:30px;flex:n
 .tip td:first-child,.tip th:first-child{text-align:left;padding-left:0}
 .tip tr.here td{color:var(--text)}.tip tr.here td:first-child{color:var(--gold)}
 .tip .t-on{color:var(--green)}
+.tip td{vertical-align:baseline}.tip td.pc{padding-left:7px;font-size:11px;opacity:.75}.tip tr td.st{padding-left:5px;width:1em;text-align:left;color:var(--green)}
+.tip th[colspan]{text-align:center}
 .tip .t-note{margin-top:6px;font:11px var(--mono);color:var(--dim)}
 
 /* terminal */
@@ -413,18 +415,20 @@ const cheap = (k, r = run) => k !== OFF && fx[k].accents && val(k, r) !== null &
 const esc = s => String(s).replace(/[&<>"]/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[ch]);
 const rowTip = k => {
   const has = fx[k].accents, W = v => v === null ? "—" : fmtP(v);
+  // what each adds, its power and how much busier it keeps the GPU, side by side
+  const P = (x, y) => x === null || y === null ? "—" : `+${Math.max(0, x - y)}%`;
   const head = `<div class="t-head"><b>${esc(fx[k].name)}</b>${live !== null && live.preset === k ? '<span class="t-live">● live</span>' : ""}</div>`;
-  const cols = `<tr><th></th><th><i class="sw-fx"></i>effect</th>${has ? '<th><i class="sw-acc"></i>accents</th>' : ""}<th>GPU</th></tr>`;
+  const cols = `<tr><th></th><th colspan="2"><i class="sw-fx"></i>effect</th>${has ? '<th colspan="3"><i class="sw-acc"></i>accents</th>' : ""}</tr>`;
   const rows = RUNS.map(r => {
     const a = val(has ? plainOf(k) : k, r), b = has ? val(k, r) : null;
     const ba = busy(has ? plainOf(k) : k, r), bb = has ? busy(k, r) : null;
-    const gpu = ba === null ? "—" : has && bb !== null ? `${ba} → ${bb}%` : `${ba}%`;
     const add = b === null || a === null ? "—" : "+" + fmtP(Math.max(0, b - a));
-    const stays = has && cheap(k, r) ? ' <span class="t-on" aria-label="stays on">✦</span>' : "";
-    return `<tr${r === run ? ' class="here"' : ""}><td>${esc(SOURCE[r.display])}</td><td>${W(a)}</td>${has ? `<td>${add}${stays}</td>` : ""}<td>${gpu}</td></tr>`;
+    const stays = has && cheap(k, r) ? '<span aria-label="stays on">✦</span>' : "";
+    const acc = has ? `<td>${add}</td><td class="pc">${P(bb, ba)}</td><td class="st">${stays}</td>` : "";
+    return `<tr${r === run ? ' class="here"' : ""}><td>${esc(SOURCE[r.display])}</td><td>${W(a)}</td><td class="pc">${P(ba, r.off_active)}</td>${acc}</tr>`;
   }).join("");
-  const note = has && RUNS.some(r => cheap(k, r))
-    ? `<div class="t-note"><span class="t-on">✦</span> stays on, on battery: under ${DATA.cheap_w} W with accents</div>` : "";
+  const note = `<div class="t-note">%: how much busier the GPU is` + (has && RUNS.some(r => cheap(k, r))
+    ? `<br><span class="t-on">✦</span> stays on, on battery: under ${DATA.cheap_w} W with accents` : "") + "</div>";
   return head + `<table>${cols}${rows}</table>` + note;
 };
 // ---------- load ----------
