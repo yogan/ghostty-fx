@@ -28,24 +28,37 @@ h1{font:700 20px/1.15 var(--mono);margin:0;color:var(--accent);text-shadow:0 0 6
 h1{display:flex;align-items:center;gap:10px}h1 img{width:30px;height:30px;flex:none}
 .card{background:var(--card);border:1px solid var(--line);border-radius:14px}
 
-/* battery gauge */
-.gauge{padding:18px 20px 16px}
-.g-area{position:relative;margin:58px 12px 0 0;padding-bottom:26px}
+/* battery gauge: the charge left, then what the effect drains (blue) and its
+   highlights (orange; hatched over the charge while off, a preview); a tick
+   above where the charge ends with effects off, the loss under the drain */
+.gauge{padding:18px 20px 14px}
+.g-area{position:relative;margin:4px 12px 0 0}
+.g-top{position:relative;height:20px}
+.g-full{position:absolute;bottom:7px;transform:translateX(-50%);white-space:nowrap;font:12px/1 var(--mono);color:var(--dim);transition:left .25s,opacity .2s}
 .g-track{position:relative;height:52px;border-radius:13px;border:2px solid rgba(255,255,255,.22);padding:3px;
  background:repeating-linear-gradient(90deg,transparent 0 calc(100% / 9 - 1px),rgba(255,255,255,.06) calc(100% / 9 - 1px) calc(100% / 9)) content-box}
 .g-track::after{content:"";position:absolute;right:-12px;top:50%;width:8px;height:24px;transform:translateY(-50%);border-radius:0 5px 5px 0;background:rgba(255,255,255,.22)}
 .g-fill{position:relative;height:100%;border-radius:9px;overflow:hidden}
-.g-with{position:absolute;left:0;top:0;bottom:0;background:linear-gradient(180deg,#5d68a6,#3c4372);transition:width .25s}
-.g-time{position:absolute;top:50%;transform:translateY(-50%);font:700 28px/1 var(--mono);white-space:nowrap;text-shadow:0 1px 8px rgba(0,0,0,.45);transition:left .25s}
-.g-lost{position:absolute;top:0;bottom:0;transition:left .25s,width .25s;
- background:repeating-linear-gradient(135deg,rgba(255,255,255,.15) 0 4px,transparent 4px 9px),linear-gradient(180deg,#ff9a52,#d86a2c);box-shadow:0 0 22px rgba(224,122,64,.7)}
-.g-lost.est{background:repeating-linear-gradient(135deg,rgba(224,122,64,.35) 0 4px,transparent 4px 9px);box-shadow:inset 0 0 0 2px #e07a40}
-.g-call{position:absolute;top:-42px;transform:translateX(-50%);white-space:nowrap;transition:left .25s,opacity .2s}
-.g-call b{font:700 28px/1 var(--mono);color:var(--gold);text-shadow:0 0 20px rgba(249,226,175,.45)}
+.g-with,.g-fx,.g-hl,.g-pre{position:absolute;top:0;bottom:0;transition:left .25s,width .25s}
+.g-with{left:0;background:linear-gradient(180deg,#5f9a6c,#3d6a4a)}
+/* drained: only a tint of the color left, outlined, as charge that is gone */
+.g-fx{background:linear-gradient(90deg,rgba(95,143,236,.32),rgba(95,143,236,.12));box-shadow:inset 0 0 0 1.5px rgba(95,143,236,.75);border-left:2px solid #11111b}
+.g-hl{background:linear-gradient(90deg,rgba(224,122,64,.38),rgba(224,122,64,.14));box-shadow:inset 0 0 0 1.5px rgba(224,122,64,.8);border-left:2px solid #11111b}
+.g-pre{background:repeating-linear-gradient(135deg,rgba(224,122,64,.55) 0 4px,transparent 4px 9px);box-shadow:inset 0 0 0 2px rgba(224,122,64,.8)}
+.g-fx.est{background:repeating-linear-gradient(135deg,rgba(95,143,236,.5) 0 4px,transparent 4px 9px);box-shadow:inset 0 0 0 2px var(--fx)}
+.g-tick{position:absolute;top:-4px;bottom:-1px;width:1px;margin-left:-1px;background:rgba(230,232,242,.45);transition:left .25s,opacity .2s}
+.g-time{position:absolute;top:50%;transform:translateY(-50%);font:700 28px/1 var(--mono);white-space:nowrap;text-shadow:0 1px 8px rgba(0,0,0,.45);transition:left .25s;pointer-events:none}
+.g-bottom{position:relative;height:30px}
+.g-call{position:absolute;top:7px;transform:translateX(-50%);white-space:nowrap;transition:left .25s,opacity .2s}
+.g-time small,.g-call b small{font-size:.6em;margin-left:0}
+.g-call b{font:700 20px/1 var(--mono);color:var(--gold);text-shadow:0 0 16px rgba(249,226,175,.35)}
 .g-call small{margin-left:7px;font:12px var(--mono);color:var(--dim)}
-.g-call::after{content:"";position:absolute;left:var(--tip,50%);bottom:-11px;width:1px;height:9px;background:rgba(249,226,175,.6)}
-.g-end{position:absolute;top:60px;transform:translateX(-100%);white-space:nowrap;font:12px var(--mono);color:var(--dim);transition:left .25s,opacity .2s}
-.g-end b{color:var(--text);font-weight:500}
+.g-call small.pre{margin-left:0;color:#e07a40;font-size:13px}
+.g-call small.pre small{margin-left:0;font:inherit;color:var(--dim)}
+/* its empty b: the loss's line, so both labels share one baseline */
+.units{display:flex;margin-left:8px;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.units button{font:600 11px var(--mono);color:var(--dim);background:none;border:0;padding:2px 8px;cursor:pointer;letter-spacing:0;text-transform:none}
+.units button.on{color:var(--text);background:rgba(255,255,255,.09)}
 .hide{opacity:0}
 
 /* terminal */
@@ -169,12 +182,13 @@ body.hl #hl .knob{background:rgba(224,122,64,.35)}body.hl #hl .knob::after{left:
  <div class="card gauge">
   <div class="c-head">
    <svg width="22" height="12" viewBox="0 0 26 14" aria-hidden="true"><rect x="1" y="1" width="21" height="12" rx="3" fill="none" stroke="currentColor" stroke-width="1.6"/><rect x="23" y="4.5" width="2.5" height="5" rx="1" fill="currentColor"/><rect x="3" y="3" width="13" height="8" rx="1.5" fill="#a6e3a7"/></svg>
-   Battery time<span class="c-note est-note hide" id="g-est" title="not measured with highlights: the cost without them">estimate</span>
+   <span id="g-title">Battery time</span><span class="c-note est-note hide" id="g-est" title="not measured with highlights: the cost without them">estimate</span>
+   <div class="units" role="group" aria-label="show"><button data-u="h" title="battery time">h</button><button data-u="W" title="what the Mac draws">W</button></div>
   </div>
   <div class="g-area" id="g-area">
-   <div class="g-call" id="g-call"><b id="g-loss"></b><small id="g-pct"></small></div>
-   <div class="g-track"><div class="g-fill" id="g-fill"><div class="g-with" id="g-with"></div><div class="g-lost" id="g-lost"></div><span class="g-time" id="g-time"></span></div></div>
-   <div class="g-end" id="g-end"><b id="g-without"></b> without effect</div>
+   <div class="g-top"><span class="g-full" id="g-full"></span></div>
+   <div class="g-track"><div class="g-fill" id="g-fill"><div class="g-with" id="g-with"></div><div class="g-fx" id="g-fx"></div><div class="g-hl" id="g-hl"></div><div class="g-pre" id="g-pre"></div><span class="g-time" id="g-time"></span></div><div class="g-tick" id="g-tick"></div></div>
+   <div class="g-bottom"><div class="g-call" id="g-pcall"><b aria-hidden="true">​</b><small class="pre" id="g-prev"></small></div><div class="g-call" id="g-call"><b id="g-loss"></b></div></div>
   </div>
   <div class="load">
    <div class="lbl">Load <span id="load-v"></span></div>
@@ -239,13 +253,26 @@ const busy = (ck, r = run) => {
 const measured = ck => ck === OFF || val(ck) !== null;
 const estimated = ck => !measured(ck) && !ck.endsWith("~") && ck !== OFF && fx[ck].highlights && val(plainOf(ck)) !== null;
 const extra = ck => ck === OFF ? 0 : measured(ck) ? val(ck) / 1000 : estimated(ck) ? val(plainOf(ck)) / 1000 : 0;
-const fmtM = m => { m = Math.round(m); return m < 60 ? `${m}m` : `${Math.floor(m / 60)}h ${String(m % 60).padStart(2, "0")}m`; };
+// 3:24 h, or 45 min under an hour
+const fmtM = m => { m = Math.round(m); return m < 60 ? `${m} min` : `${Math.floor(m / 60)}:${String(m % 60).padStart(2, "0")} h`; };
+// the same in a big label, its unit smaller
+const big = s => s.replace(/ (h|min|W)$/, "<small> $1</small>");
 const fmtH = h => fmtM(h * 60);
 const share = (w, base) => w / (base + w) * 100;
 const SCALE_H = 18;
 const SITUATIONS = [[4.5, "Idle", "idle"], [DATA.light_w, "Light", "light"], [10.5, "Medium", "medium"], [14, "Busy", "busy"], [19, "Heavy", "heavy"]];
 // starts on the effect Ghostty runs now
 let sel = OFF, load = DATA.light_w, scene = "light";
+// the gauge's numbers: battery time (h) or what the Mac draws (W)
+let units = localStorage.getItem("ghostty-fx-units") === "W" ? "W" : "h";
+document.querySelectorAll(".units button").forEach(b => {
+  b.classList.toggle("on", b.dataset.u === units);
+  b.onclick = () => {
+    units = b.dataset.u; localStorage.setItem("ghostty-fx-units", units);
+    document.querySelectorAll(".units button").forEach(c => c.classList.toggle("on", c === b));
+    update();
+  };
+});
 if (fx[DATA.current]) sel = DATA.current;
 // the facts line shows only where it fits whole (it shrinks first, the warning above it never)
 const fitFacts = () => requestAnimationFrame(() => $("facts").classList.toggle("gone", $("facts").clientHeight < 16));
@@ -443,33 +470,67 @@ function update() {
     else if (bottom > list.scrollTop + list.clientHeight) list.scrollTop = bottom - list.clientHeight;
   }
 
-  const w = extra(effective(sel)), tWith = DATA.battery_wh / (load + w), tWithout = DATA.battery_wh / load;
-  const pWith = Math.min(100, tWith / SCALE_H * 100), pWithout = Math.min(100, tWithout / SCALE_H * 100);
+  // the battery: what runs (tNow), and where the charge would end without
+  // the effect (t0) and without its highlights (t1)
+  const k = sel, has = k !== OFF && fx[k].highlights;
+  const wFx = k === OFF ? 0 : extra(has ? plainOf(k) : k);
+  const wHl = has && measured(k) ? Math.max(0, extra(k) - wFx) : 0;
+  const t0 = DATA.battery_wh / load, t1 = DATA.battery_wh / (load + wFx), t2 = DATA.battery_wh / (load + wFx + wHl);
+  const on = has && hl, tNow = on ? t2 : t1, wNow = on ? wFx + wHl : wFx;
+  const P = h => Math.min(100, h / SCALE_H * 100);
   const guess = estimated(effective(sel));
-  $("g-pct").textContent = share(w, load).toFixed(1) + "%";
   $("g-est").classList.toggle("hide", !guess);
   const full = busy(effective(sel));
   $("full").hidden = !(full !== null && full >= 95 && !guess);
   $("full-b").textContent = `GPU ${full}% busy`;
-  $("g-lost").classList.toggle("est", guess);
-  $("g-time").textContent = fmtH(tWith);
-  $("g-without").textContent = fmtH(tWithout);
-  $("g-loss").textContent = "−" + fmtM((tWithout - tWith) * 60);
-  $("g-with").style.width = pWith + "%";
-  $("g-lost").style.left = pWith + "%";
-  $("g-lost").style.width = (pWithout - pWith) + "%";
-  const off = w === 0;
-  $("g-call").classList.toggle("hide", off);
-  $("g-end").classList.toggle("hide", off);
-  const time = $("g-time"), inside = pWith / 100 * $("g-fill").clientWidth > time.offsetWidth + 24;
-  time.style.left = inside ? "12px" : `calc(${pWithout}% + 10px)`;
-  const fill = $("g-fill"), area = fill.clientWidth, x0 = fill.offsetLeft + 5, call = $("g-call"), cw = call.offsetWidth;
-  const mid = x0 + (pWith + pWithout) / 2 / 100 * area, width = $("g-area").clientWidth;
-  const x = Math.max(cw / 2, Math.min(width - cw / 2, mid));
-  call.style.left = x + "px";
-  call.style.setProperty("--tip", (mid - x + cw / 2) + "px");
-  const end = $("g-end"), ew = end.offsetWidth;
-  end.style.left = Math.max(ew, x0 + pWithout / 100 * area) + "px";
+  const W = units === "W", fmtW = w => `${w < 10 ? w.toFixed(1) : w.toFixed(0)} W`;
+  const place = (id, from, to) => { $(id).style.left = P(from) + "%"; $(id).style.width = Math.max(0, P(to) - P(from)) + "%"; };
+  place("g-with", 0, tNow);
+  place("g-hl", on ? t2 : t1, on ? t1 : t1);
+  place("g-fx", t1, t0);
+  place("g-pre", !on && wHl > 0 ? t2 : t1, t1);
+  $("g-fx").classList.toggle("est", guess);
+  $("g-hl").style.opacity = on && wHl > 0 ? 1 : 0;
+  $("g-pre").style.opacity = !on && wHl > 0 ? 1 : 0;
+  $("g-time").innerHTML = big(W ? fmtW(load + wNow) : fmtH(tNow));
+  $("g-title").textContent = W ? "Power draw" : "Battery time";
+  const off = wNow === 0;
+  // the tick and the full time, where the charge ends without the effect
+  const fill = $("g-fill"), area = fill.clientWidth, x0 = fill.offsetLeft + 5, width = $("g-area").clientWidth - 12;
+  const tickX = x0 + P(t0) / 100 * area;
+  $("g-tick").style.left = (P(t0) / 100 * area + 5) + "px";
+  const fullLbl = $("g-full");
+  fullLbl.textContent = W ? fmtW(load) : fmtH(t0);
+  fullLbl.style.left = Math.max(fullLbl.offsetWidth / 2, Math.min(width - fullLbl.offsetWidth / 2, tickX)) + "px";
+  for (const id of ["g-tick", "g-full", "g-call"]) $(id).classList.toggle("hide", off && !(id !== "g-call" && wHl > 0));
+  const time = $("g-time"), inside = P(tNow) / 100 * area > time.offsetWidth + 24;
+  time.style.left = inside ? "12px" : `calc(${P(t0)}% + 10px)`;
+  // the loss, under the drain; while highlights are off, what they would add
+  $("g-loss").innerHTML = big(W ? "+" + fmtW(wNow) : "−" + fmtM((t0 - tNow) * 60));
+  // tooltips: what each part is
+  const nm = k === OFF ? "" : fx[k].name, dt = (a, b) => fmtM((a - b) * 60);
+  $("g-with").title = W ? `the Mac draws ${fmtW(load + wNow)}` : `${fmtH(tNow)} left` + (nm ? ` with ${nm}${on ? " and highlights" : ""}` : "");
+  $("g-fx").title = nm ? (W ? `${nm}: +${fmtW(wFx)}` : `lost to ${nm}: ${dt(t0, t1)}`) : "";
+  $("g-hl").title = on && wHl > 0 ? (W ? `highlights: +${fmtW(wHl)}` : `lost to highlights: ${dt(t1, t2)}`) : "";
+  $("g-pre").title = !on && wHl > 0 ? (W ? `highlights would add ${fmtW(wHl)}` : `highlights would take ${dt(t1, t2)}`) : "";
+  $("g-prev").innerHTML = !on && wHl > 0 ? big(W ? `+${fmtW(wHl)}` : `−${fmtM((t1 - t2) * 60)}`) : "";
+  // each under its own part: the loss under the drain (the effect's while
+  // highlights are off), what highlights would take under their preview,
+  // which is left of it; pushed apart where they would overlap
+  const X = h => x0 + P(h) / 100 * area, gap = 10;
+  const call = $("g-call"), pcall = $("g-pcall"), cw = call.offsetWidth, pw = pcall.offsetWidth;
+  let lx = (X(on ? t2 : t1) + X(t0)) / 2, px = (X(t2) + X(t1)) / 2;
+  const pre = !on && wHl > 0;
+  if (pre && px + pw / 2 + gap > lx - cw / 2) {
+    const over = px + pw / 2 + gap - (lx - cw / 2);
+    px -= over / 2; lx += over / 2;
+  }
+  const clamp = (x, w) => Math.max(w / 2, Math.min(width + 12 - w / 2, x));
+  lx = clamp(lx, cw);
+  if (pre) px = Math.min(clamp(px, pw), lx - cw / 2 - gap - pw / 2);
+  call.style.left = lx + "px";
+  pcall.style.left = Math.max(pw / 2, px) + "px";
+  pcall.classList.toggle("hide", !pre);
   termTitle();
 }
 // the title bar: what runs, under which load, and the window's cells
