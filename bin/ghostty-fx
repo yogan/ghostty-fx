@@ -15,7 +15,7 @@ power on plug and unplug, and display as screens change: dense while one is.
 Highlights there switches them until neither holds any more.
 
 GHOSTTY_FX_HIGHLIGHTS=on or off overrides the saved state, as
-tools/shader.py measure does; GHOSTTY_FX_MEASURING=on tells the battery page
+tools/shader.py measure does; GHOSTTY_FX_MEASURING=on tells the FX page
 (it pauses its preview, which would use the GPU).
 """
 
@@ -41,7 +41,7 @@ override_state = config / "fx.override"  # a choice while off by default, until 
 # An effect with highlights switched off runs from a copy with the switch set;
 # its name says so, so Ghostty, reading a new path, compiles it anew.
 running = config / "fx-run"
-# What the battery page shows on opening: it loads this as a script.
+# What the FX page shows on opening: it loads this as a script.
 page_state = config / "fx-state.js"
 SWITCH = re.compile(r"^const bool HIGHLIGHTS = (true|false);", re.M)
 STAR = "✦"
@@ -156,7 +156,7 @@ def describe(name):
 
 
 def publish(name):
-    """The state, for the battery page to pick up when opened (fx-state.js)."""
+    """The state, for the FX page to pick up when opened (fx-state.js)."""
     data = dict(preset=name, highlights=highlights_on(), power="battery" if on_battery() else "ac",
                 display="dense" if dense_display() else "normal", light=light(),
                 measuring=os.environ.get("GHOSTTY_FX_MEASURING") == "on")

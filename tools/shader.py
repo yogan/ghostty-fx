@@ -99,12 +99,16 @@ def marker_mismatches():
     return problems
 
 
+def font_size():
+    """config's font-size, in points (Ghostty's default: 13)."""
+    size = re.findall(r"^\s*font-size\s*=\s*([0-9.]+)", (SHADERS.parent / "config").read_text(), re.M)
+    return float(size[-1]) if size else 13.0
+
+
 def scale_mismatches():
     """Every shader with pixelScale() has the same one, and its CURSOR_HEIGHT_1X
     is the cursor's height at config's font-size (1.32 em, the default font's)."""
-    config = (SHADERS.parent / "config").read_text()
-    size = re.findall(r"^\s*font-size\s*=\s*([0-9.]+)", config, re.M)
-    want = round(1.32 * float(size[-1] if size else 13), 1)
+    want = round(1.32 * font_size(), 1)
     pattern = re.compile(r"^const float CURSOR_HEIGHT_1X = [0-9.]+;\nfloat pixelScale\(\) \{\n.*?^\}\n", re.M | re.S)
     copies = {}
     for path in sorted(SHADERS.rglob("*.glsl")):
@@ -411,13 +415,13 @@ def power_runs(paths):
 
 
 def page(args):
-    """The battery page: measured power (from measure --power --json runs, with external
+    """The FX page: measured power (from measure --power --json runs, with external
     monitors and on the built-in display) and a live preview of each preset."""
     import json
 
     runs, machine = power_runs(args.json)
     for r in runs:
-        r["date"] = r["date"].strftime("%-d %B %Y")
+        r["date"] = r["date"].isoformat()
     # every preset, in the switcher's order; one a run did not measure has no number in it
     effects = [dict(key=key, name=label(SHADERS / "fx" / (key + ".glsl")), highlights=has_highlights(key))
                for key in available()]
@@ -425,6 +429,7 @@ def page(args):
         machine=machine,
         battery_wh=args.battery_wh or runs[-1]["battery_wh"] or battery_wh() or 70.0,
         light_w=args.light_w,
+        font_pt=font_size(),
         cursor=cursor_config(),
         current=current_preset(),
         # what ghostty-fx last did, for the page to follow (a script it loads)
@@ -446,7 +451,7 @@ def page(args):
                            path.read_text(), flags=re.M)
             chains[e["key"] + "~"] = dict(stages=[webgl_source(stage) for stage in stages(e["key"])[:-1]]
                                           + [webgl_source(path, plain)], cursor=chains[e["key"]]["cursor"])
-    template = (Path(__file__).parent / "power-page.html").read_text()
+    template = (Path(__file__).parent / "fx-page.html").read_text()
     html = (template.replace("/*DATA*/null", json.dumps(data))
             .replace("/*CHAINS*/null", json.dumps(chains).replace("</", "<\\/")))
     args.output.parent.mkdir(parents=True, exist_ok=True)
@@ -584,7 +589,7 @@ def measure(args):
 
     # each preset in full, also where ghostty-fx turns highlights off (built-in
     # display, battery); the selection from before is restored as ghostty-fx's
-    # saved state says: fx[3:]. The battery page pauses its preview while
+    # saved state says: fx[3:]. The FX page pauses its preview while
     # ghostty-fx says it is measuring.
     fx = ["env", "GHOSTTY_FX_HIGHLIGHTS=on", "GHOSTTY_FX_MEASURING=on", str(Path(__file__).resolve().parents[3] / "bin" / "ghostty-fx")]
     # powermetrics needs root; Ghostty, its config and System Events are the user's
@@ -594,7 +599,7 @@ def measure(args):
     as_user = ["sudo", "-H", "-u", user] if user else []
     home = Path(pwd.getpwnam(user).pw_dir) if user else Path.home()
 
-    # What the battery page shows while this runs (it loads this as a script):
+    # What the FX page shows while this runs (it loads this as a script):
     # every line printed, and the step under way.
     progress_path = home / ".config/ghostty/fx-measure.js"
     progress = dict(running=True, lines=[], step=None, round=0, rounds=args.rounds, done=0,
@@ -716,7 +721,7 @@ def measure(args):
     results = {spec: [] for spec, _ in specs}
     if args.power and args.quiet_check:
         subprocess.run(as_user + fx + ["off"], check=True, capture_output=True)
-        time.sleep(max(args.settle, 3.0))  # the battery page looks every 2 s
+        time.sleep(max(args.settle, 3.0))  # the FX page looks every 2 s
         level, loud = quiet()
         apps = ", ".join(f"{name} ({ms:.0f} ms/s)" for ms, name in loud[:5])
         say(f"quiet check, effects off: GPU {level:.0f} mW" + (f"; GPU time also used by {apps}" if apps else ""))
@@ -829,7 +834,7 @@ if __name__ == "__main__":
     live.add_argument("--json", type=Path, help="also write the samples and medians to this file")
     live.add_argument("--no-quiet-check", dest="quiet_check", action="store_false",
                       help="with --power: start even if the GPU is busy with effects off")
-    report = commands.add_parser("page", help="battery page with live previews, from measure --power --json")
+    report = commands.add_parser("page", help="the FX page: live previews and measured power, from measure --power --json")
     report.add_argument("json", type=Path, nargs="*",
                         help="runs, one per display; default: every tools/power*.json")
     report.add_argument("-o", "--output", type=Path, required=True)
