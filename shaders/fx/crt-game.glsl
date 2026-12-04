@@ -2,7 +2,7 @@
 // ghostty-fx-config: cursor-style = block
 // ghostty-fx-cursor: cursor/grain.glsl
 // Power (GPU over effects off; M4 Pro, December 2026; see fx/README.md, Battery cost):
-// external 0.74 W, with accents 0.78 W; built-in 2.29 W, with accents 15.5 W.
+// external 0.74 W, with accents 0.78 W; built-in 2.64 W, with accents 11.6 W.
 // Accents: text the apps mark glows or stands out (see "Marked text"
 // below); ACCENTS false leaves it out, as when running light. Marked text is lit like a game's highlighted menu entry:
 // in stronger colors, with ghosts of it in its own color drifting and glitching around it.
