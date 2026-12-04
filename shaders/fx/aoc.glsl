@@ -3,7 +3,7 @@
 // ghostty-fx-config: cursor-text = #0f0f23
 // ghostty-fx-cursor: cursor/stars.glsl
 // Power (GPU over effects off; M4 Pro, December 2026; see fx/README.md, Battery cost):
-// external 0.48 W, with accents 0.60 W; built-in 0.15 W, with accents 2.03 W.
+// external 0.48 W, with accents 0.60 W; built-in 1.18 W, with accents 1.67 W.
 // Advent of Code mood for December coding (own shader):
 // - the background turns the site's deep navy; text keeps its own colors, so
 //   syntax highlighting stays as it is,

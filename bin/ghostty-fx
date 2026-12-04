@@ -9,7 +9,7 @@ While off, next, prev and toggle all restore the last selection.
 Accents switches, for every effect that has them (const bool ACCENTS),
 whether text the apps mark glows or stands out; without on or off it toggles.
 On a dense display (the built-in one, at 120 Hz about three times the pixels
-per second of a 1440p monitor at 60 Hz, or a 4K one) they add 8 to 11 W in
+per second of a 1440p monitor at 60 Hz, or a 4K one) they add 8 to 13 W in
 most effects, so while one is on, and on battery, they are off, but where the
 effect costs less than 3 W with them there, as measured (CHEAP_W, from the
 Power lines). Hammerspoon tells
