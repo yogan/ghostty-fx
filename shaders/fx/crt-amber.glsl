@@ -1,9 +1,8 @@
 // ghostty-fx: Amber CRT
 // ghostty-fx-config: cursor-style = block
 // ghostty-fx-cursor: cursor/power.glsl
-// Power: 604 mW of GPU more than effects off: about 8% less time on
-// battery for a Mac that otherwise draws 7.2 W (M4 Pro, December 2026; see
-// fx/README.md, Battery cost).
+// Power (GPU over effects off; M4 Pro, December 2026; see fx/README.md, Battery cost):
+// external 0.57 W, with highlights 0.82 W; built-in 1.12 W, with highlights 22.7 W.
 // Highlights: text the apps mark glows or stands out (see "Marked text"
 // below); HIGHLIGHTS false leaves it out, as when running light. Marked text is in bright intensity, as on old terminals:
 // brighter, in a hotter, yellower amber, with more bloom.

@@ -1,8 +1,7 @@
 // ghostty-fx: Acid
 // ghostty-fx-cursor: cursor/echoes.glsl
-// Power: 336 mW of GPU more than effects off: about 4% less time on
-// battery for a Mac that otherwise draws 7.2 W (M4 Pro, December 2026; see
-// fx/README.md, Battery cost).
+// Power (GPU over effects off; M4 Pro, December 2026; see fx/README.md, Battery cost):
+// external 0.28 W, with highlights 2.02 W; built-in 3.61 W, with highlights 29.3 W.
 // Highlights: text the apps mark glows or stands out (see "Marked text"
 // below); HIGHLIGHTS false leaves it out, as when running light. Marked text trips harder: fully saturated rainbow bands
 // racing through its letters, and a pulsing neon glow in the opposite hues.

@@ -5,7 +5,7 @@
 <title>Ghostty effects: battery cost</title>
 <style>
 :root{color-scheme:dark;--bg:#0b0b14;--card:rgba(255,255,255,.035);--line:rgba(255,255,255,.08);--text:#e6e8f2;--dim:#8d92ad;
- --fx:#5f8fec;--part:#e07a40;--accent:#a6e3a7;--gold:#f9e2af;
+ --fx:#5f8fec;--hl:#e07a40;--accent:#a6e3a7;--gold:#f9e2af;
  --mono:"JetBrainsMono Nerd Font","JetBrains Mono",ui-monospace,SFMono-Regular,Menlo,monospace}
 *{box-sizing:border-box}
 html{background:var(--bg)}
@@ -15,13 +15,14 @@ body{margin:0;min-height:100vh;color:var(--text);font:15px/1.5 -apple-system,Bli
 .top{grid-column:1/-1}
 .side{display:flex;flex-direction:column;gap:16px;min-width:0;min-height:0}
 .effects{flex:1;display:flex;flex-direction:column;min-height:0}
-#rows{flex:1;display:flex;flex-direction:column;justify-content:flex-start;min-height:0;overflow-y:auto;scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.15) transparent}
+#rows{flex:0 1 auto;display:flex;flex-direction:column;justify-content:flex-start;min-height:0;overflow-y:auto;scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.15) transparent}
 .term{display:flex;flex-direction:column;min-width:0}
 .screen{position:relative;flex:1;min-height:300px}
 .screen canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
 .c-head{display:flex;align-items:center;gap:10px;margin-bottom:4px;font:600 11px var(--mono);letter-spacing:1.2px;text-transform:uppercase;color:var(--dim);padding:0 2px}
 .c-head svg{flex:none;color:var(--text)}
 .c-note{margin-left:auto;letter-spacing:0;text-transform:none;font-weight:400}
+.est-note{color:#e07a40;border:1px dashed #e07a40;border-radius:9px;padding:2px 8px;transition:opacity .2s}
 @media (max-width:1000px){.app{grid-template-columns:1fr;height:auto;max-width:none}.screen{min-height:60vw}}
 h1{font:700 20px/1.15 var(--mono);margin:0;color:var(--accent);text-shadow:0 0 6px rgba(166,227,167,.5),0 0 22px rgba(166,227,167,.22)}
 h1::before{content:"> ";color:var(--dim);text-shadow:none}
@@ -39,6 +40,7 @@ h1::before{content:"> ";color:var(--dim);text-shadow:none}
 .g-time{position:absolute;top:50%;transform:translateY(-50%);font:700 28px/1 var(--mono);white-space:nowrap;text-shadow:0 1px 8px rgba(0,0,0,.45);transition:left .25s}
 .g-lost{position:absolute;top:0;bottom:0;transition:left .25s,width .25s;
  background:repeating-linear-gradient(135deg,rgba(255,255,255,.15) 0 4px,transparent 4px 9px),linear-gradient(180deg,#ff9a52,#d86a2c);box-shadow:0 0 22px rgba(224,122,64,.7)}
+.g-lost.est{background:repeating-linear-gradient(135deg,rgba(224,122,64,.35) 0 4px,transparent 4px 9px);box-shadow:inset 0 0 0 2px #e07a40}
 .g-call{position:absolute;top:-42px;transform:translateX(-50%);white-space:nowrap;transition:left .25s,opacity .2s}
 .g-call b{font:700 28px/1 var(--mono);color:var(--gold);text-shadow:0 0 20px rgba(249,226,175,.45)}
 .g-call small{margin-left:7px;font:12px var(--mono);color:var(--dim)}
@@ -52,7 +54,20 @@ h1::before{content:"> ";color:var(--dim);text-shadow:none}
 .term-bar{display:flex;align-items:center;gap:7px;padding:9px 12px;border-bottom:1px solid var(--line);font:12px var(--mono);color:var(--dim)}
 .term-bar i{width:11px;height:11px;border-radius:50%;background:#45475a}.term-bar i:nth-child(1){background:#f38ba8}.term-bar i:nth-child(2){background:#f9e2af}.term-bar i:nth-child(3){background:#a6e3a1}
 .term-bar span{margin-left:8px}
+.font{margin-left:auto;display:flex;align-items:center;border:1px solid var(--line);border-radius:7px;overflow:hidden}
+.font button{font:12px var(--mono);color:var(--dim);background:none;border:0;padding:3px 9px;cursor:pointer}
+.font button:hover{color:var(--text);background:rgba(255,255,255,.06)}
+#font-v{min-width:52px;border-left:1px solid var(--line);border-right:1px solid var(--line)}
 .nogl{padding:40px;text-align:center;color:var(--dim)}
+.screen .paused[hidden]{display:none}
+.screen .paused{position:absolute;inset:0;display:flex;flex-direction:column;gap:10px;padding:22px 26px;background:#11111b;color:var(--dim);font:13px/1.5 var(--mono);overflow:hidden}
+.paused .m-head{display:flex;gap:14px;align-items:baseline;color:var(--text)}
+.paused .m-head b{color:var(--accent);font-weight:600}
+.paused .m-head span{margin-left:auto;color:var(--dim)}
+.paused .m-bar{height:4px;border-radius:2px;background:rgba(255,255,255,.08);overflow:hidden}
+.paused .m-bar i{display:block;height:100%;background:var(--accent);border-radius:2px;transition:width .5s linear}
+.paused pre{margin:0;flex:1;overflow:hidden;display:flex;flex-direction:column;justify-content:flex-end;white-space:pre;color:#bac2de;font:inherit}
+.paused pre .now{color:var(--gold)}
 
 /* load */
 .load{display:grid;grid-template-columns:auto 1fr;gap:18px;align-items:start;margin-top:16px;padding-top:18px;border-top:1px solid var(--line)}
@@ -66,38 +81,66 @@ h1::before{content:"> ";color:var(--dim);text-shadow:none}
 
 /* effects */
 .effects{padding:18px 8px 14px}.effects .c-head{padding:0 12px 10px}
-.row{display:grid;grid-template-columns:1fr 110px 62px;gap:10px;align-items:center;min-height:24px;max-height:38px;flex:1 1 0;border-radius:7px;cursor:pointer;opacity:.45;transition:opacity .15s,background .15s}
-.row:hover{opacity:.8}
+.row{display:grid;grid-template-columns:1fr 96px 58px 34px;gap:10px;align-items:center;flex:0 0 36px;border-radius:7px;cursor:pointer;transition:background .15s}
+.row:hover{background:rgba(255,255,255,.04)}
 .row.sel{opacity:1;background:rgba(249,226,175,.08);box-shadow:inset 3px 0 0 var(--gold)}
 .row.sel .name,.row.sel .v span{color:var(--gold)}
-.row .name{font-size:13px;padding-left:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.row .hint{grid-column:span 2;justify-self:end;padding-right:10px;font:12px var(--mono);color:var(--dim)}
-.row .v{font:12px var(--mono);text-align:right;padding-right:10px;white-space:nowrap}.row .v span{color:var(--dim)}
+.row .name{font-size:13px;padding-left:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:flex;align-items:center;gap:8px}
+.row .name svg{flex:none;color:var(--dim);transition:color .15s}
+body.hl .row .name svg{color:var(--hl)}
+.hl-switch{display:flex;align-items:center;gap:7px;margin-left:auto;font:600 11px var(--mono);letter-spacing:.6px;color:var(--dim);background:none;border:1px solid var(--line);border-radius:10px;padding:4px 9px 4px 8px;cursor:pointer;text-transform:none;transition:all .15s}
+.hl-switch:hover{color:var(--text);border-color:rgba(255,255,255,.25)}
+.hl-switch .knob{position:relative;width:24px;height:13px;border-radius:7px;background:rgba(255,255,255,.14);transition:background .15s}
+.hl-switch .knob::after{content:"";position:absolute;left:2px;top:2px;width:9px;height:9px;border-radius:50%;background:var(--dim);transition:all .15s}
+body.hl .hl-switch{color:var(--hl);border-color:rgba(224,122,64,.5)}
+body.hl .hl-switch .knob{background:rgba(224,122,64,.35)}body.hl .hl-switch .knob::after{left:13px;background:var(--hl)}
+.c-note.lead{margin-left:10px}
+.row.unmeasured .track,.row.unmeasured .v,.row:not(.unmeasured) .hint{display:none}
+.row .busy{font:11px var(--mono);color:var(--dim);text-align:right;padding-right:10px}
+.row.full .busy{color:#f38ba8;font-weight:700}
+.row.unmeasured .busy{display:none}
+.row .hint{grid-column:span 3;justify-self:end;padding-right:10px;font:12px var(--mono);color:var(--dim)}
+.row .v{font:12px var(--mono);text-align:right;padding-right:2px;white-space:nowrap}.row .v span{color:var(--dim)}
 .track{position:relative;height:8px;border-radius:4px;background:rgba(255,255,255,.04)}
 .seg{position:absolute;top:0;height:8px}
 .seg.a{background:linear-gradient(90deg,#3e6fd0,var(--fx));border-radius:4px 0 0 4px}
-.seg.b{background:linear-gradient(90deg,#c9662f,var(--part));border-left:2px solid #11111b}
-.seg.end{border-radius:4px}.seg.b.end{border-radius:0 4px 4px 0}
-.row.sel .seg.a{box-shadow:0 0 10px rgba(95,143,236,.6)}.row.sel .seg.b{box-shadow:0 0 10px rgba(224,122,64,.6)}
-.legend{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:11px;color:var(--dim);margin:10px 12px 0}
-.legend i{display:inline-block;width:11px;height:11px;border-radius:3px;margin-right:6px;vertical-align:-1px}
+.seg.b{background:linear-gradient(90deg,#c9662f,var(--hl));border-left:2px solid #11111b}
+.seg.b.preview{background:repeating-linear-gradient(135deg,rgba(224,122,64,.45) 0 3px,transparent 3px 6px);box-shadow:inset 0 0 0 1px rgba(224,122,64,.7);border-left:0}
+.seg.end{border-radius:4px}
+.row.est .seg.a{background:repeating-linear-gradient(135deg,rgba(95,143,236,.55) 0 3px,transparent 3px 6px);box-shadow:inset 0 0 0 1px var(--fx)}.seg.b.end{border-radius:0 4px 4px 0}
+.full-note{margin:auto 12px 0;padding:8px 12px;border-radius:10px;border:1px solid rgba(243,139,168,.45);background:rgba(243,139,168,.07);font-size:12px;line-height:1.4;color:var(--text)}
+.full-note b{color:#f38ba8;font:700 12px var(--mono);white-space:nowrap;margin-right:6px}
+.full-note[hidden]{display:none}
+.ghost{position:absolute;top:-3px;width:2px;height:14px;margin-left:-1px;border-radius:1px;background:rgba(230,232,242,.55)}
+.ghost.over{width:0;height:0;margin-left:-7px;top:-2px;border-radius:0;background:none;border:6px solid transparent;border-left:7px solid rgba(230,232,242,.7)}
+.src{display:flex;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:var(--card)}
+.src button{display:flex;align-items:center;gap:7px;font:600 12px var(--mono);color:var(--dim);background:none;border:0;padding:7px 13px;cursor:pointer;transition:all .15s}
+.src button+button{border-left:1px solid var(--line)}
+.src button:hover{color:var(--text);background:rgba(255,255,255,.05)}
+.src button.on{color:#11111b;background:var(--accent)}
+.src small{font-weight:400;opacity:.75}
+.top{display:flex;align-items:flex-end;gap:16px}.top .titles{flex:1;min-width:0}
+.legend{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:3px 12px;font-size:10px;color:var(--dim);opacity:.7;margin:6px 12px 0}
+.legend i{display:inline-block;width:8px;height:8px;border-radius:2px;margin-right:5px;vertical-align:0}
 </style></head>
 <body><main class="app">
 <header class="top">
- <h1>Ghostty effects on battery</h1>
- <p class="sub" id="sub"></p>
+ <div class="titles"><h1>Ghostty effects on battery</h1>
+ <p class="sub" id="sub"></p></div>
+ <div class="src" id="src" role="group" aria-label="measured on"></div>
 </header>
 
 <section class="card term">
- <div class="term-bar"><i></i><i></i><i></i><span id="term-title"></span></div>
- <div class="screen"><canvas id="screen"></canvas></div>
+ <div class="term-bar"><i></i><i></i><i></i><span id="term-title"></span>
+   <div class="font" title="font size, as Cmd - and Cmd + in Ghostty"><button id="font-dn" aria-label="smaller">−</button><button id="font-v" title="back to the default size"></button><button id="font-up" aria-label="larger">+</button></div></div>
+ <div class="screen"><canvas id="screen"></canvas><div class="paused" id="paused" hidden><div class="m-head"><b>tools/shader.py measure</b><em id="m-step"></em><span id="m-left"></span></div><div class="m-bar"><i id="m-bar" style="width:0"></i></div><pre id="m-log">The preview is paused while measure runs: it would use the GPU.</pre></div></div>
 </section>
 
 <aside class="side">
  <div class="card gauge">
   <div class="c-head">
    <svg width="22" height="12" viewBox="0 0 26 14" aria-hidden="true"><rect x="1" y="1" width="21" height="12" rx="3" fill="none" stroke="currentColor" stroke-width="1.6"/><rect x="23" y="4.5" width="2.5" height="5" rx="1" fill="currentColor"/><rect x="3" y="3" width="13" height="8" rx="1.5" fill="#a6e3a7"/></svg>
-   Battery time
+   Battery time<span class="c-note est-note hide" id="g-est" title="not measured with highlights: the cost without them">estimate</span>
   </div>
   <div class="g-area" id="g-area">
    <div class="g-call" id="g-call"><b id="g-loss"></b><small id="g-pct"></small></div>
@@ -113,10 +156,11 @@ h1::before{content:"> ";color:var(--dim);text-shadow:none}
  <div class="card effects">
   <div class="c-head">
    <svg width="14" height="15" viewBox="0 0 14 15" aria-hidden="true"><path d="M7 1C3.7 1 1.5 3.4 1.5 6.6V14l1.8-1.3L5 14l2-1.4L9 14l1.7-1.3 1.8 1.3V6.6C12.5 3.4 10.3 1 7 1z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/><circle cx="5" cy="6.5" r="1" fill="#a6e3a7"/><circle cx="9" cy="6.5" r="1" fill="#a6e3a7"/></svg>
-   Effect<span class="c-note">extra power</span>
+   Effect<button class="hl-switch" id="hl" title="text the apps mark, such as tmux's current tab, glows or casts a shadow; the bars show what it adds">SPARK Highlights<span class="knob"></span></button><span class="c-note lead" title="extra GPU power over effects off, and how much of the time the GPU was busy (red: always, at its full clock)">power · GPU busy</span>
   </div>
   <div id="rows"></div>
   <div class="legend" id="legend"></div>
+  <div class="full-note" id="full" hidden><b id="full-b"></b><span>at full clock, never resting: Ghostty drops frames (stutter, typing lag), other apps that draw with the GPU can stutter, and the Mac warms up.</span></div>
  </div>
 </aside>
 </main>
@@ -128,33 +172,138 @@ const $ = id => document.getElementById(id);
 // ---------- numbers ----------
 const OFF = "off";
 const fx = Object.fromEntries(DATA.effects.map(e => [e.key, e]));
+// One run per display: with the two external monitors, and on the built-in
+// display alone, which at 120 Hz keeps the GPU far busier (on AC as on
+// battery). The list shows the chosen one, with a tick where the other one
+// put each effect.
+const RUNS = DATA.runs, SOURCE = { external: "External 1440p · 60 Hz", builtin: "Built-in · 120 Hz" };
+let run = RUNS.find(r => r.display === localStorage.getItem("ghostty-fx-display")) || RUNS[RUNS.length - 1];
+const otherRun = () => RUNS.find(r => r !== run);
+// What runs: a preset's key, with its highlights where it has them, or the
+// key and "~" for it without (its own chain). The Highlights switch picks
+// for every row that has them, and each such row's bar shows what they add,
+// hatched while the switch is off.
+const plainOf = k => k + "~";
+const keyOf = ck => ck.endsWith("~") ? ck.slice(0, -1) : ck;
+const name = ck => ck === OFF ? "Effects off" : fx[keyOf(ck)].name;
 const order = [OFF, ...DATA.effects.map(e => e.key)];
-const name = k => k === OFF ? "Effects off" : fx[k].name;
-const extra = k => k === OFF ? 0 : fx[k].extra / 1000;
+let hl = localStorage.getItem("ghostty-fx-highlights") !== "0";
+const effective = k => k !== OFF && fx[k].highlights && !hl ? plainOf(k) : k;
+// the extra power of what runs, in a run; null where the run did not measure it
+const val = (ck, r = run) => {
+  const e = r.extra[keyOf(ck)];
+  return e ? (fx[keyOf(ck)].highlights && !ck.endsWith("~") ? e.hl : e.plain) ?? null : null;
+};
+// how much of the time the GPU was busy with it, in % (100: it never rests,
+// at its full clock; frames take longer than the display allows)
+const busy = (ck, r = run) => {
+  if (ck === OFF) return r.off_active ?? null;
+  const e = r.active && r.active[keyOf(ck)];
+  return e ? (fx[keyOf(ck)].highlights && !ck.endsWith("~") ? e.hl : e.plain) ?? null : null;
+};
+// A preset the run did not measure counts as nothing until it is, but one
+// with highlights counts as without them: an estimate, as it does at least that work.
+const measured = ck => ck === OFF || val(ck) !== null;
+const estimated = ck => !measured(ck) && !ck.endsWith("~") && ck !== OFF && fx[ck].highlights && val(plainOf(ck)) !== null;
+const extra = ck => ck === OFF ? 0 : measured(ck) ? val(ck) / 1000 : estimated(ck) ? val(plainOf(ck)) / 1000 : 0;
 const fmtM = m => { m = Math.round(m); return m < 60 ? `${m}m` : `${Math.floor(m / 60)}h ${String(m % 60).padStart(2, "0")}m`; };
 const fmtH = h => fmtM(h * 60);
 const share = (w, base) => w / (base + w) * 100;
 const SCALE_H = 18;
 const SITUATIONS = [[4.5, "Idle", "idle"], [DATA.light_w, "Light", "light"], [10.5, "Medium", "medium"], [14, "Busy", "busy"], [19, "Heavy", "heavy"]];
 // starts on the effect Ghostty runs now
-let sel = fx[DATA.current] ? DATA.current : OFF, load = DATA.light_w, scene = "light";
-$("sub").textContent = `What each ghostty-fx effect costs in battery time on this Mac (${DATA.machine}, ${DATA.battery_wh.toFixed(0)} Wh), measured ${DATA.date}.`;
+let sel = OFF, load = DATA.light_w, scene = "light";
+if (fx[DATA.current]) sel = DATA.current;
+const subtitle = () => $("sub").textContent = `What each ghostty-fx effect costs in battery time on this Mac (${DATA.machine}, ${DATA.battery_wh.toFixed(0)} Wh): its GPU power over effects off, measured ${run.display === "builtin" ? "on the built-in display (3024×1964, 120 Hz)" : "with two external monitors (2560×1440, 60 Hz)"}, ${run.source === "battery" ? "on battery" : "on AC power"}, ${run.date}.`;
+subtitle();
+const MONITOR = `<svg width="15" height="13" viewBox="0 0 15 13" aria-hidden="true"><rect x="1" y="1" width="13" height="8.5" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M5 12.2h5M7.5 9.5v2.7" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>`;
+const LAPTOP = `<svg width="17" height="12" viewBox="0 0 17 12" aria-hidden="true"><rect x="3" y="1" width="11" height="7.5" rx="1.2" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M1 10.8h15" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>`;
+$("src").innerHTML = RUNS.length > 1 ? RUNS.map(r =>
+  `<button data-s="${r.display}" title="measured ${r.date}, ${r.source === "battery" ? "on battery" : "on AC power"}">${r.display === "external" ? MONITOR : LAPTOP}${SOURCE[r.display]}</button>`).join("") : "";
+$("src").hidden = RUNS.length < 2;
+document.querySelectorAll("#src button").forEach(b => b.onclick = () => {
+  run = RUNS.find(r => r.display === b.dataset.s);
+  localStorage.setItem("ghostty-fx-display", run.display);
+  subtitle(); update();
+});
 
 // ---------- effects list ----------
-const maxW = Math.max(...DATA.effects.map(e => e.extra)) / 1000;
-const pct = v => v / 1000 / maxW * 100;
+// each run on its own scale (on battery they can differ tenfold); the other
+// run's tick stops at the end, as an arrow, where it is off this scale
+const maxW = () => Math.max(...Object.values(run.extra).flatMap(e => [e.plain, e.hl]).filter(v => v != null)) / 1000;
+const pct = v => Math.min(100, Math.max(0, v) / 1000 / maxW() * 100);
+// in W, always three digits (0.26 W, 1.70 W, 22.7 W), so the column keeps its width
+const fmtP = mW => `${(mW / 1000).toFixed(mW < 9995 ? 2 : 1)} W`;
+// a row's bar: the effect, and what its highlights add (hatched while off)
+const segs = k => {
+  const e = effective(k), o = otherRun();
+  const b = fx[k].highlights ? val(plainOf(k)) : val(k), v = fx[k].highlights ? val(k) : null;
+  const bar = v != null && b != null && v > b
+    ? `<div class="seg a" style="width:${pct(b)}%"></div><div class="seg b end${hl ? "" : " preview"}" style="left:${pct(b)}%;width:${pct(v) - pct(b)}%"></div>`
+    : `<div class="seg a end" style="width:${pct(extra(e) * 1000)}%"></div>`;
+  const ov = o && !estimated(e) ? val(e, o) : null;
+  return bar + (ov !== null ? `<div class="ghost${ov / 1000 > maxW() ? " over" : ""}" style="left:${pct(ov)}%"></div>` : "");
+};
+const SPARK = `<svg width="11" height="11" viewBox="0 0 12 12" aria-label="has highlights"><path d="M6 0c.5 3.2 2.8 5.5 6 6-3.2.5-5.5 2.8-6 6-.5-3.2-2.8-5.5-6-6 3.2-.5 5.5-2.8 6-6z" fill="currentColor"/></svg>`;
+$("hl").innerHTML = $("hl").innerHTML.replace("SPARK", SPARK);
 $("rows").innerHTML = order.map(k => {
   // effects off: the default cursor shader still runs
-  if (k === OFF) return `<div class="row" data-k="${k}"><div class="name">${name(k)}</div><div class="hint">cursor effect only</div><div class="v" id="v-${k}" hidden></div></div>`;
-  const e = fx[k], segs = e.part
-    ? `<div class="seg a" style="width:${pct(e.extra - e.part.extra)}%"></div><div class="seg b end" style="left:${pct(e.extra - e.part.extra)}%;width:${pct(e.part.extra)}%"></div>`
-    : `<div class="seg a end" style="width:${pct(e.extra)}%"></div>`;
-  return `<div class="row" data-k="${k}"><div class="name">${name(k)}</div><div class="track">${segs}</div><div class="v" id="v-${k}"></div></div>`;
+  const hint = k === OFF ? "cursor effect only" : "not measured";
+  return `<div class="row" data-k="${k}"><div class="name"><span>${name(k)}</span>${k !== OFF && fx[k].highlights ? SPARK : ""}</div>` +
+    `<div class="track" id="t-${k}"></div><div class="v" id="v-${k}"></div><div class="busy" id="b-${k}"></div><div class="hint">${hint}</div></div>`;
 }).join("");
-document.querySelectorAll(".row").forEach(r => r.onclick = () => { sel = r.dataset.k; update(); setEffect(sel); });
-const parts = DATA.effects.filter(e => e.part);
-$("legend").innerHTML = parts.length ? `<span><i style="background:var(--fx)"></i>effect</span>` +
-  parts.map(e => `<span><i style="background:var(--part)"></i>${e.name}: ${e.part.name}</span>`).join("") : "";
+const choose = k => { sel = k; update(); setEffect(effective(k)); };
+document.querySelectorAll(".row").forEach(r => r.onclick = () => choose(r.dataset.k));
+// Ghostty's state as ghostty-fx last left it: on opening, and whenever it
+// changes (it writes fx-state.js, a script, as a page from a file can load
+// scripts from files but not read them)
+let applied = "", paused = false;
+window.ghosttyFxState = s => {
+  const now = JSON.stringify(s);
+  if (now === applied) return;
+  applied = now;
+  // while measure runs, the preview stops: it would use the GPU and spoil what is measured
+  const stop = !!s.measuring;
+  if (stop !== paused) { paused = stop; $("paused").hidden = !paused; if (!paused && gl) requestAnimationFrame(render); }
+  // a dense display (see ghostty-fx) is what the built-in run measured
+  run = RUNS.find(r => r.display === (s.display === "dense" ? "builtin" : "external")) || run;
+  hl = s.highlights;
+  sel = s.preset && fx[s.preset] ? s.preset : OFF;
+  subtitle(); choose(sel);
+};
+const loadScript = url => {
+  const tag = document.createElement("script");
+  tag.src = url + "?" + Date.now();
+  tag.onload = tag.onerror = () => tag.remove();
+  document.head.appendChild(tag);
+};
+// while paused, also what measure has done so far (it writes fx-measure.js)
+const poll = () => { loadScript(DATA.state_url); if (paused) loadScript(DATA.measure_url); };
+// The run as a terminal shows it: its lines, the step under way, and how
+// far along it is (the steps done, plus the time into the current one).
+window.ghosttyFxMeasure = m => {
+  if (!paused || !m.running) return;
+  const now = Date.now() / 1000, into = m.step ? Math.min(now - m.step_started, m.per) : 0;
+  const share = m.total ? Math.min(1, (m.done + into / m.per) / m.total) : 0;
+  const left = m.total ? (m.total - m.done) * m.per - into : 0;
+  $("m-step").textContent = m.step ? `round ${m.round}/${m.rounds} · ${m.step} · ${m.done + 1} of ${m.total}` : "";
+  $("m-left").textContent = m.total ? `about ${fmtM(Math.max(1, left / 60))} left` : "";
+  $("m-bar").style.width = (share * 100).toFixed(1) + "%";
+  const esc = t => t.replace(/[&<>]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[c]);
+  $("m-log").innerHTML = m.lines.slice(-60).map(esc).join("\n")
+    + (m.step ? `\n<span class="now">${m.round}  ${esc(m.step.padEnd(28))} measuring…</span>` : "");
+};
+$("hl").onclick = () => {
+  hl = !hl;
+  localStorage.setItem("ghostty-fx-highlights", hl ? "1" : "0");
+  choose(sel);
+};
+function legend() {
+  const o = otherRun(), hatch = "repeating-linear-gradient(135deg,rgba(224,122,64,.6) 0 2px,transparent 2px 4px)";
+  $("legend").innerHTML = `<span><i style="background:var(--fx)"></i>effect</span>` +
+    `<span><i style="background:${hl ? "var(--hl)" : hatch};${hl ? "" : "box-shadow:inset 0 0 0 1px var(--hl)"}"></i>highlights${hl ? "" : " (off)"}</span>` +
+    (o ? `<span><i style="width:2px;background:rgba(230,232,242,.55)"></i>${SOURCE[o.display]}</span>` : "");
+}
 
 // ---------- load ----------
 const slider = $("load"), lo = +slider.min, hi = +slider.max;
@@ -174,10 +323,24 @@ function update() {
   document.querySelectorAll(".mark").forEach(m => m.classList.toggle("on", +m.dataset.v === near[0]));
   if (scene !== near[2]) { scene = near[2]; sceneChanged(); }
   for (const k of order) {
-    const w = extra(k);
-    $("v-" + k).innerHTML = k === OFF ? "" : `<span>${Math.round(w * 1000)} mW</span>`;
+    const e = effective(k), known = k !== OFF && (measured(e) || estimated(e)), row = $("rows").querySelector(`[data-k="${k}"]`);
+    $("v-" + k).innerHTML = known ? `<span>${estimated(e) ? "≈" : ""}${fmtP(extra(e) * 1000)}</span>` : "";
+    const fmtRun = (key, r) => val(key, r) === null ? "not measured"
+      : fmtP(val(key, r)) + (busy(key, r) !== null ? ` (GPU busy ${busy(key, r)}%)` : "");
+    const b = known ? busy(e) : null;
+    row.classList.toggle("full", b !== null && b >= 95);
+    $("b-" + k).textContent = b !== null ? b + "%" : "";
+    row.title = k === OFF ? "" : RUNS.map(r => fx[k].highlights
+      ? `${SOURCE[r.display]}: ${fmtRun(plainOf(k), r)}, with highlights ${fmtRun(k, r)}`
+      : `${SOURCE[r.display]}: ${fmtRun(k, r)}`).join(" · ");
+    $("t-" + k).innerHTML = known ? segs(k) : "";
+    row.classList.toggle("unmeasured", !known);
+    row.classList.toggle("est", estimated(e));
   }
   document.querySelectorAll(".row").forEach(r => r.classList.toggle("sel", r.dataset.k === sel));
+  document.querySelectorAll("#src button").forEach(b => b.classList.toggle("on", b.dataset.s === run.display));
+  document.body.classList.toggle("hl", hl);
+  legend();
   // keep the chosen effect in view when the list scrolls
   const list = $("rows"), chosen = list.querySelector(".row.sel");
   if (chosen) {
@@ -186,16 +349,22 @@ function update() {
     else if (bottom > list.scrollTop + list.clientHeight) list.scrollTop = bottom - list.clientHeight;
   }
 
-  const w = extra(sel), tWith = DATA.battery_wh / (load + w), tWithout = DATA.battery_wh / load;
+  const w = extra(effective(sel)), tWith = DATA.battery_wh / (load + w), tWithout = DATA.battery_wh / load;
   const pWith = Math.min(100, tWith / SCALE_H * 100), pWithout = Math.min(100, tWithout / SCALE_H * 100);
+  const guess = estimated(effective(sel));
   $("g-pct").textContent = share(w, load).toFixed(1) + "%";
+  $("g-est").classList.toggle("hide", !guess);
+  const full = busy(effective(sel));
+  $("full").hidden = !(full !== null && full >= 95 && !guess);
+  $("full-b").textContent = `GPU ${full}% busy`;
+  $("g-lost").classList.toggle("est", guess);
   $("g-time").textContent = fmtH(tWith);
   $("g-without").textContent = fmtH(tWithout);
   $("g-loss").textContent = "−" + fmtM((tWithout - tWith) * 60);
   $("g-with").style.width = pWith + "%";
   $("g-lost").style.left = pWith + "%";
   $("g-lost").style.width = (pWithout - pWith) + "%";
-  const off = sel === OFF;
+  const off = w === 0;
   $("g-call").classList.toggle("hide", off);
   $("g-end").classList.toggle("hide", off);
   const time = $("g-time"), inside = pWith / 100 * $("g-fill").clientWidth > time.offsetWidth + 24;
@@ -207,7 +376,7 @@ function update() {
   call.style.setProperty("--tip", (mid - x + cw / 2) + "px");
   const end = $("g-end"), ew = end.offsetWidth;
   end.style.left = Math.max(ew, x0 + pWithout / 100 * area) + "px";
-  $("term-title").textContent = `${name(sel)} · ${near[1].toLowerCase()} load`;
+  $("term-title").textContent = `${name(effective(sel))} · ${near[1].toLowerCase()} load`;
 }
 
 // ---------- terminal content ----------
@@ -230,8 +399,11 @@ const C = Object.fromEntries(Object.entries({
 }).map(([k, v]) => [k, p3(v)]));
 
 // The screen fills its card at the display's pixel density, with Ghostty's
-// font (20 pt, rows 8% taller) at three quarters of its size, so more fits.
-const SIZE = 0.75;
+// font (20 pt, rows 8% taller) at three quarters of its size by default, so
+// more fits; the title bar's buttons change it (remembered in the browser).
+const FONT_PT = 15, FONT_MIN = 8, FONT_MAX = 36;
+let fontPt = Math.min(FONT_MAX, Math.max(FONT_MIN, +localStorage.getItem("ghostty-fx-font") || FONT_PT));
+let SIZE = fontPt / 20;
 const text2d = document.createElement("canvas");
 const ctx = text2d.getContext("2d", { colorSpace: "srgb", willReadFrequently: false });
 let W, H, RH, CW, COLS, ROWS, CURSOR_H, FONT, OX, OY;
@@ -430,7 +602,11 @@ void main() { vec2 p = vec2(float((gl_VertexID << 1) & 2), float(gl_VertexID & 2
 const BLIT = `#version 300 es
 precision highp float; uniform sampler2D iChannel0; uniform vec3 iResolution; out vec4 o;
 void main() { vec2 uv = gl_FragCoord.xy / iResolution.xy; o = vec4(texture(iChannel0, vec2(uv.x, 1.0 - uv.y)).rgb, 1.0); }`;
-let source, stages = [], blit, effectKey = null, cursorNow = null, cursorPrev = null, cursorChanged = 0, frame = 0, last = 0;
+// the page's focus stands in for the window's (VHS shows "PAUSE" when it goes)
+let focused = 1;
+addEventListener("blur", () => { focused = 0; focusAt = performance.now() / 1000; });
+addEventListener("focus", () => { focused = 1; focusAt = performance.now() / 1000; });
+let source, stages = [], blit, effectKey = null, focusAt = 0, cursorNow = null, cursorPrev = null, cursorChanged = 0, frame = 0, last = 0;
 
 function program(fragment) {
   const p = gl.createProgram();
@@ -452,7 +628,8 @@ function texture() {
 function setEffect(key) {
   if (!gl) return;
   stages.forEach(s => { gl.deleteProgram(s.p); gl.deleteTexture(s.tex); gl.deleteFramebuffer(s.fb); });
-  stages = []; effectKey = CHAINS[key] ? key : null;
+  // choosing an effect counts as the window getting focus (VHS shows "PLAY")
+  stages = []; effectKey = CHAINS[key] ? key : null; focusAt = performance.now() / 1000;
   if (!effectKey) return;
   try {
     stages = CHAINS[effectKey].stages.map(src => {
@@ -490,13 +667,13 @@ function render(now) {
     gl.useProgram(s.p); gl.bindFramebuffer(gl.FRAMEBUFFER, s.fb);
     gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, input); uniformInt(s, "iChannel0", 0);
     uniform(s, "iResolution", W, H, 1); uniform(s, "iTime", t); uniform(s, "iTimeDelta", dt); uniform(s, "iFrameRate", 60);
-    uniform(s, "iTimeCursorChange", cursorChanged); uniform(s, "iTimeFocus", 0);
+    uniform(s, "iTimeCursorChange", cursorChanged); uniform(s, "iTimeFocus", focusAt);
     uniform(s, "iDate", d.getFullYear(), d.getMonth() + 1, d.getDate(), d.getHours() * 3600 + d.getMinutes() * 60 + d.getSeconds() + d.getMilliseconds() / 1000);
     uniform(s, "iCurrentCursor", ...cur); uniform(s, "iPreviousCursor", ...prev);
     uniform(s, "iCursorColor", ...color); uniform(s, "iCursorText", ...ctext);
     uniform(s, "iCurrentCursorColor", ...color, 1); uniform(s, "iPreviousCursorColor", ...color, 1);
     uniform(s, "iBackgroundColor", ...hex3("#1e1e2e")); uniform(s, "iForegroundColor", ...hex3("#cdd6f4"));
-    uniformInt(s, "iFrame", frame); uniformInt(s, "iFocus", 1); uniformInt(s, "iCursorVisible", cursorNow && CURSOR_SCENES.includes(scene) ? 1 : 0);
+    uniformInt(s, "iFrame", frame); uniformInt(s, "iFocus", focused); uniformInt(s, "iCursorVisible", cursorNow && CURSOR_SCENES.includes(scene) ? 1 : 0);
     const style = cfg.style === "bar" ? 2 : 0; uniformInt(s, "iCurrentCursorStyle", style); uniformInt(s, "iPreviousCursorStyle", style);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     input = s.tex;
@@ -506,7 +683,7 @@ function render(now) {
   uniformInt(blit, "iChannel0", 0); uniform(blit, "iResolution", W, H, 1);
   gl.drawArrays(gl.TRIANGLES, 0, 3);
   frame++;
-  requestAnimationFrame(render);
+  if (!paused) requestAnimationFrame(render);
 }
 function sceneChanged() { cursorNow = cursorPrev = null; lastKey = ""; }
 
@@ -518,14 +695,25 @@ if (gl) {
     const box = screen.parentElement.getBoundingClientRect();
     layout(box.width, box.height); screen.width = W; screen.height = H;
     if (source) gl.deleteTexture(source);
-    source = texture(); setEffect(effectKey || sel); sceneChanged();
+    source = texture(); setEffect(effectKey || effective(sel)); sceneChanged();
   };
   fit();
+  const font = pt => {
+    fontPt = Math.min(FONT_MAX, Math.max(FONT_MIN, pt)); SIZE = fontPt / 20;
+    localStorage.setItem("ghostty-fx-font", fontPt);
+    $("font-v").textContent = fontPt + " pt";
+    fit();
+  };
+  $("font-dn").onclick = () => font(fontPt - 1);
+  $("font-up").onclick = () => font(fontPt + 1);
+  $("font-v").onclick = () => font(FONT_PT);
+  $("font-v").textContent = fontPt + " pt";
   new ResizeObserver(() => { clearTimeout(timer); timer = setTimeout(fit, 120); }).observe(screen.parentElement);
   requestAnimationFrame(render);
 } else {
   $("screen").replaceWith(Object.assign(document.createElement("div"), { className: "nogl", textContent: "This browser has no WebGL2: no live preview." }));
 }
 update();
+poll(); setInterval(poll, 2000);
 </script>
 </body></html>

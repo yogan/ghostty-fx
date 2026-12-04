@@ -1,9 +1,8 @@
 // ghostty-fx: Game CRT
 // ghostty-fx-config: cursor-style = block
 // ghostty-fx-cursor: cursor/grain.glsl
-// Power: 666 mW of GPU more than effects off: about 8% less time on
-// battery for a Mac that otherwise draws 7.2 W (M4 Pro, December 2026; see
-// fx/README.md, Battery cost).
+// Power (GPU over effects off; M4 Pro, December 2026; see fx/README.md, Battery cost):
+// external 0.33 W, with highlights 1.23 W; built-in 1.86 W, with highlights 28.4 W.
 // Highlights: text the apps mark glows or stands out (see "Marked text"
 // below); HIGHLIGHTS false leaves it out, as when running light. Marked text is lit like a game's highlighted menu entry:
 // in stronger colors, with a bloom of its own color around it.

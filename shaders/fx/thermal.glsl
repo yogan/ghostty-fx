@@ -1,8 +1,7 @@
 // ghostty-fx: Thermal Camera
 // ghostty-fx-config: cursor-style = bar
-// Power: 332 mW of GPU more than effects off: about 4% less time on
-// battery for a Mac that otherwise draws 7.2 W (M4 Pro, December 2026; see
-// fx/README.md, Battery cost).
+// Power (GPU over effects off; M4 Pro, December 2026; see fx/README.md, Battery cost):
+// external 0.29 W, with highlights 1.11 W; built-in 4.12 W, with highlights 26.6 W.
 // Highlights: text the apps mark glows or stands out (see "Marked text"
 // below); HIGHLIGHTS false leaves it out, as when running light. Marked text runs hot: white-hot letters in an orange halo
 // of the heat they radiate, kept cooler than the letters so they stay

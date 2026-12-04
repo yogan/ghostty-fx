@@ -1,0 +1,160 @@
+{
+ "date": "2026-12-04",
+ "machine": "M4 Pro",
+ "battery_wh": 70.638,
+ "source": "battery",
+ "rounds": {
+  "off": [
+   {
+    "gpu": 1024.0,
+    "cpu": 506.0,
+    "mac": 6565.0,
+    "active": 56.05,
+    "clock": 879.5
+   },
+   {
+    "gpu": 1051.5,
+    "cpu": 454.5,
+    "mac": 15341.0,
+    "active": 55.745000000000005,
+    "clock": 830.0
+   },
+   {
+    "gpu": 1082.0,
+    "cpu": 455.0,
+    "mac": 14835.0,
+    "active": 56.05,
+    "clock": 843.5
+   }
+  ],
+  "aoc": [
+   {
+    "gpu": 24903.0,
+    "cpu": 461.0,
+    "mac": 14457.0,
+    "active": 99.93,
+    "clock": 1578.0
+   },
+   {
+    "gpu": 24946.5,
+    "cpu": 619.5,
+    "mac": 15341.0,
+    "active": 99.94,
+    "clock": 1578.0
+   },
+   {
+    "gpu": 24208.0,
+    "cpu": 544.5,
+    "mac": 14835.0,
+    "active": 99.69,
+    "clock": 1577.0
+   }
+  ],
+  "aoc:HIGHLIGHTS=false": [
+   {
+    "gpu": 1103.0,
+    "cpu": 492.0,
+    "mac": 14457.0,
+    "active": 54.265,
+    "clock": 1099.5
+   },
+   {
+    "gpu": 1141.5,
+    "cpu": 490.0,
+    "mac": 14914.0,
+    "active": 55.36,
+    "clock": 1138.0
+   },
+   {
+    "gpu": 1348.0,
+    "cpu": 533.0,
+    "mac": 39842.0,
+    "active": 58.545,
+    "clock": 1492.0
+   }
+  ],
+  "aoc:HIGHLIGHTS=false,FAIRY_LIGHTS=false": [
+   {
+    "gpu": 1127.0,
+    "cpu": 458.5,
+    "mac": 16655.0,
+    "active": 52.92,
+    "clock": 1151.5
+   },
+   {
+    "gpu": 1172.0,
+    "cpu": 465.0,
+    "mac": 14914.0,
+    "active": 55.035,
+    "clock": 1024.0
+   },
+   {
+    "gpu": 1626.5,
+    "cpu": 464.0,
+    "mac": 39842.0,
+    "active": 57.375,
+    "clock": 1475.0
+   }
+  ],
+  "aoc:HIGHLIGHTS=false,FALLING_SNOW=false,STAR_FIELD=false": [
+   {
+    "gpu": 944.0,
+    "cpu": 469.5,
+    "mac": 16655.0,
+    "active": 53.105,
+    "clock": 1076.0
+   },
+   {
+    "gpu": 999.5,
+    "cpu": 466.5,
+    "mac": 14835.0,
+    "active": 56.03,
+    "clock": 960.0
+   },
+   {
+    "gpu": 1390.5,
+    "cpu": 469.0,
+    "mac": 19057.0,
+    "active": 56.235,
+    "clock": 1399.5
+   }
+  ]
+ },
+ "median": {
+  "off": {
+   "gpu": 1051.5,
+   "cpu": 455.0,
+   "mac": 14835.0,
+   "active": 56.05,
+   "clock": 843.5
+  },
+  "aoc": {
+   "gpu": 24903.0,
+   "cpu": 544.5,
+   "mac": 14835.0,
+   "active": 99.93,
+   "clock": 1578.0
+  },
+  "aoc:HIGHLIGHTS=false": {
+   "gpu": 1141.5,
+   "cpu": 492.0,
+   "mac": 14914.0,
+   "active": 55.36,
+   "clock": 1138.0
+  },
+  "aoc:HIGHLIGHTS=false,FAIRY_LIGHTS=false": {
+   "gpu": 1172.0,
+   "cpu": 464.0,
+   "mac": 16655.0,
+   "active": 55.035,
+   "clock": 1151.5
+  },
+  "aoc:HIGHLIGHTS=false,FALLING_SNOW=false,STAR_FIELD=false": {
+   "gpu": 999.5,
+   "cpu": 469.0,
+   "mac": 16655.0,
+   "active": 56.03,
+   "clock": 1076.0
+  }
+ }
+}

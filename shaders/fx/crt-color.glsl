@@ -1,9 +1,8 @@
 // ghostty-fx: Color CRT
 // ghostty-fx-config: cursor-style = block
 // ghostty-fx-cursor: cursor/pulse.glsl
-// Power: 108 mW of GPU more than effects off: about 1% less time on
-// battery for a Mac that otherwise draws 7.2 W (M4 Pro, December 2026; see
-// fx/README.md, Battery cost).
+// Power (GPU over effects off; M4 Pro, December 2026; see fx/README.md, Battery cost):
+// external 0.03 W; built-in 0.26 W.
 // Original shader collected from: https://www.shadertoy.com/view/WsVSzV
 // Licensed under Shadertoy's default since the original creator didn't provide any license. (CC BY NC SA 3.0)
 // Slight modifications were made to give a green-ish effect.
