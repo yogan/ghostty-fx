@@ -5,7 +5,7 @@
 // external 0.01 W, with highlights 0.50 W; built-in 2.49 W, with highlights 9.82 W.
 // Highlights: text the apps mark glows or stands out (see "Marked text"
 // below); HIGHLIGHTS false leaves it out, as when running light. Marked text is lit like a game's highlighted menu entry:
-// in stronger colors, with ghosts of it in its own color drifting around it.
+// in stronger colors, with ghosts of it in its own color drifting and glitching around it.
 // In-game CRT shader
 // Author: sarphiv
 // License: CC BY-NC-SA 4.0
@@ -99,8 +99,19 @@
 // of the bloom's spread, and how fast
 const float MARK_GHOST_DRIFT = 0.3;
 const float MARK_GHOST_SPEED = 0.8;
-// how many of the bloom's taps, nearest first, make ghosts, and how fast
-// the farther ones fade: a ghost's weight is the tap's to this power
+// and glitch: now and then a ghost snaps off to a spot nearby and holds it
+// a moment (how far, in steps of the spread; how often it may, per second;
+// the share of those moments it does), and in short bursts it jitters
+// (how far; the share of time)
+const float MARK_GHOST_JUMP = 0.9;
+const float MARK_GHOST_JUMP_RATE = 2.5;
+const float MARK_GHOST_JUMP_SHARE = 0.3;
+const float MARK_GHOST_JITTER = 0.25;
+const float MARK_GHOST_JITTER_SHARE = 0.12;
+// which of the bloom's taps, nearest first, make ghosts: from the second,
+// as the nearest sits so close it reads as a blurred copy of the text, and
+// how fast the farther ones fade: a ghost's weight is the tap's to this power
+const int MARK_GHOST_FIRST = 1;
 const int MARK_GHOSTS = 18;
 const float MARK_GHOST_FADE = 2.0;
 
@@ -226,6 +237,13 @@ float gold_v2_noise(in vec2 xy, in float seed)
 // Terminal content over the terminal's background color: cells with the default
 // background come through transparent, so without this they turn black,
 // while apps that paint their own background (OpenCode, nvim) look lit.
+// "Hash without sine" (Dave Hoskins): random for large inputs too.
+vec2 hash22(vec2 p) {
+    vec3 p3 = fract(vec3(p.xyx) * vec3(0.1031, 0.1030, 0.0973));
+    p3 += dot(p3, p3.yzx + 33.33);
+    return fract((p3.xx + p3.yz) * p3.zy);
+}
+
 vec4 screen(vec2 uv) {
     vec4 c = texture(iChannel0, uv);
     return vec4(c.rgb + iBackgroundColor * (1.0 - c.a), 1.0);
@@ -396,11 +414,19 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
         // marked text's ghosts: each of the nearer taps on a marked stem
         // adds one, in its color, the tap drifting on a small circle at a
         // pace and phase of its own (sine and cosine of one angle, which the
-        // GPU works out together)
-        if (HIGHLIGHTS && i < MARK_GHOSTS) {
-            float f = float(i);
-            float a = iTime * MARK_GHOST_SPEED * (1.0 + 0.13 * f) + f * 2.1;
-            vec2 tap = uv + (bloomSample.xy + vec2(sin(a), cos(a)) * MARK_GHOST_DRIFT) * step;
+        // GPU works out together), now and then snapping off or jittering
+        if (HIGHLIGHTS && i >= MARK_GHOST_FIRST && i < MARK_GHOSTS) {
+            float f = float(i), t = mod(iTime, 600.0);
+            float a = t * MARK_GHOST_SPEED * (1.0 + 0.13 * f) + f * 2.1;
+            vec2 drift = vec2(sin(a), cos(a)) * MARK_GHOST_DRIFT;
+            // its moment: each ghost on its own clock, so they glitch apart
+            float m = floor(t * MARK_GHOST_JUMP_RATE * (0.7 + 0.06 * f) + f * 0.37);
+            vec2 h = hash22(vec2(f * 7.0, m));
+            if (h.x < MARK_GHOST_JUMP_SHARE)
+                drift += (hash22(vec2(m, f * 13.0)) - 0.5) * 2.0 * MARK_GHOST_JUMP;
+            if (h.y < MARK_GHOST_JITTER_SHARE)
+                drift += (hash22(vec2(f * 3.0, floor(t * 40.0))) - 0.5) * 2.0 * MARK_GHOST_JITTER;
+            vec2 tap = uv + (bloomSample.xy + drift) * step;
             vec4 P = markTexel(tap * iResolution.xy);
             if (isMarker(P)) fragColor.rgb += P.rgb * pow(bloomSample.z, MARK_GHOST_FADE) * MARK_BLOOM;
         }

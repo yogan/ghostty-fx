@@ -67,7 +67,7 @@ Marked text in other presets, their highlights: VHS draws marked text as the VCR
 tape, with "PLAY ▶" for a few seconds after the window gets focus; Thermal
 Camera makes its letters white-hot, with heat stirring behind them; Amber CRT
 and Matrix show it in bright intensity; Game CRT in stronger colors, with
-ghosts of it drifting around it; Acid in a faster rainbow that swells slowly.
+ghosts of it drifting and glitching around it; Acid in a faster rainbow that swells slowly.
 Each carries a copy of `MARKERS`, which `check` checks in every preset, and of
 the detection. Acid's is `markAt`, as aoc's: it finds a letter's background
 by a vote along its row and tells its soft edges too. The others tell marked
