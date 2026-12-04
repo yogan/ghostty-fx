@@ -606,12 +606,13 @@ const C = Object.fromEntries(Object.entries({
 // to the card's area: about as many cells as there (more columns or rows
 // where the card is wider or taller than the screen), at Ghostty's font size
 // (config's, rows 8% taller), which the buttons change as Cmd - and Cmd + do
-// (remembered in the browser). Per display, as a maximized window there:
-// the 1440p monitor, or the built-in display (1512 x 982 points, its menu bar
-// taller for the notch), so the same font size shows as many cells as there.
-// The window's content, in points: the screen less the menu bar and the
-// title bar (28).
-const WINDOW = { external: [2560, 1440 - 25 - 28], builtin: [1512, 982 - 37 - 28] };
+// (remembered in the browser). The card stands for a maximized window on
+// the built-in display, its content in points (1512 x 982, less the menu bar,
+// taller for the notch, and the title bar), on either display: a point looks
+// about as large on both (some 127 per inch there, 109 on the 1440p monitor),
+// so the font keeps its size when the display changes, and Ghostty's size
+// shows as large as there.
+const WINDOW = [1512, 982 - 37 - 28];
 const FONT_PT = DATA.font_pt, FONT_MIN = 8, FONT_MAX = 36;
 let fontPt = Math.min(FONT_MAX, Math.max(FONT_MIN, +localStorage.getItem("ghostty-fx-font-pt") || FONT_PT));
 const text2d = document.createElement("canvas");
@@ -624,7 +625,7 @@ const pixelScale = () => run.display === "builtin" ? 2 : 1;
 let PX = 1;
 function layout(cssW, cssH) {
   const k = PX = pixelScale();
-  const [ww, wh] = WINDOW[run.display], pt = Math.sqrt(cssW * cssH / (ww * wh)) * k; // pixels per point
+  const [ww, wh] = WINDOW, pt = Math.sqrt(cssW * cssH / (ww * wh)) * k; // pixels per point
   W = Math.max(1, Math.round(cssW * k)); H = Math.max(1, Math.round(cssH * k));
   text2d.width = W; text2d.height = H;
   FONT = `${(fontPt * pt).toFixed(1)}px "JetBrainsMono Nerd Font", "JetBrains Mono", Menlo, monospace`;
