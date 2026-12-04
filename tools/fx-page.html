@@ -139,12 +139,12 @@ body.acc #acc .knob{background:rgba(224,122,64,.35)}body.acc #acc .knob::after{l
 #fxsw.on .knob{background:rgba(166,227,167,.3)}#fxsw.on .knob::after{left:13px;background:var(--green)}
 .sw.prev{border-style:dashed}
 .c-head.tools{gap:8px;text-transform:none;letter-spacing:0}
-/* two groups: what Ghostty runs (the switches and Apply, side by side),
+/* two groups: what Ghostty runs (the switches; Apply is at the card's foot),
    and, apart on the right, the display the numbers and preview are for:
    its rate, the rest in its tooltip */
 .tools .run{display:flex;align-items:center;gap:6px}
 /* every control one height */
-.tools .sw,.tools .apply,.tools .src{height:28px;box-sizing:border-box}.tools .src button{height:100%}
+.tools .sw,.apply,.tools .src{height:28px;box-sizing:border-box}.tools .src button{height:100%}
 .tools .src{margin-left:auto;flex:none;border-radius:10px}.tools .src button{padding:4px 7px;font-size:11px;gap:5px;white-space:nowrap}
 .tools .src button svg{color:inherit}
 /* effects off: the list shows what would run when on */
@@ -171,8 +171,9 @@ body.acc #acc .knob{background:rgba(224,122,64,.35)}body.acc #acc .knob::after{l
 .full-note b{color:#f38ba8;font:700 12px var(--mono);white-space:nowrap;margin-right:6px}
 .full-note[hidden]{display:none}
 /* the run's facts, last and least: first to go where the card has no room */
-.facts{flex:0 1000 auto;min-height:0;overflow:hidden;margin:8px 12px 0;font:11px/16px var(--mono);color:var(--dim);opacity:.7;text-align:right;white-space:nowrap;text-overflow:ellipsis}
-.full-note[hidden]+.facts{margin-top:auto}
+.foot{flex:none;display:flex;align-items:center;gap:12px;margin:10px 12px 0}
+.facts{flex:1;min-width:0;overflow:hidden;margin:0;font:11px/16px var(--mono);color:var(--dim);opacity:.7;text-align:right;white-space:nowrap;text-overflow:ellipsis}
+.full-note[hidden]+.foot{margin-top:auto}
 .facts.gone{visibility:hidden}
 .facts svg{vertical-align:-1px;margin-left:2px}.facts .apple{font-family:-apple-system,system-ui;font-size:12px}
 .src{display:flex;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:var(--card)}
@@ -221,13 +222,13 @@ body.acc #acc .knob{background:rgba(224,122,64,.35)}body.acc #acc .knob::after{l
    <div class="run" role="group" aria-label="what Ghostty runs">
     <button class="sw" id="fxsw" title="effects on or off (off: Ghostty's default cursor shader only)"><svg width="14" height="15" viewBox="0 0 14 15" aria-hidden="true"><path d="M7 1C3.7 1 1.5 3.4 1.5 6.6V14l1.8-1.3L5 14l2-1.4L9 14l1.7-1.3 1.8 1.3V6.6C12.5 3.4 10.3 1 7 1z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/><circle cx="5" cy="6.5" r="1" fill="#a6e3a7"/><circle cx="9" cy="6.5" r="1" fill="#a6e3a7"/></svg>FX<span class="knob"></span></button>
     <button class="sw" id="acc" title="text the apps mark, such as tmux's current tab, glows or casts a shadow; the bars show what it adds">SPARK Accents<span class="knob"></span></button>
-    <button class="apply idle" id="apply" disabled title="Ghostty runs this already">Apply</button>
    </div>
    <div class="src" id="src" role="group" aria-label="measured on"></div>
   </div>
   <div id="rows"></div>
   <div class="full-note" id="full" hidden><b id="full-b"></b><span>frames drop, typing lags, the Mac warms up.</span></div>
-  <div class="facts" id="facts"></div>
+  <!-- Apply bottom left, under the list it applies; the run's facts right -->
+  <div class="foot"><button class="apply idle" id="apply" disabled title="Ghostty runs this already">Apply</button><div class="facts" id="facts"></div></div>
  </div>
 </aside>
 </main>
