@@ -218,6 +218,7 @@ def publish(name):
     data = dict(preset=name, accents=accents_on(name), power="battery" if on_battery() else "ac",
                 display="dense" if dense_display() else "normal", light=light(),
                 measuring=os.environ.get("GHOSTTY_FX_MEASURING") == "on")
+    data["accentsByPreset"] = {key: accents_on(key) for key in available()}
     write_atomic(page_state, f"ghosttyFxState({json.dumps(data)});\n")
 
 

@@ -23,7 +23,7 @@ body{margin:0;min-height:100vh;color:var(--text);font:15px/1.5 -apple-system,Bli
 .c-head svg{flex:none;color:var(--text)}
 .c-note{margin-left:auto;letter-spacing:0;text-transform:none;font-weight:400}
 .est-note{color:#e07a40;border:1px dashed #e07a40;border-radius:9px;padding:2px 8px;transition:opacity .2s}
-@media (max-width:1000px){.side{grid-column:auto;grid-row:auto}.app{grid-template-columns:1fr;height:auto;max-width:none}.screen{min-height:60vw}}
+@media (max-width:1000px){.app{grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto auto;height:auto;max-width:none}.side{grid-column:1;grid-row:3}.term{grid-row:2}.screen{min-height:60vw}}
 h1{font:700 20px/1.15 var(--mono);margin:0;color:var(--green);text-shadow:0 0 6px rgba(166,227,167,.5),0 0 22px rgba(166,227,167,.22)}
 h1{display:flex;align-items:center;gap:10px}h1 img{width:30px;height:30px;flex:none}
 .card{background:var(--card);border:1px solid var(--line);border-radius:14px}
@@ -31,7 +31,7 @@ h1{display:flex;align-items:center;gap:10px}h1 img{width:30px;height:30px;flex:n
 /* battery gauge: the charge left, then what the effect drains (blue) and its
    accents (orange; hatched over the charge while off, a preview); a tick
    above where the charge ends with effects off, the loss under the drain */
-.gauge{padding:18px 20px 14px}
+.gauge{padding:18px 20px 14px;overflow:clip}
 .g-area{position:relative;margin:4px 12px 0 0}
 .g-top{position:relative;height:20px}
 .g-full{position:absolute;bottom:7px;transform:translateX(-50%);white-space:nowrap;font:12px/1 var(--mono);color:var(--dim);transition:left .25s,opacity .2s}
@@ -59,12 +59,10 @@ h1{display:flex;align-items:center;gap:10px}h1 img{width:30px;height:30px;flex:n
 .units{display:flex;margin-left:8px;border:1px solid var(--line);border-radius:8px;overflow:hidden}
 .units button{font:600 11px var(--mono);color:var(--dim);background:none;border:0;padding:2px 8px;cursor:pointer;letter-spacing:0;text-transform:none}
 .units button.on{color:var(--text);background:rgba(255,255,255,.09)}
-.hide{opacity:0}
-/* tooltips: the page's own, for every title (tip() below) */
-.tip{position:fixed;z-index:50;max-width:320px;padding:7px 10px;border-radius:9px;background:rgba(24,25,38,.97);border:1px solid rgba(255,255,255,.14);
- box-shadow:0 8px 24px rgba(0,0,0,.45);font:12px/1.45 var(--mono);color:var(--text);white-space:pre-line;pointer-events:none;opacity:0;transform:translateY(3px);transition:opacity .12s,transform .12s}
-.tip.on{opacity:1;transform:none}
-.tip.html{white-space:normal;max-width:none;padding:9px 12px 8px}
+.hide{visibility:hidden}
+/* Shared surface for short hints and the per-display breakdown. */
+.tip.plain{max-width:min(34ch,calc(100vw - 12px));font:14px/1.4 -apple-system,system-ui,sans-serif}
+.tip{position:fixed;inset:auto;margin:0;z-index:50;width:max-content;max-width:calc(100vw - 12px);max-height:calc(100dvh - 12px);overflow:auto;padding:9px 12px 8px;border-radius:9px;background:#181926;border:1px solid rgba(255,255,255,.14);box-shadow:0 8px 24px rgba(0,0,0,.45);font:12px/1.45 var(--mono);color:var(--text)}
 .tip .t-head{display:flex;align-items:baseline;gap:10px;margin-bottom:6px;font:600 13px -apple-system,system-ui,sans-serif}
 .tip .t-live{margin-left:auto;font:600 11px var(--mono);color:var(--green)}
 .tip table{border-collapse:collapse;font:12px/1.5 var(--mono)}
@@ -77,6 +75,8 @@ h1{display:flex;align-items:center;gap:10px}h1 img{width:30px;height:30px;flex:n
 .tip .t-on{color:var(--green)}
 .tip td{vertical-align:baseline}.tip tr td.mid{color:#f0d58c}.tip tr td.hi{color:#f2a0ae}.tip td.pc{padding-left:7px;font-size:11px;opacity:.75}.tip tr td.st{padding-left:5px;width:1em;text-align:left;color:var(--green)}
 .tip th[colspan]{text-align:center}
+.tip th[scope=row]{font:inherit;text-transform:none;letter-spacing:0;white-space:normal}
+.tip tr.here th[scope=row]{color:var(--gold)}
 .tip .t-note{margin-top:6px;font:11px var(--mono);color:var(--dim)}
 
 /* terminal */
@@ -122,7 +122,7 @@ h1{display:flex;align-items:center;gap:10px}h1 img{width:30px;height:30px;flex:n
 
 /* effects */
 .effects{padding:18px 8px 14px}.effects .c-head{padding:0 12px 10px}
-.row{display:grid;grid-template-columns:140px 22px minmax(0,1fr) 58px;grid-template-rows:12px 12px;column-gap:8px;row-gap:5px;align-items:center;align-content:center;flex:0 0 44px;border-radius:7px;cursor:pointer;transition:background .15s}
+.row{display:grid;grid-template-columns:minmax(100px,140px) 24px minmax(0,1fr) 58px;grid-template-rows:24px 24px;column-gap:5px;align-items:center;align-content:center;flex:0 0 48px;border-radius:7px;cursor:pointer;transition:background .15s}
 .row:hover{background:rgba(255,255,255,.04)}
 .row.sel{opacity:1;background:rgba(249,226,175,.08);box-shadow:inset 3px 0 0 var(--gold)}
 .row.sel .name{color:var(--gold)}
@@ -133,8 +133,8 @@ h1{display:flex;align-items:center;gap:10px}h1 img{width:30px;height:30px;flex:n
 .sw svg{color:currentColor}
 .sw .knob{position:relative;width:24px;height:13px;border-radius:7px;background:rgba(255,255,255,.14);transition:background .15s}
 .sw .knob::after{content:"";position:absolute;left:2px;top:2px;width:9px;height:9px;border-radius:50%;background:var(--dim);transition:all .15s}
-body.acc #acc{color:var(--acc);border-color:rgba(224,122,64,.5)}
-body.acc #acc .knob{background:rgba(224,122,64,.35)}body.acc #acc .knob::after{left:13px;background:var(--acc)}
+#acc.on{color:var(--acc);border-color:rgba(224,122,64,.5)}
+#acc.on .knob{background:rgba(224,122,64,.35)}#acc.on .knob::after{left:13px;background:var(--acc)}
 #fxsw.on{color:var(--green);border-color:rgba(166,227,167,.4)}
 #fxsw.on .knob{background:rgba(166,227,167,.3)}#fxsw.on .knob::after{left:13px;background:var(--green)}
 .sw.prev{border-style:dashed}
@@ -148,16 +148,20 @@ body.acc #acc .knob{background:rgba(224,122,64,.35)}body.acc #acc .knob::after{l
 .tools .src{margin-left:auto;flex:none;border-radius:10px}.tools .src button{padding:4px 7px;font-size:11px;gap:5px;white-space:nowrap}
 .tools .src button svg{color:inherit}
 /* effects off: the list shows what would run when on */
-#rows.off .row{opacity:.5}
+#rows.off .track{opacity:.5}
 #rows.off .row.sel{background:none;box-shadow:inset 3px 0 0 rgba(249,226,175,.4)}
 .row .name{grid-row:1/3}
+.row .name,.row .tag{background:none;border:none;color:inherit;font:inherit;cursor:pointer}
+.row .name{align-self:stretch;text-align:left;font-size:13px;padding-right:0}
+.row .name span{overflow:hidden;text-overflow:ellipsis}
+button:focus-visible,input:focus-visible{outline:2px solid var(--gold);outline-offset:-2px;border-radius:4px}
 .row .ln0{grid-row:1}.row .ln1{grid-row:2}
-.row .tag{grid-column:2;color:var(--dim);display:flex;justify-content:flex-end;cursor:pointer}.row .tag svg{width:12px;height:10px}
+.row .tag{grid-column:2;padding:0;height:100%;color:var(--dim);display:flex;align-items:center;justify-content:center}.row .tag svg{width:12px;height:10px}
 .row .tag:hover{color:var(--text)}
 .row .track{grid-column:3}
 .row .v{grid-column:4;font:12px var(--mono);text-align:right;padding-right:10px;white-space:nowrap;color:var(--dim)}.row .v .tot{color:var(--dim)}
 /* the display not picked above, quieter */
-.row .dim{opacity:.38}
+.row .track.dim{opacity:.38}.row .tag.on,.row .v:not(.dim) .tot:not(.mid,.hi){color:var(--text)}
 /* getting expensive (yellow) and expensive (red), softly: see COSTLY_TIER */
 .row .v .tot.mid{color:#f0d58c}.row .v .tot.hi{color:#f2a0ae}
 .track{position:relative;height:8px;border-radius:4px;background:rgba(255,255,255,.04)}
@@ -177,6 +181,7 @@ body.acc #acc .knob{background:rgba(224,122,64,.35)}body.acc #acc .knob::after{l
 .facts.gone{visibility:hidden}
 .facts svg{vertical-align:-1px;margin-left:2px}.facts .apple{font-family:-apple-system,system-ui;font-size:12px}
 .src{display:flex;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:var(--card)}
+.src[hidden]{display:none}
 .src button{display:flex;align-items:center;gap:7px;font:600 12px var(--mono);color:var(--dim);background:none;border:0;padding:7px 13px;cursor:pointer;transition:all .15s}
 .src button+button{border-left:1px solid var(--line)}
 .src button:hover{color:var(--text);background:rgba(255,255,255,.05)}
@@ -185,6 +190,14 @@ body.acc #acc .knob{background:rgba(224,122,64,.35)}body.acc #acc .knob::after{l
 /* the header over the preview: the title, and at its right edge the font size and the display */
 .top{display:flex;align-items:center;gap:12px;min-width:0}.top .titles{flex:1;min-width:0}
 .top .src button{white-space:nowrap;padding-left:10px;padding-right:10px}
+.c-head.tools,.term-bar{flex-wrap:wrap}
+@media(max-width:520px){
+ .app{padding:10px;gap:12px}.gauge{padding:14px 12px}.c-head{flex-wrap:wrap;gap:6px}.tools .src{margin-left:0}.est-note.hide{display:none}.units{margin-left:auto}
+ .load{display:block;margin-top:8px;padding-top:10px}.load .lbl span{display:inline;margin-left:6px}.slider{padding-bottom:0}.slider input{display:block}
+ #marks{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));margin-top:4px}.mark{position:static;transform:none;white-space:normal;min-height:34px;padding:0 1px}.mark::before{display:none}
+ .row{grid-template-columns:minmax(90px,1.3fr) 24px minmax(25px,1fr) 55px;column-gap:3px}.row .name{padding-left:6px}.row .v{padding-right:0}
+ .tip{padding:8px}.tip th,.tip td{padding-left:7px}.tip td:first-child{white-space:normal}.tip table{font-size:11px}.effects .c-head{padding:0 4px 8px}
+}
 </style></head>
 <body><main class="app">
 <header class="top">
@@ -194,7 +207,8 @@ body.acc #acc .knob{background:rgba(224,122,64,.35)}body.acc #acc .knob::after{l
 <section class="card term">
  <div class="term-bar"><i></i><i></i><i></i>
    <span id="term-title"></span>
-   <div class="font" title="Ghostty's font size, as Cmd - and Cmd + change it; the terminal is a maximized window, scaled to fit"><button id="font-dn" aria-label="smaller">−</button><button id="font-v" title="back to config's size"></button><button id="font-up" aria-label="larger">+</button></div></div>
+   <div class="font"><button id="font-dn" aria-label="Smaller preview font" data-tip="Smaller preview font">−</button><button id="font-v" data-tip="Reset to Ghostty’s font size"></button><button id="font-up" aria-label="Larger preview font" data-tip="Larger preview font">+</button></div>
+   <button type="button" class="sw" id="preview-motion" aria-label="Pause preview">Pause</button></div>
  <div class="screen"><canvas id="screen"></canvas><div class="paused" id="paused" hidden><div class="m-head"><b>tools/shader.py measure</b><em id="m-step"></em><span id="m-left"></span></div><div class="m-bar"><i id="m-bar" style="width:0"></i></div><pre id="m-log">The preview is paused while measure runs: it would use the GPU.</pre></div></div>
 </section>
 
@@ -202,36 +216,37 @@ body.acc #acc .knob{background:rgba(224,122,64,.35)}body.acc #acc .knob::after{l
  <div class="card gauge">
   <div class="c-head">
    <svg width="22" height="12" viewBox="0 0 26 14" aria-hidden="true"><rect x="1" y="1" width="21" height="12" rx="3" fill="none" stroke="currentColor" stroke-width="1.6"/><rect x="23" y="4.5" width="2.5" height="5" rx="1" fill="currentColor"/><rect x="3" y="3" width="13" height="8" rx="1.5" fill="#a6e3a7"/></svg>
-   <span id="g-title">Battery time</span><span class="c-note est-note hide" id="g-est" title="not measured with accents: the cost without them">estimate</span>
-   <div class="units" role="group" aria-label="show"><button data-u="h" title="battery time left">time</button><button data-u="W" title="what the Mac draws">power</button></div>
+   <span id="g-title">Projected battery time</span><span class="c-note est-note hide" id="g-est" data-tip="Accents weren’t measured; using the plain preset’s cost.">estimate</span>
+   <div class="units" role="group" aria-label="Gauge units"><button data-u="h">time</button><button data-u="W" data-tip="Total Mac power, including the effect">power</button></div>
   </div>
-  <div class="g-area" id="g-area">
+  <div class="g-area" id="g-area" role="img" tabindex="0">
    <div class="g-top"><span class="g-full" id="g-full"></span></div>
    <div class="g-track"><div class="g-fill" id="g-fill"><div class="g-with" id="g-with"></div><div class="g-fx" id="g-fx"></div><div class="g-acc" id="g-acc"></div><div class="g-pre" id="g-pre"></div><span class="g-time" id="g-time"></span></div><div class="g-tick" id="g-tick"></div></div>
    <div class="g-bottom"><div class="g-call" id="g-pcall"><b aria-hidden="true">​</b><small class="pre" id="g-prev"></small></div><div class="g-call" id="g-call"><b id="g-loss"></b></div></div>
   </div>
   <div class="load">
    <div class="lbl">Load <span id="load-v"></span></div>
-   <div class="slider"><input id="load" type="range" min="4" max="20" step="0.1" aria-label="What the Mac draws without the effect, in watts"><div id="marks"></div></div>
+   <div class="slider"><input id="load" type="range" min="4" max="20" step="0.1" aria-label="What the Mac draws without the effect, in watts" data-tip="Mac power with effects off"><div id="marks"></div></div>
   </div>
  </div>
 
  <div class="card effects">
   <!-- what to run, and Apply: one place, always the same controls, so nothing moves -->
   <div class="c-head tools">
-   <div class="run" role="group" aria-label="what Ghostty runs">
-    <button class="sw" id="fxsw" title="effects on or off (off: Ghostty's default cursor shader only)"><svg width="14" height="15" viewBox="0 0 14 15" aria-hidden="true"><path d="M7 1C3.7 1 1.5 3.4 1.5 6.6V14l1.8-1.3L5 14l2-1.4L9 14l1.7-1.3 1.8 1.3V6.6C12.5 3.4 10.3 1 7 1z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/><circle cx="5" cy="6.5" r="1" fill="#a6e3a7"/><circle cx="9" cy="6.5" r="1" fill="#a6e3a7"/></svg>FX<span class="knob"></span></button>
-    <button class="sw" id="acc" title="text the apps mark, such as tmux's current tab, glows or casts a shadow; the bars show what it adds">SPARK Accents<span class="knob"></span></button>
+    <div class="run" role="group" aria-label="Preview settings">
+    <button class="sw" id="fxsw" data-tip="Off keeps the cursor effect."><svg width="14" height="15" viewBox="0 0 14 15" aria-hidden="true"><path d="M7 1C3.7 1 1.5 3.4 1.5 6.6V14l1.8-1.3L5 14l2-1.4L9 14l1.7-1.3 1.8 1.3V6.6C12.5 3.4 10.3 1 7 1z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/><circle cx="5" cy="6.5" r="1" fill="#a6e3a7"/><circle cx="9" cy="6.5" r="1" fill="#a6e3a7"/></svg>FX<span class="knob"></span></button>
+    <button class="sw" id="acc" data-tip="Highlights app-marked text.">SPARK Accents<span class="knob"></span></button>
    </div>
    <div class="src" id="src" role="group" aria-label="measured on"></div>
   </div>
-  <div id="rows"></div>
+  <div id="rows" role="group" aria-label="Preview a preset"></div>
   <div class="full-note" id="full" hidden><b id="full-b"></b><span>frames drop, typing lags, the Mac warms up.</span></div>
   <!-- Apply bottom left, under the list it applies; the run's facts right -->
-  <div class="foot"><button class="apply idle" id="apply" disabled title="Ghostty runs this already">Apply</button><div class="facts" id="facts"></div></div>
+  <div class="foot"><button class="apply idle" id="apply" disabled>Apply</button><div class="facts" id="facts"></div></div>
  </div>
 </aside>
 </main>
+<div class="tip" id="tooltip" role="tooltip" hidden></div>
 <script>
 const DATA = /*DATA*/null;
 const CHAINS = /*CHAINS*/null;
@@ -255,6 +270,8 @@ const keyOf = ck => ck.endsWith("~") ? ck.slice(0, -1) : ck;
 const name = ck => ck === OFF ? "Effects off" : fx[keyOf(ck)].name;
 const order = DATA.effects.map(e => e.key);
 let acc = localStorage.getItem("ghostty-fx-accents") !== "0";
+// Only a deliberate change to the switch should override the target preset's policy.
+let accentChoice = null;
 const effective = k => k !== OFF && fx[k].accents && !acc ? plainOf(k) : k;
 // the extra power of what runs, in a run; null where the run did not measure it
 const val = (ck, r = run) => {
@@ -285,11 +302,15 @@ const SITUATIONS = [[4.5, "Idle", "idle"], [DATA.light_w, "Light", "light"], [10
 let sel = OFF, load = DATA.light_w, scene = "light";
 // the gauge's numbers: battery time (h) or what the Mac draws (W)
 let units = localStorage.getItem("ghostty-fx-units") === "W" ? "W" : "h";
+function pressed(button, on) {
+  button.classList.toggle("on", on);
+  button.setAttribute("aria-pressed", on);
+}
 document.querySelectorAll(".units button").forEach(b => {
-  b.classList.toggle("on", b.dataset.u === units);
+  pressed(b, b.dataset.u === units);
   b.onclick = () => {
     units = b.dataset.u; localStorage.setItem("ghostty-fx-units", units);
-    document.querySelectorAll(".units button").forEach(c => c.classList.toggle("on", c === b));
+    document.querySelectorAll(".units button").forEach(c => pressed(c, c === b));
     update();
   };
 });
@@ -304,7 +325,7 @@ const BATT = `<svg width="15" height="8" viewBox="0 0 15 8" aria-hidden="true"><
 const subtitle = () => {
   const ac = run.source !== "battery";
   $("facts").innerHTML = `<span class="apple">\uF8FF</span> ${DATA.machine} · ${DATA.battery_wh.toFixed(0)} Wh · ${run.date} ${ac ? PLUG : BATT}`;
-  $("facts").title = `measured on ${DATA.machine} (${DATA.battery_wh.toFixed(0)} Wh battery), ${run.date}, on ${ac ? "AC power" : "battery"}`;
+  $("facts").dataset.tip = `Measured ${run.date} on ${ac ? "AC" : "battery"} · ${DATA.machine}, ${DATA.battery_wh.toFixed(0)} Wh`;
 };
 subtitle();
 const MONITOR = `<svg width="15" height="13" viewBox="0 0 15 13" aria-hidden="true"><rect x="1" y="1" width="13" height="8.5" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M5 12.2h5M7.5 9.5v2.7" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>`;
@@ -314,7 +335,7 @@ const ICON = "data:image/svg+xml," + encodeURIComponent(`<svg xmlns="http://www.
 $("icon").href = $("logo").src = ICON;
 const LAPTOP = `<svg width="17" height="12" viewBox="0 0 17 12" aria-hidden="true"><rect x="3" y="1" width="11" height="7.5" rx="1.2" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M1 10.8h15" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>`;
 $("src").innerHTML = RUNS.length > 1 ? RUNS.map(r =>
-  `<button data-s="${r.display}" title="${SOURCE[r.display]}, measured ${r.date}, ${r.source === "battery" ? "on battery" : "on AC power"}">${r.display === "external" ? MONITOR : LAPTOP}${RATE[r.display]}</button>`).join("") : "";
+  `<button data-s="${r.display}" aria-label="${SOURCE[r.display]}" data-tip="${SOURCE[r.display]} · ${r.source === "battery" ? "battery" : "AC"} measurement">${r.display === "external" ? MONITOR : LAPTOP}${RATE[r.display]}</button>`).join("") : "";
 $("src").hidden = RUNS.length < 2;
 const pickRun = display => {
   run = RUNS.find(r => r.display === display);
@@ -361,19 +382,32 @@ const segs = (k, r) => {
 };
 // each bar marked as the switch marks its display; clicking the mark picks it
 const TAG = { external: MONITOR, builtin: LAPTOP };
-const SPARK = `<svg width="11" height="11" viewBox="0 0 12 12" aria-label="has accents"><path d="M6 0c.5 3.2 2.8 5.5 6 6-3.2.5-5.5 2.8-6 6-.5-3.2-2.8-5.5-6-6 3.2-.5 5.5-2.8 6-6z" fill="currentColor"/></svg>`;
+const SPARK = `<svg width="11" height="11" viewBox="0 0 12 12" aria-hidden="true"><path d="M6 0c.5 3.2 2.8 5.5 6 6-3.2.5-5.5 2.8-6 6-.5-3.2-2.8-5.5-6-6 3.2-.5 5.5-2.8 6-6z" fill="currentColor"/></svg>`;
 $("acc").innerHTML = $("acc").innerHTML.replace("SPARK", SPARK);
+const esc = s => String(s).replace(/[&<>"]/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[ch]);
 $("rows").innerHTML = order.map(k =>
-  `<div class="row" data-k="${k}"><div class="name"><span>${name(k)}</span></div>` +
-  RUNS.map((r, i) => `<div class="tag ln${i}" data-s="${r.display}" title="${SOURCE[r.display]}">${TAG[r.display]}</div>` +
+  `<div class="row" data-k="${k}"><button class="name" aria-label="Preview ${esc(name(k))}"><span>${esc(name(k))}</span></button>` +
+  RUNS.map((r, i) => `<button class="tag ln${i}" data-s="${r.display}" aria-label="Show ${SOURCE[r.display]}" data-tip="${SOURCE[r.display]}">${TAG[r.display]}</button>` +
     `<div class="track ln${i}" id="t${i}-${k}"></div><div class="v ln${i}" id="v${i}-${k}"></div>`).join("") +
   `</div>`).join("");
 // the effect to run while effects are on: picking a row turns them on
 let fxPick = sel !== OFF ? sel : order[0];
-const choose = k => { sel = k; if (k !== OFF) fxPick = k; update(); setEffect(effective(k)); };
+const targetAccents = k => live?.accentsByPreset?.[k] ?? live?.acc ?? acc;
+const choose = k => {
+  sel = k;
+  if (k !== OFF) fxPick = k;
+  if (!fx[k]?.accents || accentChoice === targetAccents(k)) accentChoice = null;
+  acc = accentChoice ?? targetAccents(k);
+  update(); setEffect(effective(k));
+};
 $("fxsw").onclick = () => choose(sel === OFF ? fxPick : OFF);
-document.querySelectorAll(".row").forEach(r => r.onclick = () => choose(r.dataset.k));
-document.querySelectorAll(".row .tag").forEach(t => t.onclick = ev => { ev.stopPropagation(); pickRun(t.dataset.s); });
+$("rows").onclick = e => {
+  const row = e.target.closest(".row");
+  if (!row) return;
+  const display = e.target.closest(".tag");
+  if (display) pickRun(display.dataset.s);
+  else choose(row.dataset.k);
+};
 // Ghostty's state as ghostty-fx last left it: on opening, and whenever it
 // changes (it writes fx-state.js, a script, as a page from a file can load
 // scripts from files but not read them)
@@ -391,7 +425,8 @@ window.ghosttyFxState = s => {
   if (run !== was) refit();
   acc = s.accents === true;
   sel = s.preset && fx[s.preset] ? s.preset : OFF;
-  live = { preset: sel, acc };
+  live = { preset: sel, acc, accentsByPreset: s.accentsByPreset };
+  accentChoice = null;
   applying = false;
   subtitle(); choose(sel);
 };
@@ -399,13 +434,15 @@ window.ghosttyFxState = s => {
 // Accents switch previews; Apply hands it to Hammerspoon, which runs
 // ghostty-fx, and the state that follows makes it live here too.
 let live = null, applying = false;
-const ACC_TITLE = $("acc").title;
-const previewing = () => live !== null && (sel !== live.preset || acc !== live.acc);
+const ACC_HINT = $("acc").dataset.tip;
+const previewing = () => live !== null && (sel !== live.preset || accentChoice !== null);
 $("apply").onclick = () => {
   // until Ghostty's state follows (or, if it never does, a few seconds)
   applying = true; update();
   setTimeout(() => { applying = false; update(); }, 5000);
-  location.href = `hammerspoon://ghostty-fx?preset=${encodeURIComponent(sel === OFF ? "off" : sel)}&accents=${acc ? "on" : "off"}`;
+  const params = new URLSearchParams({ preset: sel });
+  if (accentChoice !== null) params.set("accents", accentChoice ? "on" : "off");
+  location.href = `hammerspoon://ghostty-fx?${params}`;
 };
 const loadScript = url => {
   const tag = document.createElement("script");
@@ -430,8 +467,9 @@ window.ghosttyFxMeasure = m => {
     + (m.step ? `\n<span class="now">${m.round}  ${esc(m.step.padEnd(28))} measuring…</span>` : "");
 };
 $("acc").onclick = () => {
-  acc = !acc;
-  localStorage.setItem("ghostty-fx-accents", acc ? "1" : "0");
+  const next = !acc;
+  accentChoice = next === targetAccents(sel) ? null : next;
+  localStorage.setItem("ghostty-fx-accents", next ? "1" : "0");
   choose(sel);
 };
 // accents ghostty-fx keeps on where it would turn them off (on battery or a
@@ -440,82 +478,88 @@ const cheap = (k, r = run) => k !== OFF && fx[k].accents && val(k, r) !== null &
 // a row's tooltip: per display what the effect adds and what its accents
 // add on top, and how busy the GPU was; the display shown marked, live and
 // accents that stay on said
-const esc = s => String(s).replace(/[&<>"]/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[ch]);
 const rowTip = k => {
   const has = fx[k].accents, W = v => v === null ? "—" : fmtP(v);
   // what each adds, its power and how much busier it keeps the GPU, side by side
   const P = (x, y) => x === null || y === null ? "—" : `+${Math.max(0, x - y)}%`;
-  const head = `<div class="t-head"><b>${esc(fx[k].name)}</b>${live !== null && live.preset === k ? '<span class="t-live">● live</span>' : ""}</div>`;
-  const cols = `<tr><th></th><th colspan="2"><i class="sw-fx"></i>effect</th>${has ? '<th colspan="3"><i class="sw-acc"></i>accents</th>' : ""}</tr>`;
+  const head = `<div class="t-head"><b>${esc(fx[k].name)}</b>${live?.preset === k ? '<span class="t-live">● live</span>' : ""}</div>`;
+  const cols = `<tr><th scope="col">Display</th><th colspan="2"><i class="sw-fx"></i>effect</th>${has ? '<th colspan="3"><i class="sw-acc"></i>accents</th>' : ""}</tr>`;
   const rows = RUNS.map(r => {
     const a = val(has ? plainOf(k) : k, r), b = has ? val(k, r) : null;
     const ba = busy(has ? plainOf(k) : k, r), bb = has ? busy(k, r) : null;
     const add = b === null || a === null ? "—" : fmtAdd(Math.max(0, b - a));
     const stays = has && cheap(k, r) ? '<span aria-label="stays on">✦</span>' : "";
     const acc = has ? `<td class="${tierOf(b)}">${add}</td><td class="pc">${P(bb, ba)}</td><td class="st">${stays}</td>` : "";
-    return `<tr${r === run ? ' class="here"' : ""}><td>${esc(SOURCE[r.display])}</td><td class="${tierOf(a)}">${W(a)}</td><td class="pc">${P(ba, r.off_active)}</td>${acc}</tr>`;
+    return `<tr${r === run ? ' class="here"' : ""}><th scope="row">${esc(SOURCE[r.display])}</th><td class="${tierOf(a)}">${W(a)}</td><td class="pc">${P(ba, r.off_active)}</td>${acc}</tr>`;
   }).join("");
-  const note = `<div class="t-note">%: how much busier the GPU is` + (has && RUNS.some(r => cheap(k, r))
+  const note = `<div class="t-note">%: added GPU busy time (percentage points)` + (has && RUNS.some(r => cheap(k, r))
     ? `<br><span class="t-on">✦</span> stays on, on battery: under ${DATA.cheap_w} W with accents` : "") + "</div>";
   return head + `<table>${cols}${rows}</table>` + note;
 };
 // ---------- load ----------
 const slider = $("load"), lo = +slider.min, hi = +slider.max;
 slider.value = load;
-$("marks").innerHTML = SITUATIONS.map(([v, n]) =>
-  `<button class="mark" data-v="${v}" style="left:calc(${(v - lo) / (hi - lo)} * (100% - 16px) + 8px)"><b>${n}</b>${(+v).toFixed(1).replace(/\.0$/, "")} W</button>`).join("");
-document.querySelectorAll(".mark").forEach(m => m.onclick = () => { slider.value = m.dataset.v; update(); });
-slider.oninput = update;
-addEventListener("resize", update);
+const loadHints = { idle: "Shell prompt", light: "Editing code", medium: "Editor and dev server", busy: "Compiling a project", heavy: "Build, tests, CPU monitor and logs" };
+$("marks").innerHTML = SITUATIONS.map(([v, n, sc]) =>
+  `<button class="mark" data-v="${v}" data-tip="${loadHints[sc]}" style="left:calc(${(v - lo) / (hi - lo)} * (100% - 16px) + 8px)"><b>${n}</b>${(+v).toFixed(1).replace(/\.0$/, "")} W</button>`).join("");
+document.querySelectorAll(".mark").forEach(m => m.onclick = () => { slider.value = m.dataset.v; updateGauge(); });
+slider.oninput = updateGauge;
+addEventListener("resize", updateGauge);
 
+let lastPick = null;
 function update() {
-  load = +slider.value;
-  const snap = SITUATIONS.find(([v]) => Math.abs(v - load) < 0.4);
-  if (snap && load !== snap[0]) { slider.value = snap[0]; load = snap[0]; }
-  const near = SITUATIONS.reduce((a, b) => Math.abs(b[0] - load) < Math.abs(a[0] - load) ? b : a);
-  $("load-v").textContent = load.toFixed(1) + " W";
-  document.querySelectorAll(".mark").forEach(m => m.classList.toggle("on", +m.dataset.v === near[0]));
-  if (scene !== near[2]) { scene = near[2]; sceneChanged(); }
-  for (const k of order) {
-    const row = $("rows").querySelector(`[data-k="${k}"]`);
+  for (const row of $("rows").children) {
+    const k = row.dataset.k, isLive = live?.preset === k;
+    row.classList.toggle("sel", k === fxPick);
+    row.classList.toggle("live", isLive);
+    const button = row.querySelector(".name");
+    button.setAttribute("aria-pressed", k === sel);
+    button.setAttribute("aria-current", isLive ? "true" : "false");
+    button.setAttribute("aria-label", `Preview ${name(k)}${isLive ? ", running in Ghostty" : ""}`);
     RUNS.forEach((r, i) => {
       const c = costIn(k, r);
       $(`v${i}-${k}`).innerHTML = c ? `<span class="tot ${tierOf(c.mW)}">${c.est ? "≈" : ""}${fmtP(c.mW)}</span>` : "—";
       $(`t${i}-${k}`).innerHTML = segs(k, r);
       row.querySelectorAll(".ln" + i).forEach(x => x.classList.toggle("dim", r !== run));
+      pressed(row.querySelector(".tag.ln" + i), r === run);
     });
-    row.dataset.tipHtml = rowTip(k);
   }
-  document.querySelectorAll(".row").forEach(r => {
-    r.classList.toggle("sel", r.dataset.k === fxPick);
-    r.classList.toggle("live", live !== null && r.dataset.k === live.preset);
-  });
   const prev = previewing(), fxOff = sel === OFF;
   $("rows").classList.toggle("off", fxOff);
   // dimmed while the page shows what Ghostty runs (or before its state is known)
   const a = $("apply");
   a.classList.toggle("idle", !prev);
   a.classList.toggle("wait", applying);
-  a.disabled = !prev || applying;
-  a.title = live === null ? "Ghostty's state is not known yet"
-    : prev ? `run this in Ghostty (through Hammerspoon); it runs ${name(live.preset)}${live.preset === OFF ? "" : live.acc ? ", accents on" : ", accents off"}`
-    : "Ghostty runs this already";
-  $("fxsw").classList.toggle("on", !fxOff);
+  a.disabled = !prev || applying || paused;
+  a.dataset.tip = paused ? "Measuring GPU power" : live === null ? "Waiting for Ghostty" : prev ? `Currently running: ${name(live.preset)}` : "Already running";
+  pressed($("fxsw"), !fxOff);
+  $("fxsw").setAttribute("aria-description", live === null ? "Ghostty state unknown" : `Effects ${live.preset === OFF ? "off" : "on"} in Ghostty`);
   $("fxsw").classList.toggle("prev", live !== null && fxOff !== (live.preset === OFF));
-  $("acc").disabled = fxOff;
-  $("acc").classList.toggle("prev", live !== null && !fxOff && acc !== live.acc);
-  $("acc").title = live !== null && acc !== live.acc ? `preview: Ghostty has accents ${live.acc ? "on" : "off"}` : ACC_TITLE;
-  document.querySelectorAll("#src button").forEach(b => b.classList.toggle("on", b.dataset.s === run.display));
-  document.body.classList.toggle("acc", acc);
+  $("acc").disabled = fxOff || !fx[sel].accents;
+  pressed($("acc"), !$("acc").disabled && acc);
+  $("acc").classList.toggle("prev", accentChoice !== null);
+  $("acc").dataset.tip = fxOff ? "Effects are off" : !fx[sel].accents ? "No accents in this preset" : ACC_HINT;
+  document.querySelectorAll("#src button").forEach(b => pressed(b, b.dataset.s === run.display));
   fitFacts();
   // keep the chosen effect in view when the list scrolls
   const list = $("rows"), chosen = list.querySelector(".row.sel");
-  if (chosen) {
+  if (chosen && lastPick !== fxPick) {
+    lastPick = fxPick;
     const top = chosen.offsetTop - list.offsetTop, bottom = top + chosen.offsetHeight;
     if (top < list.scrollTop) list.scrollTop = top;
     else if (bottom > list.scrollTop + list.clientHeight) list.scrollTop = bottom - list.clientHeight;
   }
+  updateGauge();
+}
 
+function updateGauge() {
+  load = +slider.value;
+  const near = SITUATIONS.reduce((a, b) => Math.abs(b[0] - load) < Math.abs(a[0] - load) ? b : a);
+  const watts = load.toFixed(1) + " W";
+  $("load-v").textContent = watts;
+  slider.setAttribute("aria-valuetext", watts + (load === near[0] ? `, ${near[1]}` : ""));
+  document.querySelectorAll(".mark").forEach(m => pressed(m, +m.dataset.v === load));
+  if (scene !== near[2]) { scene = near[2]; sceneChanged(); }
   // the battery: what runs (tNow), and where the charge would end without
   // the effect (t0) and without its accents (t1)
   const k = sel, has = k !== OFF && fx[k].accents;
@@ -539,7 +583,10 @@ function update() {
   $("g-acc").style.opacity = on && wAcc > 0 ? 1 : 0;
   $("g-pre").style.opacity = !on && wAcc > 0 ? 1 : 0;
   $("g-time").innerHTML = big(W ? fmtW(load + wNow) : fmtH(tNow));
-  $("g-title").textContent = W ? "Power draw" : "Battery time";
+  $("g-title").textContent = W ? "Power draw" : "Projected battery time";
+  const gaugeValue = W ? fmtW(load + wNow) : fmtH(tNow), baseline = W ? fmtW(load) : fmtH(t0);
+  $("g-area").setAttribute("aria-label", `${$("g-title").textContent}: ${gaugeValue}. Effects off: ${baseline}.${guess ? " Estimated from the cost without accents." : ""}`);
+  $("g-area").dataset.tip = `${gaugeValue} with this preview · ${baseline} with FX off`;
   const off = wNow === 0;
   // the tick and the full time, where the charge ends without the effect
   const fill = $("g-fill"), area = fill.clientWidth, x0 = fill.offsetLeft + 5, width = $("g-area").clientWidth - 12;
@@ -555,10 +602,13 @@ function update() {
   $("g-loss").innerHTML = big(W ? "+" + fmtW(wNow) : "−" + fmtM((t0 - tNow) * 60));
   // tooltips: what each part is
   const nm = k === OFF ? "" : fx[k].name, dt = (a, b) => fmtM((a - b) * 60);
-  $("g-with").title = W ? `the Mac draws ${fmtW(load + wNow)}` : `${fmtH(tNow)} left` + (nm ? ` with ${nm}${on ? " and accents" : ""}` : "");
-  $("g-fx").title = nm ? (W ? `${nm}: +${fmtW(wFx)}` : `lost to ${nm}: ${dt(t0, t1)}`) : "";
-  $("g-acc").title = on && wAcc > 0 ? (W ? `accents: +${fmtW(wAcc)}` : `lost to accents: ${dt(t1, t2)}`) : "";
-  $("g-pre").title = !on && wAcc > 0 ? (W ? `accents would add ${fmtW(wAcc)}` : `accents would take ${dt(t1, t2)}`) : "";
+  $("g-with").dataset.tip = W ? `Total draw: ${fmtW(load + wNow)}` : `${fmtH(tNow)} left` + (nm ? ` with ${nm}${on ? " and accents" : ""}` : " with effects off");
+  $("g-fx").dataset.tip = nm ? (W ? `${nm}: +${fmtW(wFx)}` : `${nm} costs ${dt(t0, t1)}`) : "";
+  $("g-acc").dataset.tip = on && wAcc > 0 ? (W ? `Accents: +${fmtW(wAcc)}` : `Accents cost ${dt(t1, t2)}`) : "";
+  $("g-pre").dataset.tip = !on && wAcc > 0 ? (W ? `Accents would add ${fmtW(wAcc)}` : `Accents would cost ${dt(t1, t2)}`) : "";
+  $("g-full").dataset.tip = $("g-tick").dataset.tip = `Effects off: ${baseline}`;
+  $("g-call").dataset.tip = `Total effect cost: ${W ? fmtW(wNow) : dt(t0, tNow)}`;
+  $("g-pcall").dataset.tip = $("g-pre").dataset.tip;
   $("g-prev").innerHTML = !on && wAcc > 0 ? big(W ? `+${fmtW(wAcc)}` : `−${fmtM((t1 - t2) * 60)}`) : "";
   // each under its own part: the loss under the drain (the effect's while
   // accents are off), what accents would take under their preview,
@@ -578,6 +628,7 @@ function update() {
   pcall.style.left = Math.max(pw / 2, px) + "px";
   pcall.classList.toggle("hide", !pre);
   termTitle();
+  if (tipOwner && !tip.hidden) paintTip();
 }
 // the title bar: what runs, under which load, and the window's cells
 const termTitle = () => $("term-title").textContent =
@@ -616,7 +667,7 @@ const WINDOW = [1512, 982 - 37 - 28];
 const FONT_PT = DATA.font_pt, FONT_MIN = 8, FONT_MAX = 36;
 let fontPt = Math.min(FONT_MAX, Math.max(FONT_MIN, +localStorage.getItem("ghostty-fx-font-pt") || FONT_PT));
 const text2d = document.createElement("canvas");
-const ctx = text2d.getContext("2d", { colorSpace: "srgb", willReadFrequently: false });
+let ctx;
 let W, H, RH, CW, COLS, ROWS, CURSOR_H, FONT, OX, OY;
 // Pixels per point as on the display the switch picks: 1 for the external
 // monitors, 2 for the built-in display, whatever screen shows the page, so a
@@ -627,7 +678,8 @@ function layout(cssW, cssH) {
   const k = PX = pixelScale();
   const [ww, wh] = WINDOW, pt = Math.sqrt(cssW * cssH / (ww * wh)) * k; // pixels per point
   W = Math.max(1, Math.round(cssW * k)); H = Math.max(1, Math.round(cssH * k));
-  text2d.width = W; text2d.height = H;
+  if (text2d.width !== W) text2d.width = W;
+  if (text2d.height !== H) text2d.height = H;
   FONT = `${(fontPt * pt).toFixed(1)}px "JetBrainsMono Nerd Font", "JetBrains Mono", Menlo, monospace`;
   ctx.font = FONT;
   // whole pixels per cell, as Ghostty: the grid starts at its padding (2 pt),
@@ -638,7 +690,7 @@ function layout(cssW, cssH) {
   // (scaled, a cell keeps its share of a pixel, so the columns come out as there, alike on both displays)
   CW = ctx.measureText("M").width;
   OX = OY = Math.max(1, Math.round(2 * pt));
-  COLS = Math.floor((W - 2 * OX) / CW); ROWS = Math.floor((H - 2 * OY) / RH);
+  COLS = Math.max(1, Math.floor((W - 2 * OX) / CW)); ROWS = Math.max(1, Math.floor((H - 2 * OY) / RH));
 }
 
 function grid() { return Array.from({ length: ROWS }, () => Array.from({ length: COLS }, () => ({ ch: " ", fg: C.text, bg: null, b: false }))); }
@@ -665,8 +717,23 @@ function prompt(g, r, cmd) {
   return line(g, r, [[" ~/env", C.sky], ["  main", C.mauve], [" ❯ ", C.green], [cmd.split(" ")[0], C.gText], [cmd.slice(cmd.split(" ")[0].length), C.text]]);
 }
 
+const idleCommand = "nvim notes/todo.md";
+const editorStops = [[8, 16], [9, 9], [13, 14], [14, 10], [15, 22], [19, 6], [12, 20], [4, 2]];
+// Only these discrete values change the terminal pixels. The shaders have their own frame clock.
+function sceneTick(t) {
+  switch (scene) {
+    case "idle": return [Math.min(idleCommand.length, Math.floor(t / 0.35) % (idleCommand.length + 12))];
+    case "light": return [Math.floor(t / 1.1) % editorStops.length];
+    case "medium": {
+      const run = Math.floor(t / 3.2), age = t - run * 3.2;
+      return [Math.floor(t / 1.1) % editorStops.length, run, Math.min(4, Math.floor(age * 8))];
+    }
+    case "busy": return [Math.floor(t / 0.12)];
+    case "heavy": return [Math.floor(t / 0.07)];
+  }
+}
 const SCENES = {
-  idle(t) {
+  idle(step) {
     const g = grid(); tmuxBar(g, ["fish", "nvim"], 0);
     prompt(g, 1, "ls");
     const dirs = [".claude", ".config", "bin", "dotfiles", "Documents", "notes", "projects"], files = ["Brewfile", "README.md", "install.sh", "todo.md"];
@@ -674,11 +741,11 @@ const SCENES = {
     prompt(g, 4, "git status");
     put(g, 5, 1, "On branch main"); put(g, 6, 1, "Your branch is up to date with 'origin/main'.");
     put(g, 8, 1, "nothing to commit, working tree clean");
-    const cmd = "nvim notes/todo.md", step = Math.floor(t / 0.35) % (cmd.length + 12), typed = cmd.slice(0, Math.min(step, cmd.length));
+    const typed = idleCommand.slice(0, step);
     const end = prompt(g, 10, typed || " ") - (typed ? 0 : 1);
     return { g, cursor: [10, end] };
   },
-  light(t) {
+  light(stop) {
     const g = grid(); tmuxBar(g, ["fish", "nvim"], 1);
     const K = C.mauve, F = C.gBlue, T = C.gYellow, S = C.green, N = C.peach, P = C.overlay0, X = C.text, V = C.lavender;
     const code = [
@@ -703,8 +770,7 @@ const SCENES = {
       [],
       [["const", K], [" lost = ", X], ["batteryTime", F], ["(", X], ["70", N], [", ", X], ["7.2", N], [") - ", X], ["batteryTime", F], ["(", X], ["70", N], [", ", X], ["7.87", N], [");", X]],
     ];
-    const stops = [[8, 16], [9, 9], [13, 14], [14, 10], [15, 22], [19, 6], [12, 20], [4, 2]];
-    const [cr, cc] = stops[Math.floor(t / 1.1) % stops.length];
+    const [cr, cc] = editorStops[stop];
     for (let i = 0; i < ROWS - 2; i++) {
       const r = i + 1, n = i + 1, cur = i === cr;
       if (cur) fillBg(g, r, C.surface0);
@@ -718,12 +784,12 @@ const SCENES = {
     return { g, cursor: [cr + 1, cc + 1] };
   },
   // the editor beside a dev server and tests rerunning on every save
-  medium(t) {
-    const g = SCENES.light(t).g, split = Math.floor(COLS * 0.58), { cursor } = SCENES.light(t);
+  medium(stop, run, shown) {
+    const { g, cursor } = SCENES.light(stop), split = Math.floor(COLS * 0.58);
     tmuxBar(g, ["fish", "nvim", "dev"], 1);
     for (let r = 1; r < ROWS; r++) for (let c = split; c < COLS; c++) g[r][c] = { ch: " ", fg: C.text, bg: null, b: false };
     for (let r = 1; r < ROWS; r++) put(g, r, split, "│", C.surface1);
-    const x = split + 2, run = Math.floor(t / 3.2), age = t - run * 3.2, ms = 300 + Math.floor(rnd(run) * 250);
+    const x = split + 2, ms = 300 + Math.floor(rnd(run) * 250);
     const rows = [
       [[" DEV ", C.crust, C.green, true], [" vite v6.0.3 ", C.text], ["ready", C.green]],
       [["  ➜  Local:   ", C.text], ["http://localhost:5173/", C.sky]],
@@ -734,7 +800,6 @@ const SCENES = {
       [],
     ];
     const tests = [["power.test.ts", 12], ["gauge.test.ts", 8], ["scenes.test.ts", 6], ["p3.test.ts", 5]];
-    const shown = age < 0.5 ? Math.floor(age / 0.5 * tests.length) : tests.length;
     tests.slice(0, shown).forEach(([f, n]) => rows.push([[" ✓ ", C.green, null, true], [`src/${f} `, C.text], [`(${n} tests) `, C.overlay0], [`${Math.floor(rnd(run + n) * 40) + 4}ms`, C.yellow]]));
     if (shown === tests.length) rows.push([],
       [[" Test Files  ", C.overlay0], ["4 passed", C.green, null, true], [" (4)", C.overlay0]],
@@ -745,10 +810,10 @@ const SCENES = {
     rows.forEach((spans, i) => line(g, 2 + i, spans, x));
     return { g, cursor };
   },
-  busy(t) {
+  busy(n) {
     const g = grid(); tmuxBar(g, ["fish", "nvim", "build"], 2);
     const crates = ["serde", "tokio", "hyper", "rustls", "regex", "syn", "quote", "clap", "tracing", "axum", "sqlx", "rayon", "bytes", "futures", "tower", "mio", "libc", "ring", "h2", "url"];
-    const n = Math.floor(t / 0.12), body = ROWS - 3;
+    const body = ROWS - 3;
     for (let i = 0; i < body; i++) {
       const k = n - body + i, r = i + 1;
       if (k < 0) continue;
@@ -760,12 +825,12 @@ const SCENES = {
     line(g, ROWS - 2, [["    Building", C.sky, null, true], [" [", C.text], ["=".repeat(bar) + ">", C.sky], [" ".repeat(30 - bar), C.text], [`] ${done}/310: `, C.text], [pick(crates, n), C.text]]);
     return { g, cursor: [ROWS - 1, 0] };
   },
-  heavy(t) {
+  heavy(n) {
     const g = grid(); tmuxBar(g, ["fish", "nvim", "build", "stack"], 3);
     const midC = Math.floor(COLS / 2), midR = Math.floor((ROWS + 1) / 2);
     for (let r = 1; r < ROWS; r++) put(g, r, midC, "│", C.surface1);
     for (let c = 0; c < COLS; c++) put(g, midR, c, c === midC ? "┼" : "─", C.surface1);
-    const n = Math.floor(t / 0.07), h = midR - 1, h2 = ROWS - midR - 1;
+    const h = midR - 1, h2 = ROWS - midR - 1;
     // top left: build
     for (let i = 0; i < h; i++) { const k = n - h + i; if (k >= 0) line(g, 1 + i, [["  Compiling", C.green, null, true], [` ${pick(["tokio", "serde", "syn", "axum", "ring", "sqlx", "rayon"], k)} v1.${k % 40}.0`, C.text]], 0); }
     // top right: tests
@@ -794,9 +859,8 @@ const SCENES = {
 const CURSOR_SCENES = ["idle", "light", "medium"];
 // Draws a screen; returns the cursor rectangle in Ghostty's terms (top-down
 // pixels, lower-left corner and size), or null while a program runs.
-function draw(t, effect) {
-  const { g, cursor } = SCENES[scene](t);
-  const cfg = effect && CHAINS[effect] ? CHAINS[effect].cursor : DATA.cursor;
+function draw(tick, cfg) {
+  const { g, cursor } = SCENES[scene](...tick);
   ctx.fillStyle = C.base; ctx.fillRect(0, 0, W, H);
   for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) {
     const cell = g[r][c]; if (cell.bg) { const x0 = Math.round(OX + c * CW); ctx.fillStyle = cell.bg; ctx.fillRect(x0, OY + r * RH, Math.round(OX + (c + 1) * CW) - x0, RH); }
@@ -805,6 +869,7 @@ function draw(t, effect) {
   const cx = Math.round(OX + cc * CW), cyTop = OY + cr * RH + Math.floor((RH - CURSOR_H) / 2);
   if (showCursor) { ctx.fillStyle = p3(cfg.color); ctx.fillRect(cx, cyTop, bar ? 2 : Math.round(CW), CURSOR_H); }
   ctx.textBaseline = "alphabetic";
+  ctx.font = FONT;
   const base = Math.round(RH / 2 + (ctx.measureText("M").actualBoundingBoxAscent) / 2);
   for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) {
     const cell = g[r][c]; if (cell.ch === " ") continue;
@@ -817,7 +882,7 @@ function draw(t, effect) {
 
 // ---------- WebGL: the preset's shader chain over the drawn screen ----------
 const screen = $("screen");
-const gl = screen.getContext("webgl2", { antialias: false, premultipliedAlpha: false });
+let gl;
 const VERT = `#version 300 es
 void main() { vec2 p = vec2(float((gl_VertexID << 1) & 2), float(gl_VertexID & 2)); gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0); }`;
 const BLIT = `#version 300 es
@@ -833,45 +898,80 @@ void main() {
   vec2 uv = mix(p, sharp, step(1.0001, scale)) / iSource;
   o = vec4(texture(iChannel0, vec2(uv.x, 1.0 - uv.y)).rgb, 1.0);
 }`;
+const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
+// Start a reduced-motion still with some build output already on the terminal.
+let time = reducedMotion.matches ? 8 : performance.now() / 1000;
 // the page's focus stands in for the window's (VHS shows "PAUSE" when it goes)
-let focused = 1;
-addEventListener("blur", () => { focused = 0; focusAt = performance.now() / 1000; });
-addEventListener("focus", () => { focused = 1; focusAt = performance.now() / 1000; });
-let source, stages = [], blit, effectKey = null, focusAt = 0, cursorNow = null, cursorPrev = null, cursorChanged = 0, frame = 0, last = 0;
+let focused = 1, focusAt = time;
+function setFocus(value) { focused = value; focusAt = time; animate(); }
+addEventListener("blur", () => setFocus(0));
+addEventListener("focus", () => setFocus(1));
+let source, stages = [], blit, effectKey = effective(sel), compiledEffect;
+let cursorNow = null, cursorPrev = null, cursorChanged = 0, frame = 0, last = null;
+const programs = new Map(), targets = [];
 
 function program(fragment) {
   const p = gl.createProgram();
-  for (const [type, src] of [[gl.VERTEX_SHADER, VERT], [gl.FRAGMENT_SHADER, fragment]]) {
-    const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s);
-    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s));
-    gl.attachShader(p, s);
+  if (!p) throw new Error("Cannot allocate preview program");
+  const shaders = [];
+  let linked = false;
+  try {
+    for (const [type, src] of [[gl.VERTEX_SHADER, VERT], [gl.FRAGMENT_SHADER, fragment]]) {
+      const s = gl.createShader(type);
+      if (!s) throw new Error("Cannot allocate preview shader");
+      shaders.push(s); gl.attachShader(p, s); gl.shaderSource(s, src); gl.compileShader(s);
+      if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s));
+    }
+    gl.linkProgram(p);
+    linked = gl.getProgramParameter(p, gl.LINK_STATUS);
+    if (!linked) throw new Error(gl.getProgramInfoLog(p));
+    return { p, u: {} };
+  } finally {
+    for (const s of shaders) { gl.detachShader(p, s); gl.deleteShader(s); }
+    if (!linked) gl.deleteProgram(p);
   }
-  gl.linkProgram(p);
-  if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p));
-  return p;
+}
+function sizeTexture(t) {
+  gl.bindTexture(gl.TEXTURE_2D, t);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, W, H, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
 }
 function texture() {
-  const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t);
-  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, W, H, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+  const t = gl.createTexture();
+  if (!t) throw new Error("Cannot allocate preview texture");
+  sizeTexture(t);
   for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
   return t;
 }
 function setEffect(key) {
-  if (!gl) return;
-  stages.forEach(s => { gl.deleteProgram(s.p); gl.deleteTexture(s.tex); gl.deleteFramebuffer(s.fb); });
-  // choosing an effect counts as the window getting focus (VHS shows "PLAY")
-  stages = []; effectKey = CHAINS[key] ? key : null; focusAt = performance.now() / 1000;
-  if (!effectKey) return;
+  // Re-selecting VHS replays its focus cue; prepareStages still reuses the program.
+  effectKey = key; focusAt = time;
+  animate();
+}
+function prepareStages() {
+  if (compiledEffect === effectKey) return;
+  compiledEffect = effectKey;
+  const added = [];
   try {
-    // pixelScale() in the shaders finds the scale from the cursor's height at
-    // 1x: this page's, as its font differs from Ghostty's
-    const at1x = `const float CURSOR_HEIGHT_1X = ${(CURSOR_H / PX).toFixed(2)};`;
-    stages = CHAINS[effectKey].stages.map(src => {
-      const p = program(src.replace(/const float CURSOR_HEIGHT_1X = [0-9.]+;/, at1x)), tex = texture(), fb = gl.createFramebuffer();
-      gl.bindFramebuffer(gl.FRAMEBUFFER, fb); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
-      return { p, tex, fb, u: {} };
+    stages = (CHAINS[effectKey]?.stages || []).map(src => {
+      if (!programs.has(src)) {
+        // The preview's cursor height changes with zoom; keep the program across resizes.
+        programs.set(src, program(src.replace(/const float CURSOR_HEIGHT_1X = [0-9.]+;/, "uniform float CURSOR_HEIGHT_1X;")));
+        added.push(src);
+      }
+      return programs.get(src);
     });
-  } catch (e) { console.error(effectKey, e); stages = []; }
+  } catch (e) {
+    console.error(effectKey, e); stages = [];
+    for (const src of added) { gl.deleteProgram(programs.get(src).p); programs.delete(src); }
+  }
+  // A pass only samples the previous pass: two reusable targets suffice for any chain.
+  while (targets.length < Math.min(stages.length, 2)) {
+    const tex = texture(), fb = gl.createFramebuffer();
+    if (!fb) { gl.deleteTexture(tex); throw new Error("Cannot allocate preview framebuffer"); }
+    targets.push({ tex, fb });
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fb); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
+    if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) throw new Error("Incomplete preview framebuffer");
+  }
 }
 function uniform(s, name, ...v) {
   const loc = s.u[name] !== undefined ? s.u[name] : (s.u[name] = gl.getUniformLocation(s.p, name));
@@ -884,23 +984,30 @@ function uniformInt(s, name, v) {
   if (loc !== null) gl.uniform1i(loc, v);
 }
 const hex3 = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16) / 255);
-let lastKey = "";
-function render(now) {
-  const t = now / 1000, dt = last ? t - last : 1 / 60; last = t;
-  const cursor = draw(t, effectKey);
-  const key = JSON.stringify(cursor);
-  if (key !== lastKey) { if (cursor && cursorNow) { cursorPrev = cursorNow; cursorChanged = t; } cursorNow = cursor || cursorNow; lastKey = key; }
-  gl.bindTexture(gl.TEXTURE_2D, source);
-  gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE);
-  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, text2d);
+let rasterKey = "";
+function render(t, dt) {
+  const cfg = CHAINS[effectKey]?.cursor || DATA.cursor, tick = sceneTick(t);
+  const key = `${scene}:${tick}:${cfg.style}:${cfg.color}:${cfg.text}`;
+  if (rasterKey !== key) {
+    const cursor = draw(tick, cfg);
+    if (cursor && cursorNow && (cursor[0] !== cursorNow[0] || cursor[1] !== cursorNow[1])) {
+      cursorPrev = cursorNow; cursorChanged = t;
+    }
+    cursorNow = cursor;
+    gl.bindTexture(gl.TEXTURE_2D, source);
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, gl.RGBA, gl.UNSIGNED_BYTE, text2d);
+    rasterKey = key;
+  }
   let input = source;
-  const cfg = effectKey ? CHAINS[effectKey].cursor : DATA.cursor, color = hex3(cfg.color), ctext = hex3(cfg.text);
+  const color = hex3(cfg.color), ctext = hex3(cfg.text);
   const cur = cursorNow || [OX, OY + RH, CW, CURSOR_H], prev = cursorPrev || cur, d = new Date();
   gl.viewport(0, 0, W, H);
-  for (const s of stages) {
-    gl.useProgram(s.p); gl.bindFramebuffer(gl.FRAMEBUFFER, s.fb);
+  for (const [i, s] of stages.entries()) {
+    const target = targets[i % 2];
+    gl.useProgram(s.p); gl.bindFramebuffer(gl.FRAMEBUFFER, target.fb);
     gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, input); uniformInt(s, "iChannel0", 0);
     uniform(s, "iResolution", W, H, 1); uniform(s, "iTime", t); uniform(s, "iTimeDelta", dt); uniform(s, "iFrameRate", 60);
+    uniform(s, "CURSOR_HEIGHT_1X", CURSOR_H / PX);
     uniform(s, "iTimeCursorChange", cursorChanged); uniform(s, "iTimeFocus", focusAt);
     uniform(s, "iDate", d.getFullYear(), d.getMonth() + 1, d.getDate(), d.getHours() * 3600 + d.getMinutes() * 60 + d.getSeconds() + d.getMilliseconds() / 1000);
     uniform(s, "iCurrentCursor", ...cur); uniform(s, "iPreviousCursor", ...prev);
@@ -910,7 +1017,7 @@ function render(now) {
     uniformInt(s, "iFrame", frame); uniformInt(s, "iFocus", focused); uniformInt(s, "iCursorVisible", cursorNow && CURSOR_SCENES.includes(scene) ? 1 : 0);
     const style = cfg.style === "bar" ? 2 : 0; uniformInt(s, "iCurrentCursorStyle", style); uniformInt(s, "iPreviousCursorStyle", style);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
-    input = s.tex;
+    input = target.tex;
   }
   gl.bindFramebuffer(gl.FRAMEBUFFER, null);
   gl.useProgram(blit.p); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, input);
@@ -918,88 +1025,165 @@ function render(now) {
   uniformInt(blit, "iChannel0", 0); uniform(blit, "iResolution", screen.width, screen.height, 1); uniform(blit, "iSource", W, H);
   gl.drawArrays(gl.TRIANGLES, 0, 3);
   frame++;
-  if (!paused && !document.hidden) requestAnimationFrame(render); else looping = false;
 }
-// The preview runs only while it can be seen: not while measure runs, nor
-// while the tab is in the background (browsers slow a hidden tab's frames,
-// but needn't stop them). It picks up where the clock is, not with a jump.
-let looping = false;
-function animate() {
-  if (looping || !gl || paused || document.hidden) return;
-  looping = true; last = 0;
-  requestAnimationFrame(render);
-}
-document.addEventListener("visibilitychange", () => { if (!document.hidden) poll(); animate(); });
-function sceneChanged() { cursorNow = cursorPrev = null; lastKey = ""; }
+let motionOverride = null;
+const still = () => motionOverride ?? reducedMotion.matches;
+let inView = false, unavailable = false, requested = null, needsFit = true, layoutKey = "";
+const canRender = () => inView && !document.hidden && !paused && !unavailable;
 
-if (gl) {
-  if ("drawingBufferColorSpace" in gl) gl.drawingBufferColorSpace = "display-p3";
-  blit = { p: program(BLIT), u: {} };
-  let timer;
-  const fit = () => {
-    const box = screen.parentElement.getBoundingClientRect();
-    // the effects run at the preview's pixel scale; the canvas has the screen's pixels
-    layout(box.width, box.height); termTitle();
-    screen.width = Math.max(1, Math.round(box.width * (devicePixelRatio || 1)));
-    screen.height = Math.max(1, Math.round(box.height * (devicePixelRatio || 1)));
-    if (source) gl.deleteTexture(source);
-    source = texture(); setEffect(effectKey || effective(sel)); sceneChanged();
-  };
-  fit();
-  refit = fit;
-  const font = pt => {
-    fontPt = Math.min(FONT_MAX, Math.max(FONT_MIN, pt));
-    localStorage.setItem("ghostty-fx-font-pt", fontPt);
-    $("font-v").textContent = fontPt + " pt";
-    fit();
-  };
-  $("font-dn").onclick = () => font(fontPt - 1);
-  $("font-up").onclick = () => font(fontPt + 1);
-  $("font-v").onclick = () => font(FONT_PT);
-  $("font-v").textContent = fontPt + " pt";
-  new ResizeObserver(() => { clearTimeout(timer); timer = setTimeout(fit, 120); }).observe(screen.parentElement);
-  animate();
-} else {
-  $("screen").replaceWith(Object.assign(document.createElement("div"), { className: "nogl", textContent: "This browser has no WebGL2: no live preview." }));
+// All GPU work, including first context creation, happens inside a visible frame.
+// Invalidations request one frame even for a still; only active motion schedules the next.
+function animate() {
+  if (!canRender()) {
+    if (requested !== null) cancelAnimationFrame(requested);
+    requested = last = null;
+    return;
+  }
+  if (requested === null) requested = requestAnimationFrame(previewFrame);
 }
+function previewFrame(now) {
+  requested = null;
+  if (!canRender()) { last = null; return; }
+  try {
+    if (!gl) {
+      gl = screen.getContext("webgl2", { antialias: false, premultipliedAlpha: false });
+      if (!gl) { noGL("This browser has no WebGL2: no live preview."); return; }
+      if ("drawingBufferColorSpace" in gl) gl.drawingBufferColorSpace = "display-p3";
+      gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE);
+      ctx = text2d.getContext("2d", { colorSpace: "srgb", willReadFrequently: false });
+      blit = program(BLIT);
+    }
+    if (needsFit) fit();
+    prepareStages();
+    const dt = last === null || still() ? 0 : (now - last) / 1000;
+    time += dt;
+    render(time, dt);
+    last = still() ? null : now;
+    if (!still()) animate();
+  } catch (e) { console.error(e); noGL("The live preview could not be rendered."); }
+}
+function resetRaster() {
+  rasterKey = ""; cursorNow = cursorPrev = null; cursorChanged = 0;
+}
+function sceneChanged() { resetRaster(); animate(); }
+function fit() {
+  needsFit = false;
+  const box = screen.parentElement.getBoundingClientRect();
+  const key = [box.width, box.height, fontPt, pixelScale()].join(":");
+  if (key !== layoutKey) {
+    layoutKey = key;
+    const oldW = W, oldH = H;
+    layout(box.width, box.height); termTitle(); resetRaster();
+    if (!source) source = texture();
+    else if (oldW !== W || oldH !== H) {
+      sizeTexture(source);
+      for (const target of targets) sizeTexture(target.tex);
+    }
+  }
+  const width = Math.max(1, Math.round(box.width * devicePixelRatio));
+  const height = Math.max(1, Math.round(box.height * devicePixelRatio));
+  if (screen.width !== width) screen.width = width;
+  if (screen.height !== height) screen.height = height;
+}
+refit = () => { needsFit = true; animate(); };
+const font = pt => {
+  fontPt = Math.min(FONT_MAX, Math.max(FONT_MIN, pt));
+  localStorage.setItem("ghostty-fx-font-pt", fontPt);
+  $("font-v").textContent = fontPt + " pt";
+  refit();
+};
+$("font-dn").onclick = () => font(fontPt - 1);
+$("font-up").onclick = () => font(fontPt + 1);
+$("font-v").onclick = () => font(FONT_PT);
+$("font-v").textContent = fontPt + " pt";
+function syncMotion() {
+  const action = still() ? "Resume" : "Pause";
+  $("preview-motion").textContent = action;
+  $("preview-motion").setAttribute("aria-label", `${action} preview`);
+  last = null; animate();
+}
+$("preview-motion").onclick = () => { motionOverride = !still(); syncMotion(); };
+reducedMotion.addEventListener("change", () => {
+  if (reducedMotion.matches && motionOverride === false) motionOverride = null;
+  syncMotion();
+});
+syncMotion();
+const visibility = new IntersectionObserver(entries => {
+  inView = entries[entries.length - 1].intersectionRatio > 0;
+  animate();
+}, { threshold: [0, Number.EPSILON] });
+visibility.observe(screen);
+document.addEventListener("visibilitychange", () => { if (!document.hidden) poll(); animate(); });
+let fitTimer;
+const queueFit = () => { clearTimeout(fitTimer); fitTimer = setTimeout(refit, 120); };
+const sizes = new ResizeObserver(queueFit);
+sizes.observe(screen.parentElement);
+addEventListener("resize", queueFit);
+function noGL(message) {
+  unavailable = true;
+  visibility.disconnect(); sizes.disconnect(); removeEventListener("resize", queueFit);
+  if (gl) {
+    for (const { tex, fb } of targets) { gl.deleteTexture(tex); gl.deleteFramebuffer(fb); }
+    for (const { p } of programs.values()) gl.deleteProgram(p);
+    if (source) gl.deleteTexture(source);
+    if (blit) gl.deleteProgram(blit.p);
+  }
+  for (const id of ["font-dn", "font-up", "font-v", "preview-motion"]) $(id).disabled = true;
+  screen.replaceWith(Object.assign(document.createElement("div"), { className: "nogl", textContent: message }));
+}
+// One tooltip for the whole page; text comes from the control, or from the
+// existing measurements when the preset row itself is the target.
+const tip = $("tooltip");
+let tipOwner = null, tipTimer;
+const triggerFor = el => el?.closest?.("[data-tip]:not([data-tip='']),.row");
+const describedControl = el => el.matches(".row") ? el.querySelector(".name") : el;
+function hideTip() {
+  clearTimeout(tipTimer);
+  if (tipOwner) describedControl(tipOwner).removeAttribute("aria-describedby");
+  tipOwner = null; tip.hidden = true;
+}
+function paintTip() {
+  const row = tipOwner.matches(".row");
+  if (row) tip.innerHTML = rowTip(tipOwner.dataset.k);
+  else if (tipOwner.dataset.tip) tip.textContent = tipOwner.dataset.tip;
+  else { hideTip(); return; }
+  tip.classList.toggle("plain", !row);
+  tip.hidden = false;
+  describedControl(tipOwner).setAttribute("aria-describedby", tip.id);
+  const r = tipOwner.getBoundingClientRect(), h = tip.offsetHeight, w = tip.offsetWidth;
+  const clamp = (v, max) => Math.max(6, Math.min(max - 6, v));
+  tip.style.left = clamp(r.left + (r.width - w) / 2, innerWidth - w) + "px";
+  tip.style.top = clamp(r.top - h >= 6 ? r.top - h : r.bottom, innerHeight - h) + "px";
+}
+function offerTip(owner, delay) {
+  if (owner === tipOwner) return;
+  if (!tip.hidden) delay = 0;
+  hideTip(); tipOwner = owner;
+  if (owner) tipTimer = setTimeout(paintTip, delay);
+}
+document.addEventListener("pointerover", e => {
+  if (e.pointerType === "mouse" && !tip.contains(e.target)) offerTip(triggerFor(e.target), 150);
+});
+document.addEventListener("pointerout", e => {
+  if (e.pointerType === "mouse" && !tip.contains(e.relatedTarget) && !triggerFor(e.relatedTarget)) hideTip();
+});
+document.addEventListener("focusin", e => offerTip(triggerFor(e.target), 0));
+document.addEventListener("focusout", hideTip);
+document.addEventListener("pointerdown", e => { if (!tip.contains(e.target)) hideTip(); });
+// Touch has no hover: tapping a preset both selects it and reveals its cost.
+document.addEventListener("pointerup", e => {
+  if (e.pointerType === "touch" && !tip.contains(e.target)) offerTip(triggerFor(e.target), 0);
+});
+document.addEventListener("keydown", e => { if (e.key === "Escape") hideTip(); });
+addEventListener("resize", hideTip);
+addEventListener("scroll", e => {
+  if (!tipOwner || tip.contains(e.target)) return;
+  const r = tipOwner.getBoundingClientRect();
+  if (r.bottom <= 0 || r.top >= innerHeight || r.right <= 0 || r.left >= innerWidth) hideTip();
+  else if (!tip.hidden) paintTip();
+}, true);
 update();
 // Ghostty's state, while the tab shows (and once it shows again)
 poll(); setInterval(() => { if (!document.hidden) poll(); }, 2000);
-// ---------- tooltips ----------
-// Every title becomes data-tip (the browser's own tooltip is small and slow),
-// also titles set later: a tooltip of the page's own shows it, quickly, over
-// the element, or under it where there is no room above.
-const tipBox = document.body.appendChild(Object.assign(document.createElement("div"), { className: "tip" }));
-const takeTitle = el => {
-  if (el.nodeType !== 1 || !el.hasAttribute("title")) return;
-  el.dataset.tip = el.getAttribute("title");
-  el.removeAttribute("title");
-  if (el === tipFor) showTip(el);
-};
-let tipFor = null, tipTimer = 0, tipX = 0;
-const showTip = el => {
-  const html = el.dataset.tipHtml, text = el.dataset.tip;
-  if (!html && !text) { tipBox.classList.remove("on"); return; }
-  tipBox.classList.toggle("html", !!html);
-  if (html) tipBox.innerHTML = html; else tipBox.textContent = text;
-  const r = el.getBoundingClientRect(), w = tipBox.offsetWidth, h = tipBox.offsetHeight;
-  const cx = r.width > 2 * w ? tipX : r.left + r.width / 2; // wide rows: where the pointer is
-  tipBox.style.left = Math.max(6, Math.min(innerWidth - w - 6, cx - w / 2)) + "px";
-  tipBox.style.top = (r.top - h - 8 >= 6 ? r.top - h - 8 : r.bottom + 8) + "px";
-  tipBox.classList.add("on");
-};
-document.querySelectorAll("[title]").forEach(takeTitle);
-new MutationObserver(ms => ms.forEach(m => m.type === "attributes" ? takeTitle(m.target)
-  : m.addedNodes.forEach(n => { takeTitle(n); n.querySelectorAll && n.querySelectorAll("[title]").forEach(takeTitle); })))
-  .observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ["title"] });
-document.addEventListener("pointerover", e => {
-  const el = e.target.closest && e.target.closest("[data-tip],[data-tip-html]");
-  if (el === tipFor) return;
-  tipFor = el; tipX = e.clientX; clearTimeout(tipTimer);
-  if (!el) { tipBox.classList.remove("on"); return; }
-  tipTimer = setTimeout(() => tipFor === el && showTip(el), tipBox.classList.contains("on") ? 0 : 180);
-});
-document.addEventListener("pointerdown", () => tipBox.classList.remove("on"));
-addEventListener("scroll", () => tipBox.classList.remove("on"), true);
 </script>
 </body></html>
