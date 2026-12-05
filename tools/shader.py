@@ -72,6 +72,24 @@ def display_p3(hex_color):
     return [encode(sum(m * c for m, c in zip(row, rgb))) for row in srgb_to_p3]
 
 
+# Words Metal reserves: Ghostty turns shaders into Metal, so a GLSL name like
+# these compiles in glslangValidator and OpenGL but fails in Ghostty, which
+# then shows a blank, frozen terminal.
+METAL_RESERVED = {
+    "fragment", "vertex", "kernel", "device", "constant", "thread",
+    "threadgroup", "half", "sampler", "texture2d", "metal", "uchar", "ushort",
+}
+
+
+def metal_name_clashes():
+    """Functions or variables named with a word Metal reserves."""
+    decl = re.compile(r"\b(?:float|int|uint|bool|void|vec[234]|ivec[234]|uvec[234]|bvec[234]|mat[234])\s+(\w+)\b")
+    for path in sorted(SHADERS.rglob("*.glsl")):
+        code = re.sub(r"//.*", "", path.read_text())
+        for name in sorted({m[1] for m in decl.finditer(code)} & METAL_RESERVED):
+            yield f"{path.name}: '{name}' is a Metal keyword; Ghostty's Metal compile fails on it"
+
+
 def marker_mismatches():
     """Presets list the markers of marked text as P3 values: messages for any that are off.
 
@@ -158,6 +176,9 @@ def check(files):
             print(mismatch, flush=True)
             failures += 1
         for problem in scale_mismatches():
+            print(problem, flush=True)
+            failures += 1
+        for problem in metal_name_clashes():
             print(problem, flush=True)
             failures += 1
         for problem in marker_mismatches():

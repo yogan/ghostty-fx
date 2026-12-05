@@ -16,19 +16,22 @@
 // the Amber CRT shader with a green phosphor
 // and a later, flatter tube: less curvature, finer scanlines, less bloom, and
 // a little of the window's transparency left. Monochrome: luminance mapped to
-// green, so syntax colors become shades.
+// green; syntax colors become shades of it, by hue (phosphor()).
 // Changes made (bettercrt):
 // - Removed tint
 // - Made the boundaries match ghostty's background color
 
 float warp = 0.15; // simulate curvature of CRT monitor (crt-color: 0.25, crt-amber: 0.35)
 float scan = 0.50; // simulate darkness between scanlines
-const float SCAN_STRENGTH = 0.35; // crt-color: 0.25, crt-amber: 0.45
-const float SCAN_SIZE = 1.5; // line thickness and spacing, 1.0 = crt-color, crt-amber: 2.0
+const float SCAN_STRENGTH = 0.1; // very faint; crt-color: 0.25, crt-amber: 0.45
+const float SCAN_SIZE = 0.9; // line thickness and spacing, 1.0 = crt-color, crt-amber: 2.0
 
-const vec3 PHOSPHOR = vec3(0.25, 1.0, 0.45); // green, slightly toward yellow
+// The film's colors (1999 opening, measured in sRGB stills), in Display P3,
+// which Ghostty takes shader output as: sRGB values here would come out more
+// saturated than the film's.
+const vec3 PHOSPHOR = vec3(0.51, 1.0, 0.55); // its green, sRGB #37c164
 const float BRIGHTNESS = 0.85; // crt-amber: 1.2
-const float BLACK_LEVEL = 0.07;
+const float BLACK_LEVEL = 0.07; // in a light theme; in a dark one the background itself is black
 const float TEXT_GAMMA = 0.65; // below 1 lifts dim text (comments) away from the background rain // input brightness that stays black: higher = more contrast
 
 // Analog imperfections, all subtle:
@@ -39,11 +42,20 @@ const float FLICKER_SPEED = 6.0; // random changes per second
 const float VIGNETTE = 0.3; // how much darker the very edge is, following the curvature
 const float VIGNETTE_WIDTH = 0.15; // fading band, as a fraction of the screen
 const vec3 SCREEN = vec3(0.0, 0.003, 0.0015); // unlit phosphor
-const float BG_ALPHA = 0.97; // how solid the background is; 1.0 = opaque
+const float BG_ALPHA = 1.0; // how solid the background is; 1.0 = opaque (black, as in the film)
 const float BLOOM_STRENGTH = 0.05; // glow around bright text (crt-amber: 0.06)
 const float BLOOM_RADIUS = 2.2; // in pixels, scales the sample spiral
-const float BLOOM_THRESHOLD = 0.2; // only brighter pixels glow
-const vec3 PHOSPHOR_BRIGHT = vec3(0.62, 1.0, 0.72); // marked text
+const float BLOOM_THRESHOLD = 0.1; // only brighter pixels glow (low enough for the glyph rain's lower ends)
+// Shades of that green, so colored text stays apart: warm colors (red, peach,
+// yellow: hashes, numbers) lean yellow-green, cool ones (blue, mauve, cyan:
+// branches, functions, keywords) a darker, deeper green; plain text keeps the green.
+const vec3 PHOSPHOR_WARM = vec3(0.78, 1.0, 0.42);
+const vec3 PHOSPHOR_COOL = vec3(0.26, 0.84, 0.38);
+const float TINT_FROM = 0.18; // saturation below which a cool color stays plain green (the theme's text, bluish: 0.16)
+const float TINT_FULL = 0.4; // and from which it takes its shade in full
+const float WARM_FROM = 0.08; // the same for warm colors, lower: pale ones (git's remote
+const float WARM_FULL = 0.2; // branches, flamingo #f2cdcd: 0.15) should still stand apart
+const vec3 PHOSPHOR_BRIGHT = vec3(0.72, 1.0, 0.85); // marked text: its pale mint leads, sRGB #9bf8cd
 const float MARK_BOOST = 0.15; // how much brighter marked text is: more
 // lifts it past full brightness, where the scanlines no longer show on it
 const float MARK_BLOOM = 0.7; // its extra bloom, where all taps are marked
@@ -107,6 +119,17 @@ float vignette(vec2 uv, float strength) {
     vec2 e = min(clamp(uv, 0.0, 1.0), 1.0 - clamp(uv, 0.0, 1.0)); // distance to nearest edges
     float inside = smoothstep(0.0, VIGNETTE_WIDTH, e.x) * smoothstep(0.0, VIGNETTE_WIDTH, e.y);
     return mix(1.0 - strength, 1.0, inside);
+}
+
+// The shade of green for a color: by its hue, as much as it is saturated.
+vec3 phosphor(vec3 c) {
+    float mx = max(c.r, max(c.g, c.b)), mn = min(c.r, min(c.g, c.b));
+    float s = (mx - mn) / max(mx, 1e-4);
+    if (s <= WARM_FROM) return PHOSPHOR;
+    float h = atan(0.866 * (c.g - c.b), c.r - 0.5 * (c.g + c.b)); // 0 red, 2.1 green, -2.1 blue
+    float warm = max(0.0, cos(h - 0.7)) * smoothstep(WARM_FROM, WARM_FULL, s);
+    float cool = max(0.0, cos(h + 2.3)) * smoothstep(TINT_FROM, TINT_FULL, s);
+    return PHOSPHOR + warm * (PHOSPHOR_WARM - PHOSPHOR) + cool * (PHOSPHOR_COOL - PHOSPHOR);
 }
 
 float lum(vec3 c) {
@@ -193,7 +216,9 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord)
 
     // monochrome green: brightness of the original color
     vec4 src = texture(iChannel0, uv);
-    float l = pow(max(lum(screen(src)) - BLACK_LEVEL, 0.0) / (1.0 - BLACK_LEVEL), TEXT_GAMMA) * BRIGHTNESS;
+    float bgLum = lum(iBackgroundColor);
+    float black = bgLum < 0.5 ? bgLum + 0.004 : BLACK_LEVEL; // a dark theme's background stays black
+    float l = pow(max(lum(screen(src)) - black, 0.0) / (1.0 - black), TEXT_GAMMA) * BRIGHTNESS;
 
     float marked = ACCENTS && nearMarker(uv * iResolution.xy) ? 1.0 : 0.0;
 
@@ -244,7 +269,7 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord)
     float panel = 1.0 - smoothstep(0.13, 0.18, lum(src0.rgb + iBackgroundColor * (1.0 - coverage(src0.a))));
     markGlow *= (1.0 - marked) * mix(0.1, 1.0, panel);
     float lm = mix(l, markKnee(l), marked);
-    vec3 lit = SCREEN + mix(PHOSPHOR, PHOSPHOR_BRIGHT, marked) * lm + PHOSPHOR_BRIGHT * markGlow * MARK_BLOOM;
+    vec3 lit = SCREEN + mix(phosphor(screen(src)), PHOSPHOR_BRIGHT, marked) * lm + PHOSPHOR_BRIGHT * markGlow * MARK_BLOOM;
     lit = mix(lit, vec3(0.0), apply * (1.0 - (1.0 - MARK_SCAN) * marked));
     vec3 rgb = lit * vignette(uv, VIGNETTE);
 
