@@ -6,16 +6,19 @@
 <style>
 :root{color-scheme:dark;--bg:#0b0b14;--card:rgba(255,255,255,.035);--line:rgba(255,255,255,.08);--text:#e6e8f2;--dim:#8d92ad;
  --fx:#5f8fec;--acc:#e07a40;--green:#a6e3a7;--gold:#f9e2af;
- --mono:"JetBrainsMono Nerd Font","JetBrains Mono",ui-monospace,SFMono-Regular,Menlo,monospace}
+ --mono:"JetBrainsMono Nerd Font","JetBrains Mono",ui-monospace,SFMono-Regular,Menlo,monospace;
+ /* controls: one height and type for every inline control; a shape per kind
+    (pill: a switch; rounded rect: a choice, a stepper or an action) */
+ --ctl-h:28px;--ctl-r:8px;--ctl-font:600 12px var(--mono);--ctl-on:rgba(255,255,255,.13)}
 *{box-sizing:border-box}
 html{background:var(--bg)}
 body{margin:0;min-height:100vh;color:var(--text);font:15px/1.5 -apple-system,BlinkMacSystemFont,system-ui,sans-serif;
  background:radial-gradient(1200px 600px at 15% -10%,rgba(95,143,236,.16),transparent 60%),radial-gradient(900px 500px at 95% 10%,rgba(224,122,64,.09),transparent 60%),radial-gradient(1000px 700px at 50% 110%,rgba(166,227,167,.06),transparent 60%),var(--bg);background-attachment:fixed}
-.app{display:grid;grid-template-columns:minmax(0,1fr) 480px;grid-template-rows:auto minmax(0,1fr);gap:14px 18px;height:100vh;min-height:560px;max-width:calc((100vh - 110px) * 1.6 + 520px);margin:0 auto;padding:18px 22px 22px}
-.top{grid-column:1}
-.side{grid-column:2;grid-row:1/3;display:flex;flex-direction:column;gap:16px;min-width:0;min-height:0}
+.app{display:grid;grid-template-columns:minmax(0,1fr) 460px;grid-template-rows:minmax(0,1fr);gap:16px 18px;height:100vh;min-height:560px;max-width:calc((100vh - 110px) * 1.75 + 500px);margin:0 auto;padding:18px 22px 22px}
+.side{grid-column:2;grid-row:1;display:flex;flex-direction:column;gap:16px;min-width:0;min-height:0}
 .effects{flex:1;display:flex;flex-direction:column;min-height:0}
-#rows{flex:0 1 auto;display:flex;flex-direction:column;justify-content:flex-start;min-height:0;overflow-y:auto;scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.15) transparent}
+/* one set of columns for every row (subgrid): the names as wide as the longest */
+#rows{flex:0 1 auto;display:grid;grid-template-columns:max-content 18px minmax(0,1fr) max-content;column-gap:10px;align-content:start;min-height:0;overflow-y:auto;scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.15) transparent}
 .term{display:flex;flex-direction:column;min-width:0}
 .screen{position:relative;flex:1;min-height:300px}
 .screen canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
@@ -23,18 +26,17 @@ body{margin:0;min-height:100vh;color:var(--text);font:15px/1.5 -apple-system,Bli
 .c-head svg{flex:none;color:var(--text)}
 .c-note{margin-left:auto;letter-spacing:0;text-transform:none;font-weight:400}
 .est-note{color:#e07a40;border:1px dashed #e07a40;border-radius:9px;padding:2px 8px;transition:opacity .2s}
-@media (max-width:1000px){.app{grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto auto;height:auto;max-width:none}.side{grid-column:1;grid-row:3}.term{grid-row:2}.screen{min-height:60vw}}
-h1{font:700 20px/1.15 var(--mono);margin:0;color:var(--green);text-shadow:0 0 6px rgba(166,227,167,.5),0 0 22px rgba(166,227,167,.22)}
-h1{display:flex;align-items:center;gap:10px}h1 img{width:30px;height:30px;flex:none}
+@media (max-width:1000px){.app{grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto;height:auto;max-width:none}.side{grid-column:1;grid-row:2}.term{grid-row:1}.screen{min-height:60vw}}
+/* the window title, centered as macOS draws it */
+h1{display:flex;align-items:center;gap:7px;margin:0;min-width:0;white-space:nowrap;font:600 13px/1.2 -apple-system,BlinkMacSystemFont,system-ui,sans-serif;color:rgba(230,232,242,.82)}
+h1 img{width:16px;height:16px;flex:none}h1 span{min-width:0;overflow:hidden;text-overflow:ellipsis}
 .card{background:var(--card);border:1px solid var(--line);border-radius:14px}
 
 /* battery gauge: the charge left, then what the effect drains (blue) and its
    accents (orange; hatched over the charge while off, a preview); a tick
    above where the charge ends with effects off, the loss under the drain */
 .gauge{padding:18px 20px 14px;overflow:clip}
-.g-area{position:relative;margin:4px 12px 0 0}
-.g-top{position:relative;height:20px}
-.g-full{position:absolute;bottom:7px;transform:translateX(-50%);white-space:nowrap;font:12px/1 var(--mono);color:var(--dim);transition:left .25s,opacity .2s}
+.g-area{position:relative;margin:14px 12px 0 0}
 .g-track{position:relative;height:52px;border-radius:13px;border:2px solid rgba(255,255,255,.22);padding:3px;
  background:repeating-linear-gradient(90deg,transparent 0 calc(100% / 9 - 1px),rgba(255,255,255,.06) calc(100% / 9 - 1px) calc(100% / 9)) content-box}
 .g-track::after{content:"";position:absolute;right:-12px;top:50%;width:8px;height:24px;transform:translateY(-50%);border-radius:0 5px 5px 0;background:rgba(255,255,255,.22)}
@@ -46,22 +48,21 @@ h1{display:flex;align-items:center;gap:10px}h1 img{width:30px;height:30px;flex:n
 .g-acc{background:linear-gradient(90deg,rgba(224,122,64,.38),rgba(224,122,64,.14));box-shadow:inset 0 0 0 1.5px rgba(224,122,64,.8);border-left:2px solid #11111b}
 .g-pre{background:repeating-linear-gradient(135deg,rgba(224,122,64,.55) 0 4px,transparent 4px 9px);box-shadow:inset 0 0 0 2px rgba(224,122,64,.8)}
 .g-fx.est{background:repeating-linear-gradient(135deg,rgba(95,143,236,.5) 0 4px,transparent 4px 9px);box-shadow:inset 0 0 0 2px var(--fx)}
-.g-tick{position:absolute;top:-4px;bottom:-1px;width:1px;margin-left:-1px;background:rgba(230,232,242,.45);transition:left .25s,opacity .2s}
+.g-tick{display:none;position:absolute;top:-4px;bottom:-1px;width:1px;margin-left:-1px;background:rgba(230,232,242,.45);transition:left .25s,opacity .2s}
 .g-time{position:absolute;top:50%;transform:translateY(-50%);font:700 28px/1 var(--mono);white-space:nowrap;text-shadow:0 1px 8px rgba(0,0,0,.45);transition:left .25s;pointer-events:none}
-.g-bottom{position:relative;height:30px}
-.g-call{position:absolute;top:7px;transform:translateX(-50%);white-space:nowrap;transition:left .25s,opacity .2s}
+/* the loss, inside the battery: on what is drained where it fits, else at the charge's end */
+.g-call{position:absolute;top:50%;z-index:2;transform:translate(-50%,-50%);white-space:nowrap;pointer-events:auto;transition:left .25s,opacity .2s}
+.g-call.on-charge{transform:translate(-100%,-50%)}.g-call.on-charge b{color:var(--text);text-shadow:0 1px 8px rgba(0,0,0,.5)}.g-call.on-charge b small{color:inherit;opacity:.75}
 .g-time small,.g-call b small{font-size:.6em;margin-left:0}
 .g-call b{font:700 20px/1 var(--mono);color:var(--gold);text-shadow:0 0 16px rgba(249,226,175,.35)}
 .g-call small{margin-left:7px;font:12px var(--mono);color:var(--dim)}
-.g-call small.pre{margin-left:0;color:#e07a40;font-size:13px}
+.g-call small.pre{margin-left:8px;color:#f0a070;font-size:13px}
 .g-call small.pre small{margin-left:0;font:inherit;color:var(--dim)}
 /* its empty b: the loss's line, so both labels share one baseline */
-.units{display:flex;margin-left:8px;border:1px solid var(--line);border-radius:8px;overflow:hidden}
-.units button{font:600 11px var(--mono);color:var(--dim);background:none;border:0;padding:2px 8px;cursor:pointer;letter-spacing:0;text-transform:none}
-.units button.on{color:var(--text);background:rgba(255,255,255,.09)}
+.units{margin-left:8px}
 .hide{visibility:hidden}
 /* Shared surface for short hints and the per-display breakdown. */
-.tip.plain{max-width:min(34ch,calc(100vw - 12px));font:14px/1.4 -apple-system,system-ui,sans-serif}
+.tip.plain{max-width:min(34ch,calc(100vw - 12px));white-space:pre-line;font:14px/1.4 -apple-system,system-ui,sans-serif}
 .tip{position:fixed;inset:auto;margin:0;z-index:50;width:max-content;max-width:calc(100vw - 12px);max-height:calc(100dvh - 12px);overflow:auto;padding:9px 12px 8px;border-radius:9px;background:#181926;border:1px solid rgba(255,255,255,.14);box-shadow:0 8px 24px rgba(0,0,0,.45);font:12px/1.45 var(--mono);color:var(--text)}
 .tip .t-head{display:flex;align-items:baseline;gap:10px;margin-bottom:6px;font:600 13px -apple-system,system-ui,sans-serif}
 .tip .t-live{margin-left:auto;font:600 11px var(--mono);color:var(--green)}
@@ -81,12 +82,35 @@ h1{display:flex;align-items:center;gap:10px}h1 img{width:30px;height:30px;flex:n
 
 /* terminal */
 .term{padding:0;overflow:hidden;background:#11111b}
-.term-bar{display:flex;align-items:center;gap:7px;padding:9px 12px;border-bottom:1px solid var(--line);font:12px var(--mono);color:var(--dim)}
-.term-bar i{width:11px;height:11px;border-radius:50%;background:#45475a}.term-bar i:nth-child(1){background:#f38ba8}.term-bar i:nth-child(2){background:#f9e2af}.term-bar i:nth-child(3){background:#a6e3a1}
-.term-bar span{margin-left:8px}
-.term-bar .font{margin-left:auto}.term-bar .font button{padding:2px 9px;font-size:11px}
+/* as Ghostty draws its window here: window buttons hidden (config), a
+   transparent title bar in the terminal's color, the title centered */
+.term{border-radius:16px;border-color:rgba(255,255,255,.14);box-shadow:0 18px 50px rgba(0,0,0,.45)}
+.term-bar{display:grid;grid-template-columns:1fr minmax(0,auto) 1fr;align-items:center;gap:12px;height:34px;padding:0 14px}
+.term-bar .lights{display:flex;gap:8px}
+.term-bar i{width:12px;height:12px;border-radius:50%}.term-bar i:nth-child(1){background:#f38ba8}.term-bar i:nth-child(2){background:#f9e2af}.term-bar i:nth-child(3){background:#a6e3a1}
+/* under the terminal: what it shows, the load and the display */
+/* two rows, each captioned: what the preview shows, what Ghostty runs; the
+   controls stretch to shared columns, so the block has straight edges */
+/* on the preview, as a video player's controls, on hover: the load, and
+   together at the right what the preview is shown as (display, font size) */
+.scrub{position:absolute;left:0;right:0;bottom:0;z-index:3;display:flex;align-items:center;gap:10px;padding:56px 14px 10px;pointer-events:none}
+.scrub::before{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(transparent,rgba(8,8,14,.88) 45%);opacity:0;transition:opacity .2s}
+.scrub>*{opacity:0;pointer-events:none;transition:opacity .2s}
+.scrub .group{background:rgba(17,17,27,.82);backdrop-filter:blur(8px);border-color:rgba(255,255,255,.16)}
+.scrub .load{margin:0 18px 0 6px}.scrub .view{display:flex;gap:8px}.scrub .slider{margin-top:14px}.scrub .mark{color:#a9aec8}
+.screen:hover .scrub::before,.scrub:focus-within::before{opacity:1}
+.screen:hover .scrub>*,.scrub:focus-within>*{opacity:1;pointer-events:auto}
+/* the display Ghostty is on now: the live row's dot */
+.src button.here::after{content:"";width:6px;height:6px;border-radius:50%;background:var(--green);box-shadow:0 0 0 2px rgba(166,227,167,.2)}
+/* play/pause in the middle of the preview, as on a video: while paused,
+   and on hover */
+.motion{position:absolute;left:50%;top:50%;z-index:2;display:grid;place-items:center;width:72px;height:72px;transform:translate(-50%,-50%);border-radius:50%;border:1px solid rgba(255,255,255,.2);background:rgba(17,17,27,.62);backdrop-filter:blur(8px);color:var(--text);cursor:pointer;opacity:0;transition:opacity .2s,transform .2s}
+.screen:hover .motion{opacity:.8}.motion:hover{transform:translate(-50%,-50%) scale(1.06)}
+.motion:focus-visible,.motion.still{opacity:1}
+.motion:disabled{display:none}
+.screen canvas{cursor:pointer}
 /* Apply: bright while the page previews something other than what Ghostty runs (the row's green dot), dimmed while there is nothing to apply */
-.apply{width:62px;font:600 11px var(--mono);letter-spacing:.4px;color:#11111b;background:var(--gold);border:1px solid var(--gold);border-radius:10px;padding:4px 0;cursor:pointer;text-transform:none}
+.apply{min-width:88px;height:32px;font:700 12px var(--mono);letter-spacing:.4px;color:#11111b;background:var(--gold);border:1px solid var(--gold);border-radius:var(--ctl-r);padding:0 18px;cursor:pointer;text-transform:none}
 .apply:hover:not(:disabled){filter:brightness(1.08)}
 .apply:disabled{cursor:default}
 .apply.idle{color:var(--dim);background:none;border-color:var(--line);opacity:.55}
@@ -95,10 +119,18 @@ h1{display:flex;align-items:center;gap:10px}h1 img{width:30px;height:30px;flex:n
 .row.live .name::after{content:"";flex:none;width:7px;height:7px;border-radius:50%;background:var(--green);box-shadow:0 0 0 2px rgba(166,227,167,.2)}
 /* a switch set otherwise than in Ghostty */
 .sw.prev{border-style:dashed;border-color:rgba(249,226,175,.55)}
-.font{display:flex;align-items:center;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:var(--card)}
-.font button{font:600 12px var(--mono);color:var(--dim);background:none;border:0;padding:7px 11px;cursor:pointer}
-.font button:hover{color:var(--text);background:rgba(255,255,255,.06)}
-#font-v{min-width:52px;border-left:1px solid var(--line);border-right:1px solid var(--line)}
+/* a group: choices (one pressed), or a stepper; all one frame */
+.group{flex:none;display:flex;align-items:stretch;height:var(--ctl-h);border:1px solid var(--line);border-radius:var(--ctl-r);overflow:hidden;background:var(--card)}
+.group button{display:flex;align-items:center;justify-content:center;gap:6px;font:var(--ctl-font);letter-spacing:0;text-transform:none;color:var(--dim);background:none;border:0;padding:0 10px;cursor:pointer;white-space:nowrap}
+.group button+button{border-left:1px solid var(--line)}
+.group button[aria-pressed=true]{color:var(--text);background:var(--ctl-on)}
+.group svg{flex:none;color:inherit}
+@media (hover:hover){.group button:hover:not([aria-pressed=true]):not(:disabled){color:var(--text);background:rgba(255,255,255,.05)}}
+#font-v{min-width:58px}.font button{min-width:28px;padding:0 8px}
+/* an action: one frame, an icon and its word */
+.btn{display:flex;align-items:center;gap:6px;height:var(--ctl-h);padding:0 11px 0 9px;font:var(--ctl-font);color:var(--dim);background:var(--card);border:1px solid var(--line);border-radius:var(--ctl-r);cursor:pointer}
+@media (hover:hover){.btn:hover:not(:disabled){color:var(--text);border-color:rgba(255,255,255,.22)}}
+.btn:disabled{opacity:.4;cursor:default}
 .nogl{padding:40px;text-align:center;color:var(--dim)}
 .screen .paused[hidden]{display:none}
 .screen .paused{position:absolute;inset:0;display:flex;flex-direction:column;gap:10px;padding:22px 26px;background:#11111b;color:var(--dim);font:13px/1.5 var(--mono);overflow:hidden}
@@ -111,7 +143,7 @@ h1{display:flex;align-items:center;gap:10px}h1 img{width:30px;height:30px;flex:n
 .paused pre .now{color:var(--gold)}
 
 /* load */
-.load{display:grid;grid-template-columns:auto 1fr;gap:18px;align-items:start;margin-top:16px;padding-top:18px;border-top:1px solid var(--line)}
+.load{flex:1;min-width:0;display:grid;grid-template-columns:auto 1fr;gap:18px;align-items:center}
 .load .lbl{font-weight:600;font-size:13px;line-height:1.2}.load .lbl span{display:block;font:700 15px var(--mono);color:var(--green);margin-top:2px}
 .slider{position:relative;padding-bottom:34px;margin-top:4px}
 .slider input{width:100%;margin:0;accent-color:var(--fx)}
@@ -122,12 +154,16 @@ h1{display:flex;align-items:center;gap:10px}h1 img{width:30px;height:30px;flex:n
 
 /* effects */
 .effects{padding:18px 8px 14px}.effects .c-head{padding:0 12px 10px}
-.row{display:grid;grid-template-columns:minmax(100px,140px) 24px minmax(0,1fr) 58px;grid-template-rows:24px 24px;column-gap:5px;align-items:center;align-content:center;flex:0 0 48px;border-radius:7px;cursor:pointer;transition:background .15s}
-.row:hover{background:rgba(255,255,255,.04)}
+/* a preset per row, its bars close together and the rows apart, every
+   other one tinted; the other display's line only while compared */
+.row{display:grid;grid-column:1/-1;grid-template-columns:subgrid;grid-template-rows:17px 17px;row-gap:2px;align-items:center;padding:6px 0;flex:none;border-radius:7px;cursor:pointer;transition:background .15s}
+.row:nth-child(even){background:rgba(255,255,255,.025)}
+@media (hover:hover){.row:hover{background:rgba(255,255,255,.055)}}
 .row.sel{opacity:1;background:rgba(249,226,175,.08);box-shadow:inset 3px 0 0 var(--gold)}
 .row.sel .name{color:var(--gold)}
 .row .name{font-size:13px;padding-left:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:flex;align-items:center;gap:8px}
-.sw{display:flex;align-items:center;gap:7px;font:600 11px var(--mono);letter-spacing:.6px;color:var(--dim);background:none;border:1px solid var(--line);border-radius:10px;padding:4px 9px 4px 8px;cursor:pointer;text-transform:none;transition:all .15s}
+/* a switch: a pill with its knob */
+.sw{display:flex;align-items:center;gap:7px;height:var(--ctl-h);font:var(--ctl-font);letter-spacing:0;color:var(--dim);background:none;border:1px solid var(--line);border-radius:999px;padding:0 8px 0 11px;cursor:pointer;text-transform:none;transition:all .15s}
 .sw:hover:not(:disabled){color:var(--text);border-color:rgba(255,255,255,.25)}
 .sw:disabled{opacity:.4;cursor:default}
 .sw svg{color:currentColor}
@@ -139,14 +175,12 @@ h1{display:flex;align-items:center;gap:10px}h1 img{width:30px;height:30px;flex:n
 #fxsw.on .knob{background:rgba(166,227,167,.3)}#fxsw.on .knob::after{left:13px;background:var(--green)}
 .sw.prev{border-style:dashed}
 .c-head.tools{gap:8px;text-transform:none;letter-spacing:0}
+.c-head.tools>span{text-transform:uppercase;letter-spacing:1.2px}
 /* two groups: what Ghostty runs (the switches; Apply is at the card's foot),
    and, apart on the right, the display the numbers and preview are for:
    its rate, the rest in its tooltip */
 .tools .run{display:flex;align-items:center;gap:6px}
-/* every control one height */
-.tools .sw,.apply,.tools .src{height:28px;box-sizing:border-box}.tools .src button{height:100%}
-.tools .src{margin-left:auto;flex:none;border-radius:10px}.tools .src button{padding:4px 7px;font-size:11px;gap:5px;white-space:nowrap}
-.tools .src button svg{color:inherit}
+.tools .apply{margin-left:auto;height:var(--ctl-h);min-width:84px}
 /* effects off: the list shows what would run when on */
 #rows.off .track{opacity:.5}
 #rows.off .row.sel{background:none;box-shadow:inset 3px 0 0 rgba(249,226,175,.4)}
@@ -155,17 +189,18 @@ h1{display:flex;align-items:center;gap:10px}h1 img{width:30px;height:30px;flex:n
 .row .name{align-self:stretch;text-align:left;font-size:13px;padding-right:0}
 .row .name span{overflow:hidden;text-overflow:ellipsis}
 button:focus-visible,input:focus-visible{outline:2px solid var(--gold);outline-offset:-2px;border-radius:4px}
-.row .ln0{grid-row:1}.row .ln1{grid-row:2}
+/* each display keeps its line; picking one only highlights it */
+.row>.ln0{grid-row:1}.row>.ln1{grid-row:2}
 .row .tag{grid-column:2;padding:0;height:100%;color:var(--dim);display:flex;align-items:center;justify-content:center}.row .tag svg{width:12px;height:10px}
 .row .tag:hover{color:var(--text)}
 .row .track{grid-column:3}
 .row .v{grid-column:4;font:12px var(--mono);text-align:right;padding-right:10px;white-space:nowrap;color:var(--dim)}.row .v .tot{color:var(--dim)}
 /* the display not picked above, quieter */
-.row .track.dim{opacity:.38}.row .tag.on,.row .v:not(.dim) .tot:not(.mid,.hi){color:var(--text)}
+.row .track.dim{height:5px;opacity:.55}.row .tag.on,.row .v:not(.dim) .tot:not(.mid,.hi){color:var(--text)}
 /* getting expensive (yellow) and expensive (red), softly: see COSTLY_TIER */
 .row .v .tot.mid{color:#f0d58c}.row .v .tot.hi{color:#f2a0ae}
 .track{position:relative;height:8px;border-radius:4px;background:rgba(255,255,255,.04)}
-.seg{position:absolute;top:0;height:8px}
+.seg{position:absolute;top:0;height:100%}
 .seg.a{background:linear-gradient(90deg,#3e6fd0,var(--fx));border-radius:4px 0 0 4px}
 .seg.b{background:linear-gradient(90deg,#c9662f,var(--acc));border-left:2px solid #11111b}
 .seg.b.preview{background:repeating-linear-gradient(135deg,rgba(224,122,64,.45) 0 3px,transparent 3px 6px);box-shadow:inset 0 0 0 1px rgba(224,122,64,.7);border-left:0}
@@ -174,75 +209,46 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--gold);outline-o
 .full-note{margin:auto 12px 0;padding:8px 12px;border-radius:10px;border:1px solid rgba(243,139,168,.45);background:rgba(243,139,168,.07);font-size:12px;line-height:1.4;color:var(--text)}
 .full-note b{color:#f38ba8;font:700 12px var(--mono);white-space:nowrap;margin-right:6px}
 .full-note[hidden]{display:none}
-/* the run's facts, last and least: first to go where the card has no room */
-.foot{flex:none;display:flex;align-items:center;gap:12px;margin:10px 12px 0}
-.facts{flex:1;min-width:0;overflow:hidden;margin:0;font:11px/16px var(--mono);color:var(--dim);opacity:.7;text-align:right;white-space:nowrap;text-overflow:ellipsis}
-.full-note[hidden]+.foot{margin-top:auto}
-.facts.gone{visibility:hidden}
-.facts svg{vertical-align:-1px;margin-left:2px}.facts .apple{font-family:-apple-system,system-ui;font-size:12px}
-.src{display:flex;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:var(--card)}
 .src[hidden]{display:none}
-.src button{display:flex;align-items:center;gap:7px;font:600 12px var(--mono);color:var(--dim);background:none;border:0;padding:7px 13px;cursor:pointer;transition:all .15s}
-.src button+button{border-left:1px solid var(--line)}
-.src button:hover{color:var(--text);background:rgba(255,255,255,.05)}
-.src button.on{color:#11111b;background:var(--green)}
-.src small{font-weight:400;opacity:.75}
-/* the header over the preview: the title, and at its right edge the font size and the display */
-.top{display:flex;align-items:center;gap:12px;min-width:0}.top .titles{flex:1;min-width:0}
-.top .src button{white-space:nowrap;padding-left:10px;padding-right:10px}
-.c-head.tools,.term-bar{flex-wrap:wrap}
+.c-head.tools{flex-wrap:wrap}
 @media(max-width:520px){
- .app{padding:10px;gap:12px}.gauge{padding:14px 12px}.c-head{flex-wrap:wrap;gap:6px}.tools .src{margin-left:0}.est-note.hide{display:none}.units{margin-left:auto}
+ .app{padding:10px;gap:12px}.gauge{padding:14px 12px}.c-head{flex-wrap:wrap;gap:6px}.est-note.hide{display:none}.units{margin-left:auto}
  .load{display:block;margin-top:8px;padding-top:10px}.load .lbl span{display:inline;margin-left:6px}.slider{padding-bottom:0}.slider input{display:block}
  #marks{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));margin-top:4px}.mark{position:static;transform:none;white-space:normal;min-height:34px;padding:0 1px}.mark::before{display:none}
- .row{grid-template-columns:minmax(90px,1.3fr) 24px minmax(25px,1fr) 55px;column-gap:3px}.row .name{padding-left:6px}.row .v{padding-right:0}
+ #rows{column-gap:6px}.row .name{padding-left:6px}.row .v{padding-right:0}
  .tip{padding:8px}.tip th,.tip td{padding-left:7px}.tip td:first-child{white-space:normal}.tip table{font-size:11px}.effects .c-head{padding:0 4px 8px}
 }
 </style></head>
 <body><main class="app">
-<header class="top">
- <div class="titles"><h1><img id="logo" alt="">Ghostty FX</h1></div>
-</header>
-
 <section class="card term">
- <div class="term-bar"><i></i><i></i><i></i>
-   <span id="term-title"></span>
-   <div class="font"><button id="font-dn" aria-label="Smaller preview font" data-tip="Smaller preview font">−</button><button id="font-v" data-tip="Reset to Ghostty’s font size"></button><button id="font-up" aria-label="Larger preview font" data-tip="Larger preview font">+</button></div>
-   <button type="button" class="sw" id="preview-motion" aria-label="Pause preview">Pause</button></div>
- <div class="screen"><canvas id="screen"></canvas><div class="paused" id="paused" hidden><div class="m-head"><b>tools/shader.py measure</b><em id="m-step"></em><span id="m-left"></span></div><div class="m-bar"><i id="m-bar" style="width:0"></i></div><pre id="m-log">The preview is paused while measure runs: it would use the GPU.</pre></div></div>
+ <div class="term-bar"><span class="lights" aria-hidden="true"><i></i><i></i><i></i></span><h1><img id="logo" alt=""><span id="term-title">Ghostty FX</span></h1></div>
+ <div class="screen"><canvas id="screen"></canvas><button type="button" class="motion" id="preview-motion"></button><div class="scrub"><div class="load"><div class="lbl">Load <span id="load-v"></span></div>    <div class="slider"><input id="load" type="range" min="4" max="20" step="0.1" aria-label="What the Mac draws without the effect, in watts" data-tip="Mac power with effects off"><div id="marks"></div></div>   </div><div class="view"><div class="group src" id="src" role="group" aria-label="Display"></div><div class="group font" role="group" aria-label="Preview font size"><button id="font-dn" aria-label="Smaller preview font" data-tip="Smaller preview font">−</button><button id="font-v" data-tip="Reset to Ghostty’s font size"></button><button id="font-up" aria-label="Larger preview font" data-tip="Larger preview font">+</button></div></div></div><div class="paused" id="paused" hidden><div class="m-head"><b>tools/shader.py measure</b><em id="m-step"></em><span id="m-left"></span></div><div class="m-bar"><i id="m-bar" style="width:0"></i></div><pre id="m-log">The preview is paused while measure runs: it would use the GPU.</pre></div></div>
 </section>
+
+
 
 <aside class="side">
  <div class="card gauge">
   <div class="c-head">
    <svg width="22" height="12" viewBox="0 0 26 14" aria-hidden="true"><rect x="1" y="1" width="21" height="12" rx="3" fill="none" stroke="currentColor" stroke-width="1.6"/><rect x="23" y="4.5" width="2.5" height="5" rx="1" fill="currentColor"/><rect x="3" y="3" width="13" height="8" rx="1.5" fill="#a6e3a7"/></svg>
-   <span id="g-title">Projected battery time</span><span class="c-note est-note hide" id="g-est" data-tip="Accents weren’t measured; using the plain preset’s cost.">estimate</span>
-   <div class="units" role="group" aria-label="Gauge units"><button data-u="h">time</button><button data-u="W" data-tip="Total Mac power, including the effect">power</button></div>
+   <span id="g-title" style="white-space:nowrap">Battery time</span><span class="c-note est-note hide" id="g-est" data-tip="Accents weren’t measured; using the plain preset’s cost.">estimate</span>
+   <div class="group units" role="group" aria-label="Gauge units"><button data-u="h" data-tip="Battery time left">CLOCK time</button><button data-u="W" data-tip="Total Mac power, including the effect">BOLT power</button></div>
   </div>
   <div class="g-area" id="g-area" role="img" tabindex="0">
-   <div class="g-top"><span class="g-full" id="g-full"></span></div>
-   <div class="g-track"><div class="g-fill" id="g-fill"><div class="g-with" id="g-with"></div><div class="g-fx" id="g-fx"></div><div class="g-acc" id="g-acc"></div><div class="g-pre" id="g-pre"></div><span class="g-time" id="g-time"></span></div><div class="g-tick" id="g-tick"></div></div>
-   <div class="g-bottom"><div class="g-call" id="g-pcall"><b aria-hidden="true">​</b><small class="pre" id="g-prev"></small></div><div class="g-call" id="g-call"><b id="g-loss"></b></div></div>
-  </div>
-  <div class="load">
-   <div class="lbl">Load <span id="load-v"></span></div>
-   <div class="slider"><input id="load" type="range" min="4" max="20" step="0.1" aria-label="What the Mac draws without the effect, in watts" data-tip="Mac power with effects off"><div id="marks"></div></div>
+   <div class="g-track"><div class="g-fill" id="g-fill"><div class="g-with" id="g-with"></div><div class="g-fx" id="g-fx"></div><div class="g-acc" id="g-acc"></div><div class="g-pre" id="g-pre"></div><span class="g-time" id="g-time"></span></div><div class="g-tick" id="g-tick"></div><div class="g-call" id="g-call"><b id="g-loss"></b><small class="pre" id="g-prev"></small></div></div>
   </div>
  </div>
 
  <div class="card effects">
-  <!-- what to run, and Apply: one place, always the same controls, so nothing moves -->
   <div class="c-head tools">
-    <div class="run" role="group" aria-label="Preview settings">
+   <div class="run" role="group" aria-label="What Ghostty runs">
     <button class="sw" id="fxsw" data-tip="Off keeps the cursor effect."><svg width="14" height="15" viewBox="0 0 14 15" aria-hidden="true"><path d="M7 1C3.7 1 1.5 3.4 1.5 6.6V14l1.8-1.3L5 14l2-1.4L9 14l1.7-1.3 1.8 1.3V6.6C12.5 3.4 10.3 1 7 1z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/><circle cx="5" cy="6.5" r="1" fill="#a6e3a7"/><circle cx="9" cy="6.5" r="1" fill="#a6e3a7"/></svg>FX<span class="knob"></span></button>
     <button class="sw" id="acc" data-tip="Highlights app-marked text.">SPARK Accents<span class="knob"></span></button>
    </div>
-   <div class="src" id="src" role="group" aria-label="measured on"></div>
+   <button class="apply idle" id="apply" disabled>Apply</button>
   </div>
   <div id="rows" role="group" aria-label="Preview a preset"></div>
   <div class="full-note" id="full" hidden><b id="full-b"></b><span>frames drop, typing lags, the Mac warms up.</span></div>
-  <!-- Apply bottom left, under the list it applies; the run's facts right -->
-  <div class="foot"><button class="apply idle" id="apply" disabled>Apply</button><div class="facts" id="facts"></div></div>
  </div>
 </aside>
 </main>
@@ -296,7 +302,6 @@ const fmtM = m => { m = Math.round(m); return m < 60 ? `${m} min` : `${Math.floo
 const big = s => s.replace(/ (h|min|W)$/, "<small> $1</small>");
 const fmtH = h => fmtM(h * 60);
 const share = (w, base) => w / (base + w) * 100;
-const SCALE_H = 18;
 const SITUATIONS = [[4.5, "Idle", "idle"], [DATA.light_w, "Light", "light"], [10.5, "Medium", "medium"], [14, "Busy", "busy"], [19, "Heavy", "heavy"]];
 // starts on the effect Ghostty runs now
 let sel = OFF, load = DATA.light_w, scene = "light";
@@ -306,6 +311,9 @@ function pressed(button, on) {
   button.classList.toggle("on", on);
   button.setAttribute("aria-pressed", on);
 }
+const CLOCK = `<svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><circle cx="6" cy="6" r="5" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M6 3.2V6l2 1.3" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>`;
+const BOLT = `<svg width="10" height="12" viewBox="0 0 10 12" aria-hidden="true"><path d="M5.8.6 1 6.9h3.4L3.9 11.4 9 5H5.5z" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/></svg>`;
+document.querySelectorAll(".units button").forEach(b => b.innerHTML = b.innerHTML.replace("CLOCK", CLOCK).replace("BOLT", BOLT));
 document.querySelectorAll(".units button").forEach(b => {
   pressed(b, b.dataset.u === units);
   b.onclick = () => {
@@ -315,19 +323,8 @@ document.querySelectorAll(".units button").forEach(b => {
   };
 });
 if (fx[DATA.current]) sel = DATA.current;
-// the facts line shows only where it fits whole (it shrinks first, the warning above it never)
-const fitFacts = () => requestAnimationFrame(() => $("facts").classList.toggle("gone", $("facts").clientHeight < 16));
-addEventListener("resize", fitFacts);
-// what the run was: machine, battery, when and on what power (the display is the switch's)
-// the run's facts, as short as they go (the date as 2026-12-03, the power source as an icon); in full on hover
-const PLUG = `<svg width="9" height="11" viewBox="0 0 9 11" aria-hidden="true"><path d="M2.5 0v2.5M6.5 0v2.5M1 2.5h7v2a3.5 3.5 0 0 1-7 0zM4.5 8v3" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
-const BATT = `<svg width="15" height="8" viewBox="0 0 15 8" aria-hidden="true"><rect x=".6" y=".6" width="12" height="6.8" rx="1.6" fill="none" stroke="currentColor" stroke-width="1.2"/><rect x="13.3" y="2.5" width="1.4" height="3" rx=".6" fill="currentColor"/><rect x="2.2" y="2.2" width="6" height="3.6" rx=".6" fill="currentColor"/></svg>`;
-const subtitle = () => {
-  const ac = run.source !== "battery";
-  $("facts").innerHTML = `<span class="apple">\uF8FF</span> ${DATA.machine} · ${DATA.battery_wh.toFixed(0)} Wh · ${run.date} ${ac ? PLUG : BATT}`;
-  $("facts").dataset.tip = `Measured ${run.date} on ${ac ? "AC" : "battery"} · ${DATA.machine}, ${DATA.battery_wh.toFixed(0)} Wh`;
-};
-subtitle();
+// what a run was, for the tooltips of the gauge and of its display's button
+const measuredOn = r => `Measured ${r.date} on ${r.source === "battery" ? "battery" : "AC"} · ${DATA.machine}, ${DATA.battery_wh.toFixed(0)} Wh`;
 const MONITOR = `<svg width="15" height="13" viewBox="0 0 15 13" aria-hidden="true"><rect x="1" y="1" width="13" height="8.5" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M5 12.2h5M7.5 9.5v2.7" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>`;
 // the page's icon, in the tab and the header: a ghost on a terminal's tile,
 // with scanlines and a spark for the effects
@@ -337,10 +334,12 @@ const LAPTOP = `<svg width="17" height="12" viewBox="0 0 17 12" aria-hidden="tru
 $("src").innerHTML = RUNS.length > 1 ? RUNS.map(r =>
   `<button data-s="${r.display}" aria-label="${SOURCE[r.display]}" data-tip="${SOURCE[r.display]} · ${r.source === "battery" ? "battery" : "AC"} measurement">${r.display === "external" ? MONITOR : LAPTOP}${RATE[r.display]}</button>`).join("") : "";
 $("src").hidden = RUNS.length < 2;
+// the display Ghostty is on (from its state; null until known)
+let liveDisplay = null;
 const pickRun = display => {
   run = RUNS.find(r => r.display === display);
   localStorage.setItem("ghostty-fx-display", run.display);
-  subtitle(); update(); refit();
+  update(); refit();
 };
 document.querySelectorAll("#src button").forEach(b => b.onclick = () => pickRun(b.dataset.s));
 
@@ -348,12 +347,16 @@ document.querySelectorAll("#src button").forEach(b => b.onclick = () => pickRun(
 // each preset with a bar per display, both on one scale (the most any preset
 // costs on either), so the two compare at a glance; the display picked above
 // in full, the other quieter
-const maxW = Math.max(...RUNS.flatMap(r => Object.values(r.extra).flatMap(e => [e.plain, e.acc]))
-  .filter(v => v != null)) / 1000;
+// One display alone gets its own scale, at least cheap_w (yellow from there),
+// so its small costs show without looking large; compared, both share one.
+const runMax = r => Math.max(...Object.values(r.extra).flatMap(e => [e.plain, e.acc]).filter(v => v != null)) / 1000;
+let maxW = 1;
+const scaleW = () => Math.max(...RUNS.map(runMax));
 const pct = v => Math.min(100, Math.max(0, v) / 1000 / maxW * 100);
 // in W, always three digits (0.26 W, 1.70 W, 22.7 W), so the column keeps its width
 // under 0.5 W the readings cannot tell a cost from nothing
 // ("<0.5 W" as wide as the others, so the column stays aligned)
+const FLOOR_W = 0.5;
 const fmtP = mW => mW < 500 ? "<0.5 W" : `${(mW / 1000).toFixed(mW < 9995 ? 2 : 1)} W`;
 // what something adds: "+7.29 W", but "<0.5 W" rather than "+<0.5 W"
 const fmtAdd = mW => mW < 500 ? fmtP(mW) : "+" + fmtP(mW);
@@ -388,7 +391,7 @@ const esc = s => String(s).replace(/[&<>"]/g, ch => ({ "&": "&amp;", "<": "&lt;"
 $("rows").innerHTML = order.map(k =>
   `<div class="row" data-k="${k}"><button class="name" aria-label="Preview ${esc(name(k))}"><span>${esc(name(k))}</span></button>` +
   RUNS.map((r, i) => `<button class="tag ln${i}" data-s="${r.display}" aria-label="Show ${SOURCE[r.display]}" data-tip="${SOURCE[r.display]}">${TAG[r.display]}</button>` +
-    `<div class="track ln${i}" id="t${i}-${k}"></div><div class="v ln${i}" id="v${i}-${k}"></div>`).join("") +
+    `<div class="track ln${i}" data-s="${r.display}" id="t${i}-${k}"></div><div class="v ln${i}" data-s="${r.display}" id="v${i}-${k}"></div>`).join("") +
   `</div>`).join("");
 // the effect to run while effects are on: picking a row turns them on
 let fxPick = sel !== OFF ? sel : order[0];
@@ -404,9 +407,10 @@ $("fxsw").onclick = () => choose(sel === OFF ? fxPick : OFF);
 $("rows").onclick = e => {
   const row = e.target.closest(".row");
   if (!row) return;
-  const display = e.target.closest(".tag");
-  if (display) pickRun(display.dataset.s);
-  else choose(row.dataset.k);
+  // a display's icon picks it; its bar or figure picks it and the preset
+  const display = e.target.closest("[data-s]");
+  if (display && display.dataset.s !== run.display) pickRun(display.dataset.s);
+  if (!display?.matches(".tag")) choose(row.dataset.k);
 };
 // Ghostty's state as ghostty-fx last left it: on opening, and whenever it
 // changes (it writes fx-state.js, a script, as a page from a file can load
@@ -421,14 +425,15 @@ window.ghosttyFxState = s => {
   if (stop !== paused) { paused = stop; $("paused").hidden = !paused; animate(); }
   // a dense display (see ghostty-fx) is what the built-in run measured
   const was = run;
-  run = RUNS.find(r => r.display === (s.display === "dense" ? "builtin" : "external")) || run;
+  liveDisplay = s.display === "dense" ? "builtin" : "external";
+  run = RUNS.find(r => r.display === liveDisplay) || run;
   if (run !== was) refit();
   acc = s.accents === true;
   sel = s.preset && fx[s.preset] ? s.preset : OFF;
   live = { preset: sel, acc, accentsByPreset: s.accentsByPreset };
   accentChoice = null;
   applying = false;
-  subtitle(); choose(sel);
+  choose(sel);
 };
 // What Ghostty runs, from its state (null until known). Picking a row or the
 // Accents switch previews; Apply hands it to Hammerspoon, which runs
@@ -501,13 +506,14 @@ const slider = $("load"), lo = +slider.min, hi = +slider.max;
 slider.value = load;
 const loadHints = { idle: "Shell prompt", light: "Editing code", medium: "Editor and dev server", busy: "Compiling a project", heavy: "Build, tests, CPU monitor and logs" };
 $("marks").innerHTML = SITUATIONS.map(([v, n, sc]) =>
-  `<button class="mark" data-v="${v}" data-tip="${loadHints[sc]}" style="left:calc(${(v - lo) / (hi - lo)} * (100% - 16px) + 8px)"><b>${n}</b>${(+v).toFixed(1).replace(/\.0$/, "")} W</button>`).join("");
+  `<button class="mark" data-v="${v}" data-sc="${sc}" data-tip="${loadHints[sc]}" style="left:calc(${(v - lo) / (hi - lo)} * (100% - 16px) + 8px)"><b>${n}</b>${(+v).toFixed(1).replace(/\.0$/, "")} W</button>`).join("");
 document.querySelectorAll(".mark").forEach(m => m.onclick = () => { slider.value = m.dataset.v; updateGauge(); });
 slider.oninput = updateGauge;
 addEventListener("resize", updateGauge);
 
 let lastPick = null;
 function update() {
+  maxW = scaleW();
   for (const row of $("rows").children) {
     const k = row.dataset.k, isLive = live?.preset === k;
     row.classList.toggle("sel", k === fxPick);
@@ -539,8 +545,12 @@ function update() {
   pressed($("acc"), !$("acc").disabled && acc);
   $("acc").classList.toggle("prev", accentChoice !== null);
   $("acc").dataset.tip = fxOff ? "Effects are off" : !fx[sel].accents ? "No accents in this preset" : ACC_HINT;
-  document.querySelectorAll("#src button").forEach(b => pressed(b, b.dataset.s === run.display));
-  fitFacts();
+  document.querySelectorAll("#src button").forEach(b => {
+    pressed(b, b.dataset.s === run.display);
+    b.classList.toggle("here", b.dataset.s === liveDisplay);
+    const r = RUNS.find(x => x.display === b.dataset.s);
+    b.dataset.tip = `${SOURCE[r.display]}${b.dataset.s === liveDisplay ? " · Ghostty is on this display now" : ""}\n${measuredOn(r)}`;
+  });
   // keep the chosen effect in view when the list scrolls
   const list = $("rows"), chosen = list.querySelector(".row.sel");
   if (chosen && lastPick !== fxPick) {
@@ -563,76 +573,92 @@ function updateGauge() {
   // the battery: what runs (tNow), and where the charge would end without
   // the effect (t0) and without its accents (t1)
   const k = sel, has = k !== OFF && fx[k].accents;
-  const wFx = k === OFF ? 0 : extra(has ? plainOf(k) : k);
+  // a reading under effects off is noise, not a saving
+  const wFx = k === OFF ? 0 : Math.max(0, extra(has ? plainOf(k) : k));
   const wAcc = has && measured(k) ? Math.max(0, extra(k) - wFx) : 0;
   const t0 = DATA.battery_wh / load, t1 = DATA.battery_wh / (load + wFx), t2 = DATA.battery_wh / (load + wFx + wAcc);
   const on = has && acc, tNow = on ? t2 : t1, wNow = on ? wFx + wAcc : wFx;
-  const P = h => Math.min(100, h / SCALE_H * 100);
+  // full at this load's time with effects off: what an effect drains shows as
+  // its share of that time, as large at a light load as at a heavy one
+  // Each drained part at least MIN_PART px wide, so a small drain reads as
+  // a block with a round end rather than a curved sliver (under 0.5 W the
+  // label says "<", so its exact width means little); the rest scales down.
+  const MIN_PART = 20, m = MIN_PART / Math.max(1, $("g-fill").clientWidth) * 100;
+  const grow = v => v > 0.01 ? Math.max(v, m) : v;
+  let fxPart = 100 - t1 / t0 * 100;
+  const accPart = (t1 - t2) / t0 * 100;
+  // a preset that read as nothing still shows a block: it costs "<0.5 W", not 0
+  if (k !== OFF && fxPart <= 0.01 && accPart <= 0.01) fxPart = m;
+  const accW = on ? grow(accPart) : 0, fxW = grow(fxPart);
+  // left to right as the list's bars: the charge, what the effect drains,
+  // then what its accents drain (while off, only their figure shows)
+  const pAcc = 100 - accW, pNow = pAcc - fxW;
   const guess = estimated(effective(sel));
   $("g-est").classList.toggle("hide", !guess);
   const full = busy(effective(sel));
   $("full").hidden = !(full !== null && full >= 95 && !guess);
   $("full-b").textContent = `GPU ${full}% busy`;
   const W = units === "W", fmtW = w => `${w < 10 ? w.toFixed(1) : w.toFixed(0)} W`;
-  const place = (id, from, to) => { $(id).style.left = P(from) + "%"; $(id).style.width = Math.max(0, P(to) - P(from)) + "%"; };
-  place("g-with", 0, tNow);
-  place("g-acc", on ? t2 : t1, on ? t1 : t1);
-  place("g-fx", t1, t0);
-  place("g-pre", !on && wAcc > 0 ? t2 : t1, t1);
+  // whichever part ends where the gauge does (full at effects off) rounds as
+  // its end does, so its outline follows the curve rather than being clipped
+  const place = (id, from, to) => {
+    $(id).style.left = from + "%"; $(id).style.width = Math.max(0, to - from) + "%";
+    $(id).style.borderRadius = to > 99.5 ? "0 9px 9px 0" : "";
+  };
+  place("g-with", 0, pNow);
+  place("g-fx", pNow, pAcc);
+  place("g-acc", pAcc, 100);
+  place("g-pre", 0, 0);
   $("g-fx").classList.toggle("est", guess);
   $("g-acc").style.opacity = on && wAcc > 0 ? 1 : 0;
-  $("g-pre").style.opacity = !on && wAcc > 0 ? 1 : 0;
+  $("g-pre").style.opacity = 0;
   $("g-time").innerHTML = big(W ? fmtW(load + wNow) : fmtH(tNow));
-  $("g-title").textContent = W ? "Power draw" : "Projected battery time";
+  $("g-title").textContent = W ? "Power draw" : "Battery time";
   const gaugeValue = W ? fmtW(load + wNow) : fmtH(tNow), baseline = W ? fmtW(load) : fmtH(t0);
   $("g-area").setAttribute("aria-label", `${$("g-title").textContent}: ${gaugeValue}. Effects off: ${baseline}.${guess ? " Estimated from the cost without accents." : ""}`);
-  $("g-area").dataset.tip = `${gaugeValue} with this preview · ${baseline} with FX off`;
-  const off = wNow === 0;
+  $("g-area").dataset.tip = `${gaugeValue} with this preview · ${baseline} with FX off\n${measuredOn(run)}`;
+  const off = k === OFF;
   // the tick and the full time, where the charge ends without the effect
   const fill = $("g-fill"), area = fill.clientWidth, x0 = fill.offsetLeft + 5, width = $("g-area").clientWidth - 12;
-  const tickX = x0 + P(t0) / 100 * area;
-  $("g-tick").style.left = (P(t0) / 100 * area + 5) + "px";
-  const fullLbl = $("g-full");
-  fullLbl.textContent = W ? fmtW(load) : fmtH(t0);
-  fullLbl.style.left = Math.max(fullLbl.offsetWidth / 2, Math.min(width - fullLbl.offsetWidth / 2, tickX)) + "px";
-  for (const id of ["g-tick", "g-full", "g-call"]) $(id).classList.toggle("hide", off && !(id !== "g-call" && wAcc > 0));
-  const time = $("g-time"), inside = P(tNow) / 100 * area > time.offsetWidth + 24;
-  time.style.left = inside ? "12px" : `calc(${P(t0)}% + 10px)`;
+  const tickX = x0 + area;
+  $("g-tick").style.left = (area + 5) + "px";
+  $("g-call").classList.toggle("hide", off);
+  const time = $("g-time"), inside = pNow / 100 * area > time.offsetWidth + 24;
+  time.style.left = inside ? "12px" : "calc(100% + 10px)";
   // the loss, under the drain; while accents are off, what they would add
-  $("g-loss").innerHTML = big(W ? "+" + fmtW(wNow) : "−" + fmtM((t0 - tNow) * 60));
+  // under FLOOR_W the readings cannot tell the cost from none (as "<0.5 W" in
+  // the list): say at most what that much would take, not a precise loss
+  const under = k !== OFF && wNow < FLOOR_W, tFloor = DATA.battery_wh / (load + FLOOR_W);
+  $("g-loss").innerHTML = under ? big(W ? `&lt;+${FLOOR_W} W` : `&lt;${fmtM((t0 - tFloor) * 60)}`)
+    : big(W ? "+" + fmtW(wNow) : "−" + fmtM((t0 - tNow) * 60));
   // tooltips: what each part is
   const nm = k === OFF ? "" : fx[k].name, dt = (a, b) => fmtM((a - b) * 60);
   $("g-with").dataset.tip = W ? `Total draw: ${fmtW(load + wNow)}` : `${fmtH(tNow)} left` + (nm ? ` with ${nm}${on ? " and accents" : ""}` : " with effects off");
   $("g-fx").dataset.tip = nm ? (W ? `${nm}: +${fmtW(wFx)}` : `${nm} costs ${dt(t0, t1)}`) : "";
   $("g-acc").dataset.tip = on && wAcc > 0 ? (W ? `Accents: +${fmtW(wAcc)}` : `Accents cost ${dt(t1, t2)}`) : "";
   $("g-pre").dataset.tip = !on && wAcc > 0 ? (W ? `Accents would add ${fmtW(wAcc)}` : `Accents would cost ${dt(t1, t2)}`) : "";
-  $("g-full").dataset.tip = $("g-tick").dataset.tip = `Effects off: ${baseline}`;
-  $("g-call").dataset.tip = `Total effect cost: ${W ? fmtW(wNow) : dt(t0, tNow)}`;
-  $("g-pcall").dataset.tip = $("g-pre").dataset.tip;
+  $("g-tick").dataset.tip = `Effects off: ${baseline}`;
+  // the time with effects off, at the load set and at each named one
+  slider.dataset.tip = `${watts} → ${fmtH(t0)} with effects off`;
+  document.querySelectorAll(".mark").forEach(m => m.dataset.tip = `${loadHints[m.dataset.sc]} · ${fmtH(DATA.battery_wh / +m.dataset.v)} with effects off`);
+  $("g-call").dataset.tip = under ? `Under ${FLOOR_W} W, too little for the measurement to tell from effects off: at most ${W ? FLOOR_W + " W" : dt(t0, tFloor)}`
+    : `Total effect cost: ${W ? fmtW(wNow) : dt(t0, tNow)}` + (!on && wAcc > 0 ? `\n${$("g-pre").dataset.tip}` : "");
   $("g-prev").innerHTML = !on && wAcc > 0 ? big(W ? `+${fmtW(wAcc)}` : `−${fmtM((t1 - t2) * 60)}`) : "";
-  // each under its own part: the loss under the drain (the effect's while
-  // accents are off), what accents would take under their preview,
-  // which is left of it; pushed apart where they would overlap
-  const X = h => x0 + P(h) / 100 * area, gap = 10;
-  const call = $("g-call"), pcall = $("g-pcall"), cw = call.offsetWidth, pw = pcall.offsetWidth;
-  let lx = (X(on ? t2 : t1) + X(t0)) / 2, px = (X(t2) + X(t1)) / 2;
-  const pre = !on && wAcc > 0;
-  if (pre && px + pw / 2 + gap > lx - cw / 2) {
-    const over = px + pw / 2 + gap - (lx - cw / 2);
-    px -= over / 2; lx += over / 2;
-  }
-  const clamp = (x, w) => Math.max(w / 2, Math.min(width + 12 - w / 2, x));
-  lx = clamp(lx, cw);
-  if (pre) px = Math.min(clamp(px, pw), lx - cw / 2 - gap - pw / 2);
-  call.style.left = lx + "px";
-  pcall.style.left = Math.max(pw / 2, px) + "px";
-  pcall.classList.toggle("hide", !pre);
+  $("g-prev").dataset.tip = $("g-pre").dataset.tip;
+  // on what is drained, centered, where it fits; else right-aligned at the charge's end
+  const call = $("g-call"), drained = (100 - pNow) / 100 * area;
+  // the accents' figure (while they are off) only where both fit; it stays in the tooltip
+  $("g-prev").hidden = false;
+  let fits = drained >= call.offsetWidth + 16;
+  if (!fits && !on && wAcc > 0) { $("g-prev").hidden = true; fits = drained >= call.offsetWidth + 16; }
+  call.classList.toggle("on-charge", !fits);
+  call.style.left = fits ? `calc(3px + ${(pNow + 100) / 2}% )` : `calc(3px + ${pNow}% - 12px)`;
   termTitle();
   if (tipOwner && !tip.hidden) paintTip();
 }
 // the title bar: what runs, under which load, and the window's cells
 const termTitle = () => $("term-title").textContent =
-  `${name(effective(sel))} · ${SITUATIONS.find(([, , sc]) => sc === scene)[1].toLowerCase()} load${COLS ? ` · ${COLS}×${ROWS}` : ""}`;
+  `Ghostty FX — ${name(effective(sel))}${COLS ? ` — ${COLS}×${ROWS}` : ""}`;
 
 // ---------- terminal content ----------
 // Colors as Ghostty hands them to shaders: sRGB converted to Display P3 (the
@@ -1098,11 +1124,16 @@ $("font-v").onclick = () => font(FONT_PT);
 $("font-v").textContent = fontPt + " pt";
 function syncMotion() {
   const action = still() ? "Resume" : "Pause";
-  $("preview-motion").textContent = action;
+  $("preview-motion").innerHTML = still()
+    ? `<svg width="30" height="30" viewBox="0 0 10 10" aria-hidden="true"><path d="M2.6 1.2v7.6L8.8 5z" fill="currentColor"/></svg>`
+    : `<svg width="30" height="30" viewBox="0 0 10 10" aria-hidden="true"><rect x="1.6" y="1.2" width="2.3" height="7.6" rx=".6" fill="currentColor"/><rect x="6.1" y="1.2" width="2.3" height="7.6" rx=".6" fill="currentColor"/></svg>`;
+  $("preview-motion").classList.toggle("still", still());
   $("preview-motion").setAttribute("aria-label", `${action} preview`);
+  $("preview-motion").dataset.tip = `${action} preview`;
   last = null; animate();
 }
 $("preview-motion").onclick = () => { motionOverride = !still(); syncMotion(); };
+screen.addEventListener("click", () => $("preview-motion").click());
 reducedMotion.addEventListener("change", () => {
   if (reducedMotion.matches && motionOverride === false) motionOverride = null;
   syncMotion();
