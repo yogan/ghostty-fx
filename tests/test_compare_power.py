@@ -86,7 +86,12 @@ class CompareTests(unittest.TestCase):
         from subprocess import check_output
 
         cases = campaign.cases_for([])
-        self.assertEqual(len(cases), 14)
+        # every preset, twice where it has accents, and icy
+        shader = campaign.shader()
+        self.assertEqual(
+            len(cases),
+            sum(1 + shader.has_accents(p) for p in shader.available()) + 1,
+        )
         prefix = campaign.git("rev-parse", "--show-prefix")
 
         def old(path):
@@ -113,7 +118,10 @@ class CompareTests(unittest.TestCase):
                         for cursor in campaign.CURSOR.findall(text)
                     ] + [text]
                     self.assertEqual(len(stages), len(chain))
-                    if not key.startswith("icy/"):
+                    preset = key.split("/")[0]
+                    if preset != "icy" and "// ghostty-fx-cursor:" in (
+                        campaign.FX / f"{preset}.glsl"
+                    ).read_text():
                         self.assertGreaterEqual(len(stages), 2)
                     for stage in stages:
                         if switches := campaign.SWITCH.findall(stage):
@@ -124,7 +132,7 @@ class CompareTests(unittest.TestCase):
                         self.assertEqual(
                             campaign.fingerprint(stage), entry["configured_sha256"]
                         )
-                self.assertEqual(len(set(names.values())), 29)
+                self.assertEqual(len(set(names.values())), 2 * len(cases) + 1)
             self.assertEqual(list(fx.iterdir()), [])
 
     def test_paired_differences_not_difference_of_medians(self):
@@ -244,7 +252,8 @@ class CompareTests(unittest.TestCase):
             cases = [("icy", "single")]
             order = campaign.schedule(cases, 2)
             args = SimpleNamespace(
-                setup="builtin", rounds=2, seconds=3, settle=2, output_dir=home
+                setup="builtin", rounds=2, seconds=3, settle=2, output_dir=home,
+                baseline="76a09572",
             )
             screens = [
                 dict(builtin=True, name="Panel <test>", resolution="3024 x 1964")
@@ -314,7 +323,7 @@ class CompareTests(unittest.TestCase):
                     "Panel &lt;test&gt;",
                     "-0.150 to +0.050",
                     "-0.050",
-                    campaign.BASELINE,
+                    "76a09572",
                 ]:
                     self.assertIn(expected, html)
                 self.assertIn("open ", output.getvalue())

@@ -27,8 +27,8 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
 FX = ROOT / "shaders/fx"
-BASELINE = "76a09572"
-PRESETS = ("crt-amber", "crt-game", "matrix", "acid", "aoc", "bloom", "vhs", "icy")
+# the old side of every pair, unless --baseline names another revision
+BASELINE = "HEAD"
 SETUPS = ("builtin", "external", "dual-external")
 SWITCH = re.compile(r"^const bool ACCENTS = (true|false);", re.M)
 CURSOR = re.compile(r"^// ghostty-fx-cursor:\s*([^\s]+)[ \t]*$", re.M)
@@ -38,12 +38,30 @@ def git(*args):
     return subprocess.check_output(["git", *args], cwd=ROOT, text=True).strip()
 
 
-def cases_for(presets):
+def presets():
+    """Every preset in the switcher's order, then icy: the default cursor alone."""
+    return [*shader().available(), "icy"]
+
+
+def cases_for(chosen):
+    """Each preset with and without accents where it has them, else once."""
     return [
         (p, mode)
-        for p in dict.fromkeys(presets or PRESETS)
-        for mode in (("single",) if p in ("icy", "bloom") else ("plain", "accents"))
+        for p in dict.fromkeys(chosen or presets())
+        for mode in (
+            ("plain", "accents")
+            if p != "icy" and shader().has_accents(p)
+            else ("single",)
+        )
     ]
+
+
+@cache
+def shader():
+    sys.path.insert(0, str(ROOT / "tools"))
+    import shader as module
+
+    return module
 
 
 def fingerprint(text):
@@ -283,16 +301,22 @@ def run(args, cases, order):
     before = display_inventory()
     display = validate_display(args.setup, before)
     baseline, head, prefix = (
-        git("rev-parse", BASELINE),
+        git("rev-parse", args.baseline),
         git("rev-parse", "HEAD"),
         git("rev-parse", "--show-prefix"),
     )
 
     @cache
     def old(path):
-        return subprocess.check_output(
-            ["git", "show", f"{baseline}:{prefix}{path}"], cwd=ROOT, text=True
-        )
+        try:
+            return subprocess.check_output(
+                ["git", "show", f"{baseline}:{prefix}{path}"], cwd=ROOT, text=True
+            )
+        except subprocess.CalledProcessError:
+            raise ValueError(
+                f"{path} is not in {args.baseline}: pick a --baseline that has it, "
+                "or leave the preset out"
+            )
 
     @cache
     def new(path):
@@ -432,15 +456,12 @@ def profile(source, dest):
         values = [s[key] for s in samples if isinstance(s[key], (int, float))]
         return median(values) if values else None
 
-    sys.path.insert(0, str(ROOT / "tools"))
-    import shader
-
     dest.write_text(
         json.dumps(
             dict(
                 date=record["date"],
                 machine=record["machine"],
-                battery_wh=shader.battery_wh(),
+                battery_wh=shader().battery_wh(),
                 source=record["source"],
                 display=record["display"],
                 # new arms of a paired comparison; only GPU power if it predates samples
@@ -472,8 +493,13 @@ def main():
     parser.add_argument(
         "--presets",
         nargs="+",
-        choices=PRESETS,
-        help="default: all; both accent modes where supported",
+        choices=presets(),
+        help="default: all, and icy (the default cursor alone); both accent modes where supported",
+    )
+    parser.add_argument(
+        "--baseline",
+        default=BASELINE,
+        help="revision for the old side (default HEAD: the working tree's changes)",
     )
     parser.add_argument("--rounds", type=int, default=3)
     parser.add_argument("--seconds", type=int, default=20)
