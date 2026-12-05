@@ -162,6 +162,14 @@ Ghostty's `iTime` counts from its start: after hours of it, noise and hashes fed
 
 ## Battery cost
 
+**Before/after GPU watts:** the paired runs of 5 December 2026 against `76a09572` found Amber CRT's and Matrix's accents down from about 19 W to 1.5 W on the built-in display (about 1.1 W to the GPU's idle floor with the external monitors), Game CRT's accents about 0.45 W up on the monitors, and the rest within a few tenths of a watt. The December 4 figures below, in the presets' headers and in the FX page predate that until the next full run. For changes since `BASELINE` in `tools/compare-power.py` (now `76a09572`), run the paired comparison from `.config/ghostty` in your own Ghostty terminal. Keep the same windows and representative text visible, the cursor idle, and Ghostty in front. Stop the review lab first.
+
+```sh
+sudo -v && caffeinate -di python3 tools/watch-power.py --setup builtin
+```
+
+`watch-power.py` runs `compare-power.py run` and stops it, restoring the selection, if Ghostty loses focus, the screen locks or the screen saver starts; it logs start and end to `~/Library/Caches/ghostty-power-watch.log`. The terminal shows one progress line, redrawn in place; the FX page shows the run's progress too. Use `--setup dual-external` for the two external monitors instead. `python3 tools/compare-power.py plan --setup builtin` prints the workload and minimum duration without switching anything. Add `--presets crt-amber matrix acid aoc` for a shorter run. The runner compares complete old/new chains within each round; `saved_w` is old minus new (negative means the new version used more). Each run writes a separate result under `tools/paired-runs/`. These comparisons do not replace the absolute measurements used by `headers` or `page`.
+
 What each preset costs in battery time, measured over all presets, written into each preset's header and shown on a page with a live preview of every preset. After adding or changing a preset, from `.config/ghostty`:
 
 ```sh

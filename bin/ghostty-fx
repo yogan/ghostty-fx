@@ -301,6 +301,11 @@ def main(args):
                     name = resolve(read_optional(last).strip(), names) or names[0]
             else:
                 name = resolve(command, names)
+                # Paired measurement stages live outside normal discovery and rotation.
+                if (os.environ.get("GHOSTTY_FX_MEASURING") == "on"
+                        and re.fullmatch(r"\.paired-[a-z0-9_]+/[a-z0-9-]+-(plain|accents|single)-(old|new)", command)
+                        and (shaders / (command + ".glsl")).is_file()):
+                    name = command
                 if not name:
                     raise ValueError(f"unknown effect '{command}' (see: ghostty-fx list)")
             write_atomic(state, effect_config(name))
