@@ -165,7 +165,7 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord)
     // Only show water flow effects if there was significant cursor movement
     // Size the jump in font heights, never in underline strokes. The trail
     // and blink samples still follow the rectangles Ghostty actually drew.
-    float height = iCurrentCursorStyle == CURSORSTYLE_UNDERLINE ? currentCursor.z * 2.2 : currentCursor.w;
+    float height = currentCursor.z > currentCursor.w ? currentCursor.z * 2.2 : currentCursor.w;
     float minJump = height * 2.0;
     if (moveDistance > minJump && progress < 1.0) {
         float seed = mod(iTimeCursorChange, 600.0); // small: big times lose float precision

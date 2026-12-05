@@ -170,8 +170,9 @@ bool nearMarker(vec2 p) {
 // step larger or smaller changes nothing; 2 while the cursor gives no size.
 const float CURSOR_HEIGHT_1X = 26.4;
 float pixelScale() {
-    bool under = iCurrentCursorStyle == CURSORSTYLE_UNDERLINE;
-    float h = under ? iCurrentCursor.z * 2.2 : iCurrentCursor.w;
+    // by the rectangle's shape: wider than tall is an underline (the style
+    // switches before the rectangle does, as on nvim's r)
+    float h = iCurrentCursor.z > iCurrentCursor.w ? iCurrentCursor.z * 2.2 : iCurrentCursor.w;
     if (h < 8.0 || h > 300.0) return 2.0;
     return max(1.0, floor(h / CURSOR_HEIGHT_1X + 0.5));
 }
@@ -281,7 +282,7 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
         // picture), but not the tape's wobble; "PLAY ▶" stays where it is
         vec2 q = tube * iResolution.xy;
         vec2 m = fract(tube + vec2(0.0, jump_offset)) * iResolution.xy;
-        float height = iCurrentCursorStyle == CURSORSTYLE_UNDERLINE ? iCurrentCursor.z * 2.2 : iCurrentCursor.w;
+        float height = iCurrentCursor.z > iCurrentCursor.w ? iCurrentCursor.z * 2.2 : iCurrentCursor.w;
         float row = height > 0.0 ? height : 24.0;
         float shift = max(1.0, floor(row * 0.08 + 0.5));
         // on and beside the letters, the pixels as Ghostty drew them, edges

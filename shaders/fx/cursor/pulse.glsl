@@ -28,8 +28,9 @@ const float WIRE_START = 0.15; // brightness near the old position, relative to 
 // step larger or smaller changes nothing; 2 while the cursor gives no size.
 const float CURSOR_HEIGHT_1X = 26.4;
 float pixelScale() {
-    bool under = iCurrentCursorStyle == CURSORSTYLE_UNDERLINE;
-    float h = under ? iCurrentCursor.z * 2.2 : iCurrentCursor.w;
+    // by the rectangle's shape: wider than tall is an underline (the style
+    // switches before the rectangle does, as on nvim's r)
+    float h = iCurrentCursor.z > iCurrentCursor.w ? iCurrentCursor.z * 2.2 : iCurrentCursor.w;
     if (h < 8.0 || h > 300.0) return 2.0;
     return max(1.0, floor(h / CURSOR_HEIGHT_1X + 0.5));
 }
@@ -83,8 +84,9 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord)
     lit = smoothstep(0.3, 0.8, lit);
 
     // soft glow, outside the cell only, as bright as the cell is lit
+    float fh = c.z > c.w ? c.z * 2.2 : c.w; // the font's height, by the rectangle's shape (an underline is a few pixels tall)
     float d = sdBox(fragCoord, cc, c.zw * 0.5);
-    float a = GLOW * lit * exp(-max(d, 0.0) / (c.w * GLOW_RADIUS)) * step(0.0, d);
+    float a = GLOW * lit * exp(-max(d, 0.0) / (fh * GLOW_RADIUS)) * step(0.0, d);
 
     // ghost at the old position
     float t = max(iTime - iTimeCursorChange, 0.0);
@@ -92,13 +94,13 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord)
     if (hasPrevious && distance(cc, pc) > 0.5) {
         float old = 1.0 - smoothstep(0.0, 2.0, sdBox(fragCoord, pc, p.zw * 0.5));
         // fainter on longer moves, where the wireframe fades out at the start
-        float ghost = distance(cc, pc) > c.w * 1.5 ? GHOST * WIRE_START * 2.0 : GHOST;
+        float ghost = distance(cc, pc) > fh * 1.5 ? GHOST * WIRE_START * 2.0 : GHOST;
         a = max(a, old * ghost * exp(-t / GHOST_DECAY) * step(0.0, d));
     }
 
     // phosphor wireframe sweeping to the new position, for moves beyond typing
     vec2 ab = cc - pc;
-    if (hasPrevious && length(ab) > c.w * 1.5 && t < WIRE_DECAY * 5.0) {
+    if (hasPrevious && length(ab) > fh * 1.5 && t < WIRE_DECAY * 5.0) {
         vec2 h = c.zw * 0.5; // the cursor's own shape: box or slim bar
         float fade = exp(-t / WIRE_DECAY);
         float w = 0.0;

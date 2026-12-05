@@ -90,6 +90,19 @@ def metal_name_clashes():
             yield f"{path.name}: '{name}' is a Metal keyword; Ghostty's Metal compile fails on it"
 
 
+def cursor_style_reads():
+    """Shaders that read the cursor's size or kind from its style. Ghostty 1.4
+    switches the style before the rectangle (nvim's r turns a block into an
+    underline): read the rectangle's shape instead, wider than tall being an
+    underline. Comparing old and new style to notice a switch is fine."""
+    for path in sorted(SHADERS.rglob("*.glsl")):
+        for n, line in enumerate(path.read_text().splitlines(), 1):
+            code = line.split("//")[0]
+            if "CURSORSTYLE_" in code:
+                yield (f"{path.name}:{n}: reads the cursor style; use the rectangle's shape "
+                       "(the style switches first, see Changing a shader in fx/README.md)")
+
+
 def marker_mismatches():
     """Presets list the markers of marked text as P3 values: messages for any that are off.
 
@@ -176,6 +189,9 @@ def check(files):
             print(mismatch, flush=True)
             failures += 1
         for problem in scale_mismatches():
+            print(problem, flush=True)
+            failures += 1
+        for problem in cursor_style_reads():
             print(problem, flush=True)
             failures += 1
         for problem in metal_name_clashes():

@@ -63,7 +63,7 @@ bool hasInk(vec2 centerTop, float width, float height) {
 vec3 typingWake(vec2 pixel, vec4 c, vec4 p, float height, float t) {
     if (t >= TYPING_DURATION) return vec3(0.0);
     float stepX = c.x - p.x;
-    float nominalWidth = iCurrentCursorStyle == CURSORSTYLE_BAR ? height / 2.2 : c.z;
+    float nominalWidth = c.z < 0.3 * height ? height / 2.2 : c.z; // a bar, by its shape
     float steps = max(1.0, floor(abs(stepX) / nominalWidth + 0.5));
     float width = abs(stepX) / steps;
     float behind = (c.x + 0.5 * width - pixel.x) * sign(stepX) / width;
@@ -118,7 +118,7 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord)
 
     // The mask above uses the real stroke. The burst launches from the top
     // of the character and travels in font heights, including for an underline.
-    float cell = iCurrentCursorStyle == CURSORSTYLE_UNDERLINE ? c.z * 2.2 : c.w;
+    float cell = c.z > c.w ? c.z * 2.2 : c.w;
     vec2 launch = vec2(cc.x, c.y - cell);
     float seed = mod(iTimeCursorChange, 600.0);
     bool typing = abs(move.y) < 0.5 && abs(move.x) < cell * 1.5;

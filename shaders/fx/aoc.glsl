@@ -71,8 +71,9 @@ const float FROST = 0.4; // how much of a bulb shows through a dim tab pill
 // step larger or smaller changes nothing; 2 while the cursor gives no size.
 const float CURSOR_HEIGHT_1X = 26.4;
 float pixelScale() {
-    bool under = iCurrentCursorStyle == CURSORSTYLE_UNDERLINE;
-    float h = under ? iCurrentCursor.z * 2.2 : iCurrentCursor.w;
+    // by the rectangle's shape: wider than tall is an underline (the style
+    // switches before the rectangle does, as on nvim's r)
+    float h = iCurrentCursor.z > iCurrentCursor.w ? iCurrentCursor.z * 2.2 : iCurrentCursor.w;
     if (h < 8.0 || h > 300.0) return 2.0;
     return max(1.0, floor(h / CURSOR_HEIGHT_1X + 0.5));
 }
@@ -145,10 +146,10 @@ float snowLayer(vec2 frag, vec4 layer, float radius) {
 // whole pixels as Ghostty does, exact, so the top found from any row agrees.
 // An underline is a cell wide, its bottom a rough row edge.
 vec2 rowGrid() {
-    bool under = iCurrentCursorStyle == CURSORSTYLE_UNDERLINE;
+    bool under = iCurrentCursor.z > iCurrentCursor.w; // by shape, not style: see pixelScale()
     float h = under ? iCurrentCursor.z * 2.2 : iCurrentCursor.w;
     if (h < 8.0 || h > 300.0) return vec2(FALLBACK_ROW, 4.0);
-    float row = under ? h : floor(h * CELL_HEIGHT + 0.5);
+    float row = floor(h * CELL_HEIGHT + 0.5); // the same row for every shape, so a switch moves nothing
     float bottom = under ? iCurrentCursor.y : iCurrentCursor.y - 0.5 * (h - row);
     float top = mod(bottom, row);
     if (top > 0.5 * row) top -= row;

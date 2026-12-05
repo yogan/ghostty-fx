@@ -311,8 +311,9 @@ bool isMarker(vec4 pixel) {
 // step larger or smaller changes nothing; 2 while the cursor gives no size.
 const float CURSOR_HEIGHT_1X = 26.4;
 float pixelScale() {
-    bool under = iCurrentCursorStyle == CURSORSTYLE_UNDERLINE;
-    float h = under ? iCurrentCursor.z * 2.2 : iCurrentCursor.w;
+    // by the rectangle's shape: wider than tall is an underline (the style
+    // switches before the rectangle does, as on nvim's r)
+    float h = iCurrentCursor.z > iCurrentCursor.w ? iCurrentCursor.z * 2.2 : iCurrentCursor.w;
     if (h < 8.0 || h > 300.0) return 2.0;
     return max(1.0, floor(h / CURSOR_HEIGHT_1X + 0.5));
 }
@@ -475,9 +476,10 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
     float jt = iTime - iTimeCursorChange;
     vec4 cur = iCurrentCursor, prev = iPreviousCursor;
     vec2 cc = cur.xy + vec2(cur.z, -cur.w) * 0.5, pc = prev.xy + vec2(prev.z, -prev.w) * 0.5;
-    float near = 1.0 - length((uv * iResolution.xy - cc) / (cur.w * JUMP_GHOST_REACH));
+    float fh = cur.z > cur.w ? cur.z * 2.2 : cur.w; // the font's height, by the rectangle's shape (an underline is a few pixels tall)
+    float near = 1.0 - length((uv * iResolution.xy - cc) / (fh * JUMP_GHOST_REACH));
     if (jt >= 0.0 && jt < JUMP_GHOST_TIME && iCursorVisible != 0 && cur.w > 0.0 && prev.w > 0.0
-        && length(cc - pc) >= cur.w * 2.0 && near > 0.0) {
+        && length(cc - pc) >= fh * 2.0 && near > 0.0) {
         float k = jt / JUMP_GHOST_TIME;
         float fade = smoothstep(0.0, 0.12, k) * (1.0 - k) * (1.0 - k) * smoothstep(0.0, 0.5, near);
         vec3 jg = glitch(floor(mod(iTime, 600.0) * 40.0) + 4441.0); // this frame's jitter

@@ -24,8 +24,9 @@ const float STRENGTH = 0.75;
 // step larger or smaller changes nothing; 2 while the cursor gives no size.
 const float CURSOR_HEIGHT_1X = 26.4;
 float pixelScale() {
-    bool under = iCurrentCursorStyle == CURSORSTYLE_UNDERLINE;
-    float h = under ? iCurrentCursor.z * 2.2 : iCurrentCursor.w;
+    // by the rectangle's shape: wider than tall is an underline (the style
+    // switches before the rectangle does, as on nvim's r)
+    float h = iCurrentCursor.z > iCurrentCursor.w ? iCurrentCursor.z * 2.2 : iCurrentCursor.w;
     if (h < 8.0 || h > 300.0) return 2.0;
     return max(1.0, floor(h / CURSOR_HEIGHT_1X + 0.5));
 }
@@ -52,16 +53,17 @@ void drawCursor(out vec4 fragColor, in vec2 fragCoord)
     vec2 pc = p.xy + vec2(p.z, -p.w) * 0.5;
     vec2 ab = cc - pc;
     if (length(ab) < 0.5) return;
+    float fh = c.z > c.w ? c.z * 2.2 : c.w; // the font's height, by the rectangle's shape (an underline is a few pixels tall)
 
     // where along the path (0 = old cell, 1 = new cell), and this spot's own
     // time: on a jump each spot sprays LAG later the nearer the new cell it is
     float s = clamp(dot(fragCoord - pc, ab) / dot(ab, ab), 0.0, 1.0);
-    bool typing = length(ab) < c.w * 2.0;
+    bool typing = length(ab) < fh * 2.0;
     float k = typing ? t / DURATION : (t - s * LAG) / JUMP_DURATION;
     if (k < 0.0 || k > 1.0) return;
 
     // the cloud: wider and denser near the old cell, thinning toward the new one
-    float width = c.w * SPREAD * (1.2 - 0.7 * s);
+    float width = fh * SPREAD * (1.2 - 0.7 * s);
     vec2 v = fragCoord - (pc + ab * s); // from the path, out to this pixel
 
     // Specks in three layers, each flying apart at its own speed: a pixel

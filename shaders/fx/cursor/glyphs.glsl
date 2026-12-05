@@ -447,6 +447,18 @@ void addHead(inout vec4 color, float cov) {
     else addGlyph(color, cov * HEAD_EDGE);
 }
 
+// The background rain's row: the font's height snapped to a whole font size
+// (Ghostty steps it by points; the row is 1.32 em: 1.32 pixels a point at 1x,
+// 2.64 at 2x). A block's height and an underline's width give the font's
+// height a fraction of a pixel apart, which over a hundred columns would shift
+// the far ones on nvim's r; snapped, both give the same row, and Cmd +/- still
+// resizes the rain. The scale is guessed from 20 points, as the effects guess theirs.
+const float ROW_EM = 1.32;
+float rainRow(float fontHeight) {
+    float step = ROW_EM * max(1.0, floor(fontHeight / (ROW_EM * 20.0) + 0.5));
+    return step * max(1.0, floor(fontHeight / step + 0.5));
+}
+
 void drawCursor(out vec4 fragColor, in vec2 fragCoord)
 {
     fragColor = texture(iChannel0, fragCoord / iResolution.xy);
@@ -462,8 +474,8 @@ void drawCursor(out vec4 fragColor, in vec2 fragCoord)
 
     // Ghostty reports the glyph rectangle: an underline has the cell's
     // width but not its height; a bar has the height but not the width.
-    bool under = iCurrentCursorStyle == CURSORSTYLE_UNDERLINE;
-    float ch = under ? max(c.w, c.z / CELL_ASPECT) : c.w;
+    bool under = iCurrentCursor.z > iCurrentCursor.w; // by shape, not style: the style switches first (nvim's r)
+    float ch = under ? c.z * 2.2 : c.w; // the same font height for both shapes (1.32 em = 2.2 cell widths)
     float cw = c.z > ch * 0.3 ? c.z : ch * CELL_ASPECT;
     float time = mod(iTime, 600.0);
     float empty = 1.0 - smoothstep(0.05, 0.3, ink(fragColor));
@@ -488,9 +500,13 @@ void drawCursor(out vec4 fragColor, in vec2 fragCoord)
     float seed = mod(iTimeCursorChange, 600.0);
 
     // background rain on its own grid: anchored at the window's top-left and
-    // sized from the line height only, so it never moves when the cursor
-    // moves or changes shape (block vs bar)
-    vec2 bgSize = vec2(ch * CELL_ASPECT, ch);
+    // sized from the font only (rainRow), so it never moves when the cursor
+    // moves or changes shape (block, bar, underline)
+    // an underline gives no height: right after a switch from a block or bar
+    // (nvim's r) the previous cursor still has the exact one
+    float exact = under && p.w > p.z ? p.w : ch;
+    float bgRow = rainRow(exact); // snapped, so a cursor switch moves nothing
+    vec2 bgSize = vec2(bgRow * CELL_ASPECT, bgRow);
     vec2 sid = floor(fragCoord / bgSize);
     float screenRows = iResolution.y / bgSize.y;
     float bg = max(backgroundRain(sid, screenRows, time), fragmentRain(sid, screenRows, time));

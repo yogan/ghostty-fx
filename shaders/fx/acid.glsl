@@ -32,6 +32,14 @@ vec3 hsv2rgb(vec3 c) {
     return c.z * mix(vec3(1.0), clamp(p - 1.0, 0.0, 1.0), c.y);
 }
 
+// The font's height from the cursor rectangle, by its shape: wider than tall
+// is an underline, a cell wide (0.6 em of a 1.32 em row); a block or bar keeps
+// the font's height. Not iCurrentCursor.w alone: an underline is a few pixels.
+float cursorFont() {
+    vec4 r = iCurrentCursor;
+    return r.z > r.w ? r.z * 2.2 : r.w;
+}
+
 float plasma(vec2 p, float t) {
     float v = sin(p.x * 3.1 + t)
             + sin(p.y * 4.3 - t * 1.3)
@@ -234,7 +242,7 @@ bool markAnchored(vec2 p) {
 // B too. An edge too faint to tell from the theme color (below MARK_MIN)
 // counts when a pixel beside it is marked.
 vec4 markAt(vec2 p) {
-    float row = iCurrentCursor.w > 0.0 ? iCurrentCursor.w : 24.0;
+    float row = iCurrentCursor.w > 0.0 ? cursorFont() : 24.0;
     vec2 px = 1.0 / iResolution.xy;
     vec4 P = texture(iChannel0, p * px);
     // Most of the screen is background: where the pixel and the two nearest
@@ -302,8 +310,9 @@ vec4 markAt(vec2 p) {
 // step larger or smaller changes nothing; 2 while the cursor gives no size.
 const float CURSOR_HEIGHT_1X = 26.4;
 float pixelScale() {
-    bool under = iCurrentCursorStyle == CURSORSTYLE_UNDERLINE;
-    float h = under ? iCurrentCursor.z * 2.2 : iCurrentCursor.w;
+    // by the rectangle's shape: wider than tall is an underline (the style
+    // switches before the rectangle does, as on nvim's r)
+    float h = iCurrentCursor.z > iCurrentCursor.w ? iCurrentCursor.z * 2.2 : iCurrentCursor.w;
     if (h < 8.0 || h > 300.0) return 2.0;
     return max(1.0, floor(h / CURSOR_HEIGHT_1X + 0.5));
 }

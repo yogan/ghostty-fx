@@ -23,8 +23,9 @@ const float SCATTER = 8.0; // how far breaks stray from the path at most, in cel
 // step larger or smaller changes nothing; 2 while the cursor gives no size.
 const float CURSOR_HEIGHT_1X = 26.4;
 float pixelScale() {
-    bool under = iCurrentCursorStyle == CURSORSTYLE_UNDERLINE;
-    float h = under ? iCurrentCursor.z * 2.2 : iCurrentCursor.w;
+    // by the rectangle's shape: wider than tall is an underline (the style
+    // switches before the rectangle does, as on nvim's r)
+    float h = iCurrentCursor.z > iCurrentCursor.w ? iCurrentCursor.z * 2.2 : iCurrentCursor.w;
     if (h < 8.0 || h > 300.0) return 2.0;
     return max(1.0, floor(h / CURSOR_HEIGHT_1X + 0.5));
 }
@@ -58,7 +59,7 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord)
     if (jump < 0.5) return;
 
     // Scale tape damage in font heights; an underline only gives that via its width.
-    float cell = iCurrentCursorStyle == CURSORSTYLE_UNDERLINE ? c.z * 2.2 : c.w;
+    float cell = c.z > c.w ? c.z * 2.2 : c.w;
     // small for typing, up to 1 for big jumps
     bool typing = jump < cell * 2.0;
     float size = typing ? 0.06 : clamp(jump / (cell * 12.0), 0.2, 1.0);

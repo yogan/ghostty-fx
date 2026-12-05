@@ -17,8 +17,9 @@ const float STRENGTH = 0.8;
 // step larger or smaller changes nothing; 2 while the cursor gives no size.
 const float CURSOR_HEIGHT_1X = 26.4;
 float pixelScale() {
-    bool under = iCurrentCursorStyle == CURSORSTYLE_UNDERLINE;
-    float h = under ? iCurrentCursor.z * 2.2 : iCurrentCursor.w;
+    // by the rectangle's shape: wider than tall is an underline (the style
+    // switches before the rectangle does, as on nvim's r)
+    float h = iCurrentCursor.z > iCurrentCursor.w ? iCurrentCursor.z * 2.2 : iCurrentCursor.w;
     if (h < 8.0 || h > 300.0) return 2.0;
     return max(1.0, floor(h / CURSOR_HEIGHT_1X + 0.5));
 }
@@ -46,6 +47,7 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord)
     vec2 cc = c.xy + vec2(c.z, -c.w) * 0.5;
     vec2 pc = p.xy + vec2(p.z, -p.w) * 0.5;
     if (distance(cc, pc) < 0.5) return;
+    float fh = c.z > c.w ? c.z * 2.2 : c.w; // the font's height, by the rectangle's shape (an underline is a few pixels tall)
     vec2 halfSize = vec2(max(c.z, c.w * 0.5), c.w) * 0.5;
 
     vec3 light = vec3(0.0);
@@ -54,7 +56,7 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord)
     vec2 ab = cc - pc;
     vec2 toPath = fragCoord - pc;
     float fromPath = length(toPath - ab * clamp(dot(toPath, ab) / dot(ab, ab), 0.0, 1.0));
-    float reach = length(halfSize) * (1.0 + GROW * float(ECHOES - 1)) * 1.1 + c.w * 0.15 + LINE * pixelScale() + 2.0;
+    float reach = length(halfSize) * (1.0 + GROW * float(ECHOES - 1)) * 1.1 + fh * 0.15 + LINE * pixelScale() + 2.0;
     for (int i = 0; i < (fromPath < reach ? ECHOES : 0); i++) {
         float fi = float(i);
         float te = t - fi * LAG; // this echo's own time
@@ -63,7 +65,7 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord)
         // ease out toward the new position
         vec2 pos = mix(pc, cc, 1.0 - pow(1.0 - min(k * 2.0, 1.0), 3.0));
         // wobble and grow
-        pos += vec2(sin(iTime * 9.0 + fi * 1.3), cos(iTime * 7.0 + fi)) * c.w * 0.15 * fi / float(ECHOES);
+        pos += vec2(sin(iTime * 9.0 + fi * 1.3), cos(iTime * 7.0 + fi)) * fh * 0.15 * fi / float(ECHOES);
         vec2 h = halfSize * (1.0 + GROW * fi) * (1.0 + 0.1 * sin(iTime * 12.0 + fi));
         float edge = 1.0 - smoothstep(LINE * pixelScale() * 0.5, LINE * pixelScale() * 0.5 + 1.0, abs(sdBox(fragCoord, pos, h)));
         float fade = (1.0 - k) * (1.0 - fi / float(ECHOES + 1));

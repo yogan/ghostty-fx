@@ -36,6 +36,14 @@ const float STIR_REACH = 5.0; // how strongly the marked letters nearby count
 const float STIR_SIZE = 22.0; // the areas' size, in pixels of a 1x screen
 const float STIR_RISE = 0.9; // how fast they drift upward
 
+// The font's height from the cursor rectangle, by its shape: wider than tall
+// is an underline, a cell wide (0.6 em of a 1.32 em row); a block or bar keeps
+// the font's height. Not iCurrentCursor.w alone: an underline is a few pixels.
+float cursorFont() {
+    vec4 r = iCurrentCursor;
+    return r.z > r.w ? r.z * 2.2 : r.w;
+}
+
 // Ironbow-like palette: 0 = cold, 1 = hot.
 vec3 ironbow(float t) {
     t = clamp(t, 0.0, 1.0);
@@ -82,7 +90,9 @@ float heatAt(vec2 uv) {
     float h = clamp(distance(rgb, iBackgroundColor) / range, 0.0, 1.0);
     vec2 q = uv * iResolution.xy;
     vec4 cur = iCurrentCursor;
-    bool inCursor = iCursorVisible != 0 && iCurrentCursorStyle == CURSORSTYLE_BLOCK
+    // a block by its shape (taller than wide, more than a bar): the style
+    // switches before the rectangle does
+    bool inCursor = iCursorVisible != 0 && cur.z < cur.w && cur.z > 0.3 * cur.w
         && q.x > cur.x && q.x < cur.x + cur.z && q.y < cur.y && q.y > cur.y - cur.w;
     return inCursor ? 1.0 - h : h;
 }
@@ -148,8 +158,9 @@ bool isMarker(vec4 P) {
 // step larger or smaller changes nothing; 2 while the cursor gives no size.
 const float CURSOR_HEIGHT_1X = 26.4;
 float pixelScale() {
-    bool under = iCurrentCursorStyle == CURSORSTYLE_UNDERLINE;
-    float h = under ? iCurrentCursor.z * 2.2 : iCurrentCursor.w;
+    // by the rectangle's shape: wider than tall is an underline (the style
+    // switches before the rectangle does, as on nvim's r)
+    float h = iCurrentCursor.z > iCurrentCursor.w ? iCurrentCursor.z * 2.2 : iCurrentCursor.w;
     if (h < 8.0 || h > 300.0) return 2.0;
     return max(1.0, floor(h / CURSOR_HEIGHT_1X + 0.5));
 }
@@ -189,7 +200,7 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord)
         // own background).
         if (P.a < 0.999) ink = P.a;
         else {
-            float row = iCurrentCursor.w > 0.0 ? iCurrentCursor.w : 24.0;
+            float row = iCurrentCursor.w > 0.0 ? cursorFont() : 24.0;
             ink = markSame(P, markTexel(q + vec2(0.3, 0.12) * row)) && markSame(P, markTexel(q - vec2(0.3, 0.12) * row)) ? 0.0 : 1.0;
         }
     }
@@ -225,10 +236,10 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord)
     float cursorHeat = 0.0;
     float residue = 0.0;
     if (visible) {
-        cursorHeat = exp(-distance(fragCoord, cursor) / (iCurrentCursor.w * 1.5 + 1.0));
+        cursorHeat = exp(-distance(fragCoord, cursor) / (cursorFont() * 1.5 + 1.0));
         // Keep the letter under the cursor readable.
         vec2 cd = abs(fragCoord - cursor) - iCurrentCursor.zw * 0.5;
-        cursorHeat *= smoothstep(0.0, iCurrentCursor.w * 0.3, max(cd.x, cd.y));
+        cursorHeat *= smoothstep(0.0, cursorFont() * 0.3, max(cd.x, cd.y));
 
         // Residual heat along the path cools down after a move.
         if (min(iPreviousCursor.z, iPreviousCursor.w) > 0.0) {
@@ -236,7 +247,7 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord)
             vec2 ab = cursor - prev;
             float onPath = clamp(dot(p - prev, ab) / max(dot(ab, ab), 1.0), 0.0, 1.0);
             float pathDist = length(p - (prev + ab * onPath));
-            residue = exp(-pathDist / (iCurrentCursor.w * 0.6 + 1.0)) * mix(1.0, 0.4, onPath);
+            residue = exp(-pathDist / (cursorFont() * 0.6 + 1.0)) * mix(1.0, 0.4, onPath);
             residue *= exp(-since / COOL_DOWN) * step(0.5, length(ab));
         }
     }
@@ -292,7 +303,7 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord)
 
     // spot-meter crosshair around the cursor: four arms with a gap around the
     // cell, plus corner ticks, so the letter in the cell stays readable
-    float ch = iCurrentCursor.w;
+    float ch = cursorFont();
     // the crosshair tracks to the new position like a camera's spot meter:
     // a critically damped spring, fast at first, settling without overshoot
     float kt = RETICLE_FOLLOW * since;
