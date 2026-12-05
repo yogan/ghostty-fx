@@ -1,7 +1,7 @@
 // ghostty-fx: VHS
 // ghostty-fx-cursor: cursor/glitch.glsl
 // Power (GPU over effects off; M4 Pro, December 2026; see fx/README.md, Battery cost):
-// external 0.38 W, with accents 0.58 W; built-in 0.34 W, with accents 1.95 W.
+// external 0.00 W, with accents 0.00 W; built-in 0.38 W, with accents 1.13 W.
 // Accents: text the apps mark glows or stands out (see "Marked text"
 // below); ACCENTS false leaves it out, as when running light. Marked text is the VCR's on-screen display: drawn after
 // the tape, so only the tube bends it (and a frame jump moves it with the
