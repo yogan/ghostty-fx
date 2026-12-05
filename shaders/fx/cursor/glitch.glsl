@@ -57,7 +57,8 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord)
     float jump = distance(cc, pc);
     if (jump < 0.5) return;
 
-    float cell = c.w;
+    // Scale tape damage in font heights; an underline only gives that via its width.
+    float cell = iCurrentCursorStyle == CURSORSTYLE_UNDERLINE ? c.z * 2.2 : c.w;
     // small for typing, up to 1 for big jumps
     bool typing = jump < cell * 2.0;
     float size = typing ? 0.06 : clamp(jump / (cell * 12.0), 0.2, 1.0);

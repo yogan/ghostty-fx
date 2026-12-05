@@ -31,6 +31,7 @@ import re
 import subprocess
 import sys
 import tempfile
+from urllib.parse import quote
 
 
 # Same location as bin/link-dotfiles.sh, whether launched by shell or hotkey.
@@ -122,14 +123,13 @@ def accents_on(name=None):
     return chosen and (not light() or cheap(name))
 
 
-def effect_path(name):
-    """The effect file Ghostty runs: the preset, or a copy with accents off."""
-    path = shaders / (name + ".glsl")
-    text = path.read_text()
-    if accents_on(name) or SWITCH.search(text) is None or SWITCH.search(text).group(1) == "false":
-        return f"shaders/fx/{name}.glsl"
+def stage_path(relative, text, plain):
+    """Keep the original path unless this stage needs its ACCENTS switch turned off."""
+    if not plain or not re.search(r"^const bool ACCENTS = true;", text, re.M):
+        return f"shaders/fx/{relative}"
     running.mkdir(exist_ok=True)
-    copy = running / f"{name}-no-accents.glsl"
+    # Encode the full relative path: cursors in different folders can share a stem.
+    copy = running / (quote(relative.removesuffix(".glsl"), safe="") + "-no-accents.glsl")
     write_atomic(copy, SWITCH.sub("const bool ACCENTS = false;", text))
     return f"fx-run/{copy.name}"
 
@@ -139,7 +139,13 @@ def effect_config(name):
     lines = [f"# ghostty-fx selected: {name}"]
     # Reset the default cursor shader; effect-specific cursors render first.
     lines.append("custom-shader =")
-    for line in (shaders / (name + ".glsl")).read_text().splitlines():
+    effect = name + ".glsl"
+    text = (shaders / effect).read_text()
+    switch = SWITCH.search(text)
+    # A measurement can force the policy on yet explicitly set ACCENTS=false
+    # in its temporary final stage. Its cursor must follow that stage too.
+    plain = switch is not None and (switch[1] == "false" or not accents_on(name))
+    for line in text.splitlines():
         key, _, value = line.partition(":")
         if key == "// ghostty-fx-config":
             lines.append(value.strip())
@@ -147,9 +153,10 @@ def effect_config(name):
             cursor = value.strip()
             if not (shaders / cursor).is_file():
                 raise ValueError(f"missing cursor shader for {name}: {cursor}")
-            lines.append(f"custom-shader = shaders/fx/{cursor}")
+            path = stage_path(cursor, (shaders / cursor).read_text(), plain)
+            lines.append(f"custom-shader = {path}")
     # Keep visible windows moving; `true` also stutters on focused idle snow (fx/README.md, Performance).
-    lines.extend([f"custom-shader = {effect_path(name)}", "custom-shader-animation = always"])
+    lines.extend([f"custom-shader = {stage_path(effect, text, plain)}", "custom-shader-animation = always"])
     return "\n".join(lines) + "\n"
 
 
@@ -300,7 +307,7 @@ def main(args):
             result = describe(name)
         publish(name)
 
-        reload = subprocess.run(["pkill", "-USR2", "-U", str(os.getuid()), "-x", "ghostty"])
+        reload = subprocess.run(["pkill", "-USR2", "-a", "-U", str(os.getuid()), "-x", "ghostty"])
         if reload.returncode not in (0, 1):  # No running Ghostty is fine.
             raise ValueError("config saved, but Ghostty reload signal failed")
         print(result)

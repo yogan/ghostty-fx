@@ -12,7 +12,7 @@ float sdBox(vec2 p, vec2 c, vec2 h) {
     return length(max(d, 0.0)) + min(max(d.x, d.y), 0.0);
 }
 
-void mainImage(out vec4 fragColor, in vec2 fragCoord)
+void drawCursor(out vec4 fragColor, in vec2 fragCoord)
 {
     fragColor = texture(iChannel0, fragCoord / iResolution.xy);
 
@@ -56,4 +56,40 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord)
     }
     fragColor.rgb = min(fragColor.rgb, 1.0);
     fragColor.a = max(fragColor.a, max(fragColor.r, max(fragColor.g, fragColor.b)));
+}
+
+// Tag marked stems after drawing the cursor so every glow tap needs only one comparison.
+const int MARKER_COUNT = 5;
+const vec3 MARKERS[MARKER_COUNT] = vec3[](
+    vec3(178.86, 225.31, 172.27), // #a6e3a7 = green #a6e3a1: tmux session, Claude's cost and context
+    vec3(206.64, 213.71, 246.93), // #cdd6fa = text #cdd6f4: tmux's active tab, fish commands
+    vec3(145.85, 178.78, 238.74), // #89b4f4 = blue #89b4fa: nvim functions
+    vec3(245.12, 226.81, 186.16), // #f9e2b5 = yellow #f9e2af: nvim types
+    vec3(182.47, 189.70, 242.92)  // #b4bef8 = lavender #b4befe: Claude's project directory
+);
+
+// A color as one number, its channels rounded to steps of 255.
+uint markKey(vec4 c) {
+    uvec4 u = uvec4(clamp(c, 0.0, 1.0) * 255.0 + 0.5);
+    return u.r | (u.g << 8) | (u.b << 16) | (u.a << 24);
+}
+
+// Whether a pixel is a marker's own color: fully covered by marked text.
+bool isMarker(vec4 P) {
+    if (P.a < 0.999) return false; // markers are opaque, glass is not
+    uint k = markKey(P); // a key compare is cheaper than a color compare
+    for (int i = 0; i < MARKER_COUNT; i++) {
+        if (k == markKey(vec4(MARKERS[i] / 255.0, 1.0))) return true;
+    }
+    return false;
+}
+
+const bool ACCENTS = true;
+void mainImage(out vec4 color, in vec2 fragCoord) {
+    drawCursor(color, fragCoord);
+    // This preset's final image is opaque. Composite before filtering and
+    // use the spare alpha channel as a tag, not as output coverage.
+    color = floor(clamp(color, 0.0, 1.0) * 255.0 + 0.5) / 255.0;
+    float tag = ACCENTS && isMarker(color) ? 1.0 : 254.0 / 255.0;
+    color = vec4(color.rgb + iBackgroundColor * (1.0 - color.a), tag);
 }

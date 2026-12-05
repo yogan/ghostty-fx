@@ -61,8 +61,9 @@ strokes light up as much as straight stems, and the theme color's own blends sta
 apart. Who draws in markers: `.tmux.conf` (session name, active tab),
 `.config/fish/conf.d/glow.fish` (commands), `.claude/hooks/statusline.js`
 (project directory, cost, context), and the nvim config in `~/dotfiles/nvim`
-(functions, types). Not yet tried on an external display or with another
-`window-colorspace`.
+(functions, types). AoC also accepts some ordinary muted text as a partly covered
+marker. This is intentional: it lets snow glint on OpenCode's Macchiato footer.
+Acid requires a nearby solid marker and does not give that footer a rainbow.
 
 Marked text in other presets, their accents: VHS draws marked text as the VCR's on-screen display, sharp over the
 tape, with "PLAY ▶" for a few seconds after the window gets focus; Thermal
@@ -75,7 +76,12 @@ by a vote along its row and tells its soft edges too. The others tell marked
 letters by their stems, a pixel in a marker's own color: one read, cheap
 enough for every point of the heat Thermal spreads and of Game CRT's bloom;
 Amber CRT, Matrix and VHS take the pixels beside the stems too (`nearMarker`,
-five reads), so the letters' edges come along, a little grainy.
+five reads), so the letters' edges come along, a little grainy. Amber CRT,
+Matrix and Game CRT now classify stems once in the cursor pass, after drawing
+the cursor. Their final stage reads the tag instead of comparing each tap with
+every marker. Matrix preserves glass coverage; the other two composite over
+the background before storing the tag. Treat each tagged cursor and its effect
+as a pair, including when compiling the accents-off chain.
 
 Each effect brings its own cursor instead of the default cursor shader
 (`../manga_frozen.glsl`): `// ghostty-fx-cursor:` lines name shaders from
@@ -107,6 +113,12 @@ none. Sizes in rows or cells follow the cursor anyway. Every shader that uses
 it carries the same copy; `check` keeps them alike and in step with
 `font-size`. At 1× the presets draw exactly what they drew before.
 
+Bloom's halo uses both rectangle dimensions instead of branching on the cursor
+style: on `r`/`Esc` the style can change before the rendered glyph does. If its
+size is ambiguous, Bloom tries the previous rectangle on the same surface.
+Ghostty 1.4 supplies no backing-scale uniform; when both rectangles are
+undecidable, Bloom falls back to 2×. The original halo kernel is unchanged.
+
 ## Changing a shader
 
 From `.config/ghostty` in the checkout:
@@ -114,6 +126,7 @@ From `.config/ghostty` in the checkout:
 ```sh
 python3 tools/shader.py check                         # all stages; needs glslangValidator (brew: glslang)
 uv run --with moderngl --with pillow tools/shader.py preview matrix /tmp/matrix.png --move 1 0 --age 0.6
+uv run --with moderngl python3 -m unittest discover -s tests   # tests; without moderngl the GL ones skip
 ```
 
 `check` also compares `aoc.glsl`'s `CELL_HEIGHT` with `adjust-cell-height` in `config`: Ghostty passes shaders no cell size, so the Advent lights find the rows from the cursor, which keeps the font's height.

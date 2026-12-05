@@ -277,7 +277,6 @@ const vec3 MARKERS[MARKER_COUNT] = vec3[](
 const float MARK_FIT = 1.2; // how far off the line a pixel may be, in steps of 255
 const float MARK_MIN = 0.3; // coverage below which a marker and its theme color look alike
 
-
 // One texel, unfiltered. Ghostty's texel rows run the same way as its
 // fragment coordinates (checked live against texture() at texel centers).
 vec4 texel(vec2 p) {
@@ -288,7 +287,8 @@ vec4 texel(vec2 p) {
 // Marked coverage of the pixel P over its background B (both premultiplied,
 // as they come): rgb is the marker's color times its coverage, a the coverage;
 // zero where P is no blend of B and a marker. line[i] is marker i minus B,
-// over its length squared, set up once per pixel.
+// over its length squared, set up once per pixel. Keep ambiguous fits: they
+// let ordinary UI text glimmer in AoC. Acid rejects competing palette fits.
 vec4 marked(vec4 P, vec4 B, vec4 line[MARKER_COUNT]) {
     vec4 best = vec4(0.0);
     vec4 q = P - B;
@@ -361,7 +361,8 @@ float snowGlint(float y0, float fx, vec4 layer, const int reach) {
             if (distance(above.rgb + iBackgroundColor * (1.0 - above.a), iBackgroundColor) > 0.1) continue;
             float d = abs(fx - x);
             float fade = 1.0 - since / GLINT_TIME;
-            glint = max(glint, exp(-pow((d - GLINT_SPEED * since) / GLINT_BAND, 2.0)) * fade * fade
+            float offset = (d - GLINT_SPEED * since) / GLINT_BAND;
+            glint = max(glint, exp(-offset * offset) * fade * fade
                              + exp(-d / 6.0) * exp(-since * 8.0));
         }
     }
@@ -410,7 +411,8 @@ vec3 litText(vec2 fragCoord, float row, vec4 P) {
     } else {
         float x = fragCoord.x / iResolution.x + 0.3 * fragCoord.y / iResolution.y;
         float at = fract(iTime / GLINT_EVERY) * 1.8 - 0.4;
-        glint = exp(-pow((x - at) / GLINT_WIDTH, 2.0));
+        float offset = (x - at) / GLINT_WIDTH;
+        glint = exp(-offset * offset);
     }
     return m.rgb * (LIT_GAIN + GLINT_GAIN * glint);
 }
@@ -533,7 +535,7 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord)
             float reach = 1.0 - smoothstep(4.0, 5.0, d / radius.y);
             if (reach <= 0.0) continue;
             float free = (1.0 - covered(pos + vec2(0.0, grid.y), radius)) * reach;
-            float w = radius.x * (1.0 - 0.25 * smoothstep(0.0, -radius.y, q.y));
+            float w = radius.x * (1.0 - 0.25 * smoothstep(0.0, radius.y, -q.y));
             vec2 n = vec2(q.x / w, q.y / radius.y); // 1 on the outline
             float r = length(n);
             float bulb = 1.0 - smoothstep(1.0 - 0.5 / w, 1.0 + 0.7 / w, r);
@@ -592,7 +594,7 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord)
         pm = mix(pm, vec4(bulbs / max(lights, 1e-3), 1.0), lights);
     }
     light = clamp(light, 0.0, 1.0);
-    pm.rgb = min(pm.rgb + light, 1.0);
-    pm.a = max(pm.a, max(light.r, max(light.g, light.b)));
+    pm.rgb = clamp(pm.rgb + light, 0.0, 1.0);
+    pm.a = max(pm.a, max(pm.r, max(pm.g, pm.b)));
     fragColor = pm;
 }

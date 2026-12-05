@@ -32,17 +32,36 @@ const vec3[24] samples = {
   vec3(-2.8769733643574344, 3.9652268864187157, 0.20412414523193154)
   };
 
-// Screen pixels per point: 1 on a 1x monitor, 2 on Retina, so that sizes in
-// pixels (given for 1x) look the same on both. Ghostty does not say; the
-// cursor does, keeping the font's height: 1.32 em, 26.4 pixels at 1x for
-// font-size 20 (an underline, from its width: 0.6 em). Rounded, so the font a
-// step larger or smaller changes nothing; 2 while the cursor gives no size.
+// Ghostty 1.4 updates the style from terminal state but the rect from the
+// last rendered cursor glyph. During a mode switch they need not agree.
+// At font-size 20 a block is about 12 x 26.4 points. The FX page replaces
+// this calibration with its layout's cursor height at 1x.
 const float CURSOR_HEIGHT_1X = 26.4;
-float pixelScale() {
-    bool under = iCurrentCursorStyle == CURSORSTYLE_UNDERLINE;
-    float h = under ? iCurrentCursor.z * 2.2 : iCurrentCursor.w;
-    if (h < 8.0 || h > 300.0) return 2.0;
-    return max(1.0, floor(h / CURSOR_HEIGHT_1X + 0.5));
+bool fitsCursor(vec2 pixels, float scale) {
+  if (min(pixels.x, pixels.y) < 1.0) return false;
+  float height = CURSOR_HEIGHT_1X * scale;
+  float width = height / 2.2;
+  // Allow whole-pixel rounding even in a small preview. Its bar is 2px.
+  bool cellWidth = abs(pixels.x - width) <= max(0.5, width * 0.25) ||
+                   abs(pixels.x - 2.0 * width) <= max(0.5, width * 0.5);
+  bool fullHeight = abs(pixels.y - height) <= height * 0.265;
+  float thin = height * 0.15;
+  return (fullHeight && (cellWidth || pixels.x <= max(2.0, thin))) ||
+         (pixels.y <= max(1.0, thin) && cellWidth);
+}
+
+float bloomScale() {
+  bool one = fitsCursor(iCurrentCursor.zw, 1.0);
+  bool two = fitsCursor(iCurrentCursor.zw, 2.0);
+  if (one != two) return one ? 1.0 : 2.0;
+  // A 24px underline could cover two 1x cells or one 2x cell. Use the
+  // previous glyph on this surface to resolve it, or replace a missing rect.
+  one = fitsCursor(iPreviousCursor.zw, 1.0);
+  two = fitsCursor(iPreviousCursor.zw, 2.0);
+  if (one != two) return one ? 1.0 : 2.0;
+  // With neither glyph decisive Ghostty supplies no backing scale. Retain
+  // the normal single-cell Retina underline and the old startup default.
+  return 2.0;
 }
 
 float lum(vec4 c) {
@@ -59,7 +78,7 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
   // grain, copies of single strokes. So the spiral turns a quarter further for
   // each pixel of a 2x2 block, and the block shares its sums (through the
   // screen-space derivatives): 96 taps for the cost of 24, at any scale.
-  float ps = pixelScale();
+  float ps = bloomScale();
   vec2 step = vec2(1.414 * ps) / iResolution.xy;
   vec2 cell = mod(floor(fragCoord), 2.0);
   float turn = (cell.x + 2.0 * cell.y) * 1.5708;

@@ -133,16 +133,40 @@ bool isMarker(vec4 P) {
     return false;
 }
 
-// How well the best theme color explains q, a pixel minus its background B,
-// as a blend: the squared distance to its line, in steps of 255.
+float themeError(vec4 q, vec4 B, int i) {
+    vec4 t = vec4(THEMES[i] / 255.0, 1.0) - B;
+    float c = clamp(dot(q, t) / max(dot(t, t), 1e-6), 0.0, 1.0);
+    vec4 off = (q - c * t) * 255.0;
+    return dot(off, off);
+}
+
 float themeFit(vec4 q, vec4 B) {
     float fit = 1e9;
-    for (int i = 0; i < THEME_COUNT; i++) {
-        vec4 t = vec4(THEMES[i] / 255.0, 1.0) - B;
-        float c = clamp(dot(q, t) / max(dot(t, t), 1e-6), 0.0, 1.0);
-        vec4 off = (q - c * t) * 255.0;
-        fit = min(fit, dot(off, off));
-    }
+    for (int i = 0; i < THEME_COUNT; i++) fit = min(fit, themeError(q, B, i));
+    return fit;
+}
+
+// For black glass and Mocha's dark backgrounds, use a precomputed shortlist
+// of possible theme competitors. The vote still chooses B; alpha is unrestricted.
+bool darkMocha(vec4 B) {
+    vec3 b = B.rgb * 255.0;
+    return b.r >= 0.0 && b.r <= 48.0 && abs(b.g - b.r) <= 1.0 && abs(b.b - 1.5 * b.r) <= 1.0;
+}
+
+// Derivation (byte units; redo for changes to either palette or fit limits):
+// For each marker M, test B0=(k,k,1.5*k), k=0..48, against every theme T.
+// Keep T if distance from .3*(M-B0) to segment [0,T-B0] is <= 4.82 for any k.
+// Distance to that segment cannot decrease farther along the ray (it contains
+// the origin). Rounding b.r to k moves B by <= length(vec3(.5,1.5,1.75));
+// the difference c*(M-B)-s*(T-B) moves by <= 1.02 times that. Add 2*MARK_FIT
+// for the two fits' errors. A discarded theme thus cannot tie even in RGB alone.
+float darkThemeFit(vec4 q, vec4 B, int marker) {
+    if (marker == 0) return themeError(q, B, 8);  // green
+    if (marker == 2) return themeError(q, B, 12); // blue
+    if (marker == 3) return themeError(q, B, 7);  // yellow
+    // Text: text through surface1. Lavender: lavender, overlay0, surface2, surface1.
+    float fit = marker == 4 ? themeError(q, B, 13) : 1e9;
+    for (int i = marker == 4 ? 19 : 14; i <= 21; i++) fit = min(fit, themeError(q, B, i));
     return fit;
 }
 
@@ -150,21 +174,9 @@ float themeFit(vec4 q, vec4 B) {
 // color times its coverage, a the coverage; zero where P is no blend of B and
 // a marker. Ghostty blends a letter's edges into its background along a
 // straight line, so edges and thin strokes count as much as stems.
-// The lines from the background to each marker, and their scale for the
-// coverage, for the background markAt found last: markOver takes that same
-// background (a glow's taps use the B of the pixel they glow for), so they
-// are worked out once per markAt instead of once per tap.
-vec4 markLine[MARKER_COUNT];
-vec4 markScale[MARKER_COUNT];
-
-void markLines(vec4 B) {
-    for (int i = 0; i < MARKER_COUNT; i++) {
-        markLine[i] = vec4(MARKERS[i] / 255.0, 1.0) - B;
-        markScale[i] = markLine[i] / max(dot(markLine[i], markLine[i]), 1e-6);
-    }
-}
-
-vec4 markOver(vec4 P, vec4 B) {
+// Compute each line when needed rather than keeping ten vec4s live across
+// the full palette and neighbour searches.
+vec4 markOver(vec4 P, vec4 B, bool dark) {
     vec4 best = vec4(0.0);
     // the background itself, as most taps of a glow are: nothing to fit
     if (markSame(P, B)) return best;
@@ -172,34 +184,47 @@ vec4 markOver(vec4 P, vec4 B) {
     // over glass, alpha alone gives the coverage (markers are opaque)
     if (B.a < 0.999 && q.a < MARK_MIN * (1.0 - B.a)) return best;
     for (int i = 0; i < MARKER_COUNT; i++) {
-        vec4 d = markLine[i];
-        float c = dot(q, markScale[i]);
+        vec4 d = vec4(MARKERS[i] / 255.0, 1.0) - B;
+        float c = dot(q, d / max(dot(d, d), 1e-6));
         if (c < MARK_MIN || c > 1.02 || c <= best.a) continue;
         vec4 off = (q - c * d) * 255.0;
-        if (dot(off, off) >= MARK_FIT * MARK_FIT || themeFit(q, B) <= dot(off, off)) continue;
+        float error = dot(off, off);
+        if (error >= MARK_FIT * MARK_FIT) continue;
+        float fit = dark ? darkThemeFit(q, B, i) : themeFit(q, B);
+        if (fit <= error) continue;
         best = vec4(MARKERS[i] / 255.0 * min(c, 1.0), min(c, 1.0));
     }
     return best;
 }
 
-// Whether a pixel of a marker's own color lies within reach pixels of p:
+// Whether a pixel of a marker's own color lies within three pixels of p:
 // marked letters have solid stems, while a blend of two other colors (the
 // bottom edge of a tmux tab over the pane below, say) can pass for a marker's
 // edge but has none beside it. Nearest first, so stems return at once.
-bool markAnchored(vec2 p, int reach) {
-    for (int r = 0; r <= reach; r++) {
-        for (int y = -r; y <= r; y++) {
-            for (int x = -r; x <= r; x++) {
-                if (max(abs(x), abs(y)) != r) continue;
-                if (isMarker(markTexel(p + vec2(x, y)))) return true;
-            }
-        }
+const ivec2 STEM_OFFSETS[49] = ivec2[](
+    ivec2(0,0), ivec2(-1,0), ivec2(1,0), ivec2(0,-1), ivec2(0,1),
+    ivec2(-1,-1), ivec2(1,-1), ivec2(-1,1), ivec2(1,1),
+    ivec2(-2,0), ivec2(2,0), ivec2(0,-2), ivec2(0,2),
+    ivec2(-2,-1), ivec2(-2,1), ivec2(2,-1), ivec2(2,1),
+    ivec2(-1,-2), ivec2(1,-2), ivec2(-1,2), ivec2(1,2),
+    ivec2(-2,-2), ivec2(2,-2), ivec2(-2,2), ivec2(2,2),
+    ivec2(-3,0), ivec2(3,0), ivec2(0,-3), ivec2(0,3),
+    ivec2(-3,-1), ivec2(-3,1), ivec2(3,-1), ivec2(3,1),
+    ivec2(-1,-3), ivec2(1,-3), ivec2(-1,3), ivec2(1,3),
+    ivec2(-3,-2), ivec2(-3,2), ivec2(3,-2), ivec2(3,2),
+    ivec2(-2,-3), ivec2(2,-3), ivec2(-2,3), ivec2(2,3),
+    ivec2(-3,-3), ivec2(3,-3), ivec2(-3,3), ivec2(3,3)
+);
+
+bool markAnchored(vec2 p) {
+    for (int i = 0; i < 49; i++) {
+        if (isMarker(markTexel(p + vec2(STEM_OFFSETS[i])))) return true;
     }
     return false;
 }
 
-// Marked text at screen position p (in pixels, any fraction), as markOver,
-// and in B the background of the letters there: the color that most of the
+// Marked text at screen position p (in pixels, any fraction). Find the
+// background of the letters there: the color that most of the
 // pixels left and right of p show, markers left out (the glass, or the panel
 // an app paints). The most frequent one, not a majority: in dense text at 1x,
 // fewer than half of them can be background.
@@ -208,17 +233,15 @@ bool markAnchored(vec2 p, int reach) {
 // smooth edges: a filtered pixel of marked text is a blend of the marker and
 // B too. An edge too faint to tell from the theme color (below MARK_MIN)
 // counts when a pixel beside it is marked.
-vec4 markAt(vec2 p, out vec4 B) {
+vec4 markAt(vec2 p) {
     float row = iCurrentCursor.w > 0.0 ? iCurrentCursor.w : 24.0;
     vec2 px = 1.0 / iResolution.xy;
     vec4 P = texture(iChannel0, p * px);
     // Most of the screen is background: where the pixel and the two nearest
     // taps of the vote show the same color, and it is no marker, that is the
     // background, and nothing is marked here. Three reads instead of twelve.
-    B = P;
     if (markSame(P, markTexel(p + MARK_RING[0] * row)) && markSame(P, markTexel(p + MARK_RING[1] * row))
         && !isMarker(P)) {
-        markLines(B);
         return vec4(0.0);
     }
     // The vote, in one pass and three slots (Misra-Gries): a tap of a slot's
@@ -241,32 +264,34 @@ vec4 markAt(vec2 p, out vec4 B) {
         else if (n2 == 0) { k2 = k; c2 = t; n2 = 1; }
         else { n0--; n1--; n2--; }
     }
-    B = n0 >= n1 && n0 >= n2 ? c0 : (n1 >= n2 ? c1 : c2);
-    markLines(B);
+    vec4 B = n0 >= n1 && n0 >= n2 ? c0 : (n1 >= n2 ? c1 : c2);
     if (markSame(P, B)) return vec4(0.0);
-    vec4 m = markOver(P, B);
-    if (m.a > 0.0) return markAnchored(p, 3) ? m : vec4(0.0);
+    bool dark = darkMocha(B);
+    vec4 m = markOver(P, B, dark);
+    if (m.a > 0.0) return markAnchored(p) ? m : vec4(0.0);
     // a faint edge: how far P lies toward the marker of a marked neighbour.
     // Only a pixel near a marker's line at low coverage can be one, so
     // other text (most of it) skips reading the neighbours.
     vec4 q = P - B;
     bool faint = false;
     for (int i = 0; i < MARKER_COUNT; i++) {
-        float c = clamp(dot(q, markScale[i]), 0.0, MARK_MIN);
-        vec4 off = (q - c * markLine[i]) * 255.0;
+        vec4 d = vec4(MARKERS[i] / 255.0, 1.0) - B;
+        float c = clamp(dot(q, d / max(dot(d, d), 1e-6)), 0.0, MARK_MIN);
+        vec4 off = (q - c * d) * 255.0;
         faint = faint || (c > 0.0 && dot(off, off) < 4.0 * MARK_FIT * MARK_FIT);
     }
     if (!faint) return vec4(0.0);
     for (int i = 0; i < 4; i++) {
         vec2 o = vec2(i == 0 ? 1.0 : (i == 1 ? -1.0 : 0.0), i == 2 ? 1.0 : (i == 3 ? -1.0 : 0.0));
-        vec4 n = markOver(texture(iChannel0, (p + o) * px), B);
+        vec4 n = markOver(texture(iChannel0, (p + o) * px), B, dark);
         if (n.a <= 0.0) continue;
         vec4 d = vec4(n.rgb / n.a, 1.0) - B;
         float c = clamp(dot(q, d) / max(dot(d, d), 1e-6), 0.0, MARK_MIN);
         vec4 off = (q - c * d) * 255.0;
-        if (dot(off, off) < 4.0 * MARK_FIT * MARK_FIT && c > m.a && themeFit(q, B) > dot(off, off)) m = vec4(n.rgb / n.a * c, c);
+        float error = dot(off, off);
+        if (error < 4.0 * MARK_FIT * MARK_FIT && c > m.a && themeFit(q, B) > error) m = vec4(n.rgb / n.a * c, c);
     }
-    return m.a > 0.0 && markAnchored(p, 3) ? m : vec4(0.0);
+    return m.a > 0.0 && markAnchored(p) ? m : vec4(0.0);
 }
 // ---------- end of marked text ----------
 
@@ -323,8 +348,7 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord)
         mix(back.b, text.b, ink.b));
 
     // marked text: its own, faster rainbow
-    vec4 markBack;
-    float marked = ACCENTS ? markAt(wuv * res, markBack).a : 0.0;
+    float marked = ACCENTS ? markAt(wuv * res).a : 0.0;
     float markHue = fract(uv.x * MARK_BANDS - uv.y * 2.0 - t * MARK_HUE_SPEED + 0.15 * sin(t * 1.7 + uv.y * 30.0));
     // a slow, wide swell along them, as smooth as the plasma
     float shimmer = 0.15 * sin(t * 1.2 + uv.x * 6.0);

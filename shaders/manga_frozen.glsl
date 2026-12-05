@@ -163,8 +163,10 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord)
     vec4 newColor = vec4(fragColor);
 
     // Only show water flow effects if there was significant cursor movement
-    // Skip short moves (typing): require a jump of more than ~2 cell heights (height, since a bar cursor is thin)
-    float minJump = currentCursor.w * 2.0;
+    // Size the jump in font heights, never in underline strokes. The trail
+    // and blink samples still follow the rectangles Ghostty actually drew.
+    float height = iCurrentCursorStyle == CURSORSTYLE_UNDERLINE ? currentCursor.z * 2.2 : currentCursor.w;
+    float minJump = height * 2.0;
     if (moveDistance > minJump && progress < 1.0) {
         float seed = mod(iTimeCursorChange, 600.0); // small: big times lose float precision
 
@@ -207,8 +209,8 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord)
         float invertedVertexFactor = 1.0 - vertexFactor;
         vec2 v0 = vec2(currentCursor.x + currentCursor.z * vertexFactor, currentCursor.y - currentCursor.w);
         vec2 v1 = vec2(currentCursor.x + currentCursor.z * invertedVertexFactor, currentCursor.y);
-        vec2 v2 = vec2(previousCursor.x + currentCursor.z * invertedVertexFactor, previousCursor.y);
-        vec2 v3 = vec2(previousCursor.x + currentCursor.z * vertexFactor, previousCursor.y - previousCursor.w);
+        vec2 v2 = vec2(previousCursor.x + previousCursor.z * invertedVertexFactor, previousCursor.y);
+        vec2 v3 = vec2(previousCursor.x + previousCursor.z * vertexFactor, previousCursor.y - previousCursor.w);
         float sdfTrail = getSdfParallelogram(vu, v0, v1, v2, v3);
 
         float blazeProgress = age / BLAZE_DURATION;
@@ -227,6 +229,12 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord)
     // Gentle blue glow, only outside the cursor; Ghostty draws the cursor itself, so the glyph under it stays readable.
     // It follows how lit the cursor cell actually is, so it blinks along with
     // apps that blink their own cursor (OpenCode) instead of glowing around a dark cell.
+    // Inside there is no glow; beyond this distance even fully lit glow adds
+    // less than half an 8-bit step. Keep any trail already drawn there.
+    if (sdfCurrentCursor < 0.0 || sdfCurrentCursor > log(102.0) / 40.0) {
+        fragColor = newColor;
+        return;
+    }
     vec4 cp = iCurrentCursor;
     vec2 cellCenter = cp.xy + vec2(cp.z, -cp.w) * 0.5;
     float litRange = max(distance(iCursorColor, iBackgroundColor), 0.2);

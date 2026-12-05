@@ -76,7 +76,8 @@ def marker_mismatches():
     aoc.glsl must have them; other presets may.
     """
     problems = []
-    for path in sorted((SHADERS / "fx").glob("*.glsl")):
+    # Some presets classify stems in their cursor stage before sampling the halo.
+    for path in sorted((SHADERS / "fx").rglob("*.glsl")):
         rows = re.findall(
             r"vec3\(([\d.]+), ([\d.]+), ([\d.]+)\),? // #([0-9a-f]{6}) = \w+ #([0-9a-f]{6})",
             path.read_text(),
@@ -191,6 +192,25 @@ def stages(preset):
     return [fx / cursor for cursor in cursors] + [effect]
 
 
+def without_accents(source):
+    return re.sub(
+        r"^const bool ACCENTS = true;",
+        "const bool ACCENTS = false;",
+        source,
+        flags=re.M,
+    )
+
+
+def stage_sources(paths, effect_text=None):
+    """Use the final stage's ACCENTS setting for its paired cursors, also for variants."""
+    effect = paths[-1].read_text() if effect_text is None else effect_text
+    plain = re.search(r"^const bool ACCENTS = false;", effect, re.M)
+    for cursor in paths[:-1]:
+        source = cursor.read_text()
+        yield cursor, without_accents(source) if plain else source
+    yield paths[-1], effect
+
+
 def synthetic(args, scale=1):
     """A synthetic macOS terminal and the uniforms that go with it, at a pixel scale."""
     from PIL import Image, ImageDraw, ImageFont
@@ -253,18 +273,18 @@ def synthetic(args, scale=1):
 class Chain:
     """A preset's stages compiled for one image size; each stage renders into its own texture."""
 
-    def __init__(self, ctx, paths, size, values):
+    def __init__(self, ctx, paths, size, values, effect_text=None):
         # Full-screen triangle, no vertex buffer.
         vertex = """#version 410 core
         void main() { vec2 p = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2);
                       gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0); }"""
         self.passes = []
-        for path in paths:
+        for _, stage in stage_sources(paths, effect_text):
             # macOS OpenGL stops at GLSL 4.1. Translate only array initializer syntax for the preview.
             source = re.sub(
                 r"const vec3\[(\d+)\] (\w+) = \{(.*?)\};",
                 r"const vec3 \2[\1] = vec3[\1](\3);",
-                path.read_text(),
+                stage,
                 flags=re.S,
             )
             program = ctx.program(
@@ -285,11 +305,17 @@ class Chain:
                 )
             )
 
-    def render(self, source, time=None):
+    def render(self, source, time=None, cursor_age=None):
         texture = source
         for program, array, output, framebuffer in self.passes:
             if time is not None and "iTime" in program:
                 program["iTime"].value = time
+            if (
+                time is not None
+                and cursor_age is not None
+                and "iTimeCursorChange" in program
+            ):
+                program["iTimeCursorChange"].value = time - cursor_age
             texture.use(0)
             framebuffer.use()
             array.render(vertices=3)
@@ -523,32 +549,25 @@ def page(args):
         effects=effects,
         runs=runs,
     )
+
     # effects off still runs the default cursor shader, the baseline every effect adds to
-    chains = {
-        "off": dict(
-            stages=[webgl_source(stage) for stage in stages("off")],
-            cursor=cursor_config(),
+    def page_chain(paths, cursor, effect_text=None):
+        return dict(
+            stages=[
+                webgl_source(path, source)
+                for path, source in stage_sources(paths, effect_text)
+            ],
+            cursor=cursor,
         )
-    }
+
+    chains = {"off": page_chain(stages("off"), cursor_config())}
     for e in effects:
-        path = SHADERS / "fx" / (e["key"] + ".glsl")
-        chains[e["key"]] = dict(
-            stages=[webgl_source(stage) for stage in stages(e["key"])],
-            cursor=cursor_config(path.read_text()),
-        )
+        paths = stages(e["key"])
+        source = paths[-1].read_text()
+        cursor = cursor_config(source)
+        chains[e["key"]] = page_chain(paths, cursor, source)
         if e["accents"]:
-            # without accents: "~" after the key
-            plain = re.sub(
-                r"^const bool ACCENTS = true;",
-                "const bool ACCENTS = false;",
-                path.read_text(),
-                flags=re.M,
-            )
-            chains[e["key"] + "~"] = dict(
-                stages=[webgl_source(stage) for stage in stages(e["key"])[:-1]]
-                + [webgl_source(path, plain)],
-                cursor=chains[e["key"]]["cursor"],
-            )
+            chains[e["key"] + "~"] = page_chain(paths, cursor, without_accents(source))
     template = (Path(__file__).parent / "fx-page.html").read_text()
     html = template.replace("/*DATA*/null", json.dumps(data)).replace(
         "/*CHAINS*/null", json.dumps(chains).replace("</", "<\\/")
@@ -583,7 +602,7 @@ def headers(args):
             e = r["extra"][preset]
             parts.append(
                 f"{place[r['display']]} {watts(e['plain'])}"
-                + (f", with accents {watts(e["acc"])}" if "acc" in e else "")
+                + (f", with accents {watts(e['acc'])}" if "acc" in e else "")
             )
         lines = (
             f"// Power (GPU over effects off; {machine}, {when}; see fx/README.md, Battery cost):\n"
@@ -632,21 +651,15 @@ def bench(args):
     presets = args.presets or ["off"] + available()
     width, height = image.size
     print(f"{width}x{height} px; median GPU time of {args.frames} frames")
-    for i, preset in enumerate(presets):
-        # a variant ("aoc:GLOW=false") runs from a temporary copy beside its original
+    for preset in presets:
         key, text = variant(preset)
-        temp = SHADERS / "fx" / f"zz-bench-{i}.glsl"
-        if text:
-            temp.write_text(text)
-        try:
-            chain = Chain(ctx, stages(temp.stem if text else key), image.size, values)
-        finally:
-            temp.unlink(missing_ok=True)
+        paths = stages(key.partition(":")[0])
+        chain = Chain(ctx, paths, image.size, values, text)
         times = []
         for frame in range(args.frames + 5):
             query = ctx.query(time=True)
             with query:
-                chain.render(source, args.time + frame / 60)
+                chain.render(source, args.time + frame / 60, cursor_age=args.age)
             # Read a pixel of every frame: a frame nobody reads may be skipped
             # by the driver, and then measures as nearly free.
             chain.passes[-1][3].read(viewport=(frame % width, 0, 1, 1))

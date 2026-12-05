@@ -281,7 +281,8 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
         // picture), but not the tape's wobble; "PLAY ▶" stays where it is
         vec2 q = tube * iResolution.xy;
         vec2 m = fract(tube + vec2(0.0, jump_offset)) * iResolution.xy;
-        float row = iCurrentCursor.w > 0.0 ? iCurrentCursor.w : 24.0;
+        float height = iCurrentCursorStyle == CURSORSTYLE_UNDERLINE ? iCurrentCursor.z * 2.2 : iCurrentCursor.w;
+        float row = height > 0.0 ? height : 24.0;
         float shift = max(1.0, floor(row * 0.08 + 0.5));
         // on and beside the letters, the pixels as Ghostty drew them, edges
         // and all, sharp over the tape; their shadow where such a pixel is

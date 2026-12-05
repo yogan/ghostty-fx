@@ -1,16 +1,11 @@
-// ghostty-fx cursor: gold stars (Advent of Code)
-// Every move earns a star or two: small gold stars pop out of the top of the
-// cell the cursor lands on, tumble up and fall back with a little gravity, twinkling as
-// they fade. Typing gives one or two small ones, other moves a handful, and
-// long jumps also leave a trail of sparkles along the way, lit one after the
-// other from the old position to the new one. The cell itself stays as drawn,
-// so the letter under the cursor stays readable. Runs before Advent of Code,
-// which adds its glow to the stars.
+// ghostty-fx cursor: gold stars with a short typing wake (Advent of Code)
+// A spark settles over the cell just left. On forward steps, infer up to two
+// fading sparks over adjacent letters: Ghostty supplies only one previous
+// rectangle, not a keystroke history. Jumps keep their original star flight.
 
 const float DURATION = 0.85; // seconds a star lives
 const float TYPING_DURATION = 0.5; // for the small typing stars
 const int BURST = 6; // stars on a move
-const int TYPING_BURST = 2; // stars while typing
 const float SPEED = 5.0; // initial speed, in cell heights per second
 const float GRAVITY = 14.0; // in cell heights per second squared (y grows downward)
 const float SIZE = 0.3; // star radius, in cell heights
@@ -51,6 +46,60 @@ float sparkle(vec2 d, float size) {
     return exp(-a.x * 6.0) * exp(-a.y * 0.9) + exp(-a.y * 6.0) * exp(-a.x * 0.9);
 }
 
+// Vertical contrast inside the cell suggests ink. A flat background or
+// straight pane divider should not carry the inferred part of the wake.
+bool hasInk(vec2 centerTop, float width, float height) {
+    for (int i = -1; i <= 1; i++) {
+        vec2 probe = centerTop + vec2(float(i) * width * 0.19, 0.07 * height);
+        vec4 top = texture(iChannel0, probe / iResolution.xy);
+        for (int j = 1; j <= 2; j++) {
+            vec4 ink = texture(iChannel0, (probe + vec2(0.0, height * 0.27 * float(j))) / iResolution.xy);
+            if (distance(ink, top) > 0.12) return true;
+        }
+    }
+    return false;
+}
+
+vec3 typingWake(vec2 pixel, vec4 c, vec4 p, float height, float t) {
+    if (t >= TYPING_DURATION) return vec3(0.0);
+    float stepX = c.x - p.x;
+    float nominalWidth = iCurrentCursorStyle == CURSORSTYLE_BAR ? height / 2.2 : c.z;
+    float steps = max(1.0, floor(abs(stepX) / nominalWidth + 0.5));
+    float width = abs(stepX) / steps;
+    float behind = (c.x + 0.5 * width - pixel.x) * sign(stepX) / width;
+    int slot = int(floor(behind + 0.5)); // 1 is the most recently crossed cell
+    float top = c.y - height;
+    // Allow the center to wander just beyond the line, with room for its halo.
+    float overhang = 0.18 * height;
+    float padding = overhang + 0.145 * height + 0.5 * width;
+    if (slot < 1 || slot > 3 || pixel.y < top - padding || pixel.y > c.y + padding) return vec3(0.0);
+    // On retreat the erased cells may already be blank. Use only the observed span.
+    if (stepX < 0.0 && float(slot) > steps) return vec3(0.0);
+    vec2 origin = vec2(c.x + 0.5 * width, top);
+    float stride = sign(stepX) * width;
+    for (int i = 1; i <= 3; i++) {
+        if (i > slot || float(slot) <= steps) break;
+        if (!hasInk(origin - vec2(float(i) * stride, 0.0), width, height)) return vec3(0.0);
+    }
+    vec2 anchor = origin - vec2(float(slot) * stride, 0.0);
+    // Seed by screen cell so overlapping stars keep their shape on the next key.
+    float variation = hash(floor(anchor + 0.5));
+    float age = (t + 0.105 * float(slot - 1)) / TYPING_DURATION;
+    if (age >= 1.0) return vec3(0.0);
+    float initialRadius = min(width * 0.31, height * 0.145);
+    // Keep each center tied to its cell, including stars between the lines,
+    // so the next keystroke doesn't move the stars that are still fading.
+    float spread = hash(floor(anchor + 0.5) + vec2(29.0, 13.0));
+    float y = mix(-overhang, height + overhang, spread);
+    vec2 pos = anchor + vec2((variation - 0.5) * width * 0.15, y);
+    float radius = initialRadius * (1.0 - 0.3 * age);
+    vec2 q = pixel - pos;
+    float d = sdStar5(vec2(q.x, -q.y), radius, 0.45);
+    float shape = 1.0 - smoothstep(-0.45, 0.65, d);
+    shape += 0.24 * exp(-max(d, 0.0) / (0.07 * width));
+    return GOLD * shape * pow(1.0 - age, 1.3) * (0.9 + 0.1 * sin(age * 20.0 + variation));
+}
+
 void mainImage(out vec4 fragColor, in vec2 fragCoord)
 {
     fragColor = texture(iChannel0, fragCoord / iResolution.xy);
@@ -67,27 +116,32 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord)
     // the cursor cell itself stays as the terminal drew it
     if (sdBox(fragCoord, cc, c.zw * 0.5) < 0.0) return;
 
-    float cell = c.w;
+    // The mask above uses the real stroke. The burst launches from the top
+    // of the character and travels in font heights, including for an underline.
+    float cell = iCurrentCursorStyle == CURSORSTYLE_UNDERLINE ? c.z * 2.2 : c.w;
+    vec2 launch = vec2(cc.x, c.y - cell);
     float seed = mod(iTimeCursorChange, 600.0);
     bool typing = abs(move.y) < 0.5 && abs(move.x) < cell * 1.5;
-    int count = typing ? TYPING_BURST : BURST;
-    float life = typing ? TYPING_DURATION : DURATION;
-    float size = SIZE * cell * (typing ? 0.6 : 1.0);
-    float speed = SPEED * cell * (typing ? 0.6 : 1.0);
+    float size = SIZE * cell;
+    float speed = SPEED * cell;
 
     vec3 light = vec3(0.0);
+    if (typing) {
+        if (iCurrentCursorStyle != iPreviousCursorStyle || any(notEqual(c.zw, p.zw)) || abs(c.x - p.x) < 0.5) return;
+        light = typingWake(fragCoord, c, p, cell, t);
+        if (light.r == 0.0) return;
+    }
     // how far any star can be from the top of the cell by now, plus its size
     // and halo: pixels beyond that skip the burst without computing a star
     float reach = 1.2 * speed * t + 0.5 * GRAVITY * cell * t * t + 1.1 * size + 16.0;
-    if (t < life && distance(fragCoord, cc - vec2(0.0, cell * 0.5)) < reach) {
-        float k = t / life;
+    if (!typing && t < DURATION && distance(fragCoord, launch) < reach) {
+        float k = t / DURATION;
         for (int i = 0; i < BURST; i++) {
-            if (i >= count) break;
             vec2 h = vec2(float(i), seed);
             // fan out upward (negative y), a little sideways
-            float a = mix(-1.1, 1.1, (float(i) + hash(h)) / float(count));
+            float a = mix(-1.1, 1.1, (float(i) + hash(h)) / float(BURST));
             vec2 v = vec2(sin(a), -cos(a)) * speed * mix(0.6, 1.2, hash(h + 3.1));
-            vec2 pos = cc - vec2(0.0, cell * 0.5) + v * t + vec2(0.0, 0.5 * GRAVITY * cell * t * t);
+            vec2 pos = launch + v * t + vec2(0.0, 0.5 * GRAVITY * cell * t * t);
             float r = size * mix(0.7, 1.1, hash(h + 7.3)) * (1.0 - 0.4 * k);
             // the star lies within r of pos, and its halo is below half a
             // level of 255 farther than 16 pixels out: skip it there

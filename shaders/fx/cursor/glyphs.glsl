@@ -37,6 +37,7 @@ const float IMPACT_SPEED = 30.0; // how fast the ring spreads, in cells per seco
 const float HOLD = 0.12; // seconds a glyph stays put before it starts to fall
 const float RAIN_SPEED = 5.0; // rows per second (each stream a bit different)
 const float CELL_ASPECT = 0.43; // cell width / height of the font, for a bar cursor
+const float CELL_HEIGHT = 1.08; // adjust-cell-height in config, as in aoc.glsl
 const float NEW_BRIGHT = 4.0; // new streams start this much brighter than the background rain
 const float NEW_SETTLE = 1.0; // seconds until they're as faint as the background rain
 const float NEW_LIFE = 2.5; // seconds until they're gone
@@ -171,7 +172,7 @@ void addGlyph(inout vec4 color, float a) {
     color.a = max(max(color.a, a), max(color.r, max(color.g, color.b)));
 }
 
-void mainImage(out vec4 fragColor, in vec2 fragCoord)
+void drawCursor(out vec4 fragColor, in vec2 fragCoord)
 {
     fragColor = texture(iChannel0, fragCoord / iResolution.xy);
 
@@ -179,15 +180,11 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord)
     vec4 p = iPreviousCursor;
     if (c.w <= 0.0) return; // no cell height for the background grid yet
 
-    // the terminal's cell grid, aligned to the cursor cell (which spans
-    // c.y - c.w .. c.y in Ghostty's coordinates)
     // Ghostty reports the glyph rectangle: an underline has the cell's
     // width but not its height; a bar has the height but not the width.
-    float ch = iCurrentCursorStyle == CURSORSTYLE_UNDERLINE ? max(c.w, c.z / CELL_ASPECT) : c.w;
+    bool under = iCurrentCursorStyle == CURSORSTYLE_UNDERLINE;
+    float ch = under ? max(c.w, c.z / CELL_ASPECT) : c.w;
     float cw = c.z > ch * 0.3 ? c.z : ch * CELL_ASPECT;
-    vec2 size = vec2(cw, ch);
-    vec2 origin = vec2(c.x, c.y - ch);
-    vec2 id = floor((fragCoord - origin) / size); // relative to the cursor cell
     float time = mod(iTime, 600.0);
 
     // background rain on its own grid: anchored at the window's top-left and
@@ -210,6 +207,13 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord)
     if (iCursorVisible == 0 || c.z <= 0.0 || min(p.z, p.w) <= 0.0 || t < 0.0) return;
     if (t > NEW_LIFE + DRIP_DELAY + HOLD + RAIN_RADIUS / IMPACT_SPEED + LINE_STAGGER) return;
     if (distance(c.xy, p.xy) < 0.5) return;
+    // Blocks and bars are centered in padded rows; an underline's bottom
+    // approximates the row bottom. Keep the independent ambient grid above.
+    float fontHeight = under ? c.z * 2.2 : c.w;
+    float row = floor(fontHeight * CELL_HEIGHT + 0.5);
+    vec2 size = vec2(cw, max(row, 1.0));
+    vec2 origin = vec2(c.x, c.y - (under ? size.y : 0.5 * (size.y + fontHeight)));
+    vec2 id = floor((fragCoord - origin) / size);
     vec2 prevId = floor((p.xy + vec2(p.z, -p.w) * 0.5 - origin) / size);
     bool onCursor = all(equal(id, vec2(0.0)));
 
@@ -272,4 +276,40 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord)
     vec2 cellOnScreen = floor((origin + (id + 0.5) * size) / size);
     float a = clamp(cellGlyph(gp, cellOnScreen, time) * bright * STRENGTH, 0.0, 1.0);
     addGlyph(fragColor, a);
+}
+
+// Tag marked stems after drawing the cursor so every glow tap needs only one comparison.
+const int MARKER_COUNT = 5;
+const vec3 MARKERS[MARKER_COUNT] = vec3[](
+    vec3(178.86, 225.31, 172.27), // #a6e3a7 = green #a6e3a1: tmux session, Claude's cost and context
+    vec3(206.64, 213.71, 246.93), // #cdd6fa = text #cdd6f4: tmux's active tab, fish commands
+    vec3(145.85, 178.78, 238.74), // #89b4f4 = blue #89b4fa: nvim functions
+    vec3(245.12, 226.81, 186.16), // #f9e2b5 = yellow #f9e2af: nvim types
+    vec3(182.47, 189.70, 242.92)  // #b4bef8 = lavender #b4befe: Claude's project directory
+);
+
+// A color as one number, its channels rounded to steps of 255.
+uint markKey(vec4 c) {
+    uvec4 u = uvec4(clamp(c, 0.0, 1.0) * 255.0 + 0.5);
+    return u.r | (u.g << 8) | (u.b << 16) | (u.a << 24);
+}
+
+// Whether a pixel is a marker's own color: fully covered by marked text.
+bool isMarker(vec4 P) {
+    if (P.a < 0.999) return false; // markers are opaque, glass is not
+    uint k = markKey(P); // a key compare is cheaper than a color compare
+    for (int i = 0; i < MARKER_COUNT; i++) {
+        if (k == markKey(vec4(MARKERS[i] / 255.0, 1.0))) return true;
+    }
+    return false;
+}
+
+const bool ACCENTS = true;
+void mainImage(out vec4 color, in vec2 fragCoord) {
+    drawCursor(color, fragCoord);
+    if (!ACCENTS) return; // Plain Matrix consumes the original coverage.
+    // Reserve 255 for marked stems. Preserve RGB and all other alpha values;
+    // an unmarked opaque texel loses one alpha level in this intermediate only.
+    if (!isMarker(floor(clamp(color, 0.0, 1.0) * 255.0 + 0.5) / 255.0))
+        color.a = min(color.a, 254.0 / 255.0);
 }

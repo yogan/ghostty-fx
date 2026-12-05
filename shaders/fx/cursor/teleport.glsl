@@ -60,16 +60,20 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord)
     vec4 c = iCurrentCursor;
     vec4 p = iPreviousCursor;
     if (iCursorVisible == 0 || min(c.z, c.w) <= 0.0 || min(p.z, p.w) <= 0.0 || t < 0.0 || t >= DURATION) return;
-    vec2 cc = c.xy + vec2(c.z, -c.w) * 0.5;
-    vec2 pc = p.xy + vec2(p.z, -p.w) * 0.5;
+    // An underline is cell-wide but only a stroke tall. Use the font height
+    // inferred from its width, including when leaving an underline behind.
+    float height = iCurrentCursorStyle == CURSORSTYLE_UNDERLINE ? c.z * 2.2 : c.w;
+    float oldHeight = iPreviousCursorStyle == CURSORSTYLE_UNDERLINE ? p.z * 2.2 : p.w;
+    vec2 cc = c.xy + vec2(c.z, -height) * 0.5;
+    vec2 pc = p.xy + vec2(p.z, -oldHeight) * 0.5;
     float jump = distance(cc, pc);
     if (jump < 0.5) return;
 
     vec3 col = iCurrentCursorColor.rgb;
     float a = 0.0;
-    vec2 cellHalf = vec2(max(c.z, c.w * 0.5), c.w) * 0.5; // a bar cursor still gets a cell
+    vec2 cellHalf = vec2(max(c.z, c.w * 0.5), height) * 0.5; // a bar cursor still gets a cell
 
-    if (jump < c.w * 2.0) {
+    if (jump < height * 2.0) {
         // typing: a quick soft glow around the new cell, fading out
         if (t > SHIMMER_DURATION) return;
         float k = 1.0 - t / SHIMMER_DURATION;
@@ -81,11 +85,12 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord)
 
         // old place: dissolve, fewer sparkles over time, drifting up (Ghostty's
         // y axis points down on macOS)
-        vec2 drift = vec2(0.0, -k * c.w * 0.8);
-        a = max(a, sparkles(fragCoord - drift, pc, cellHalf * (1.0 + k), 0.6 * (1.0 - k)) * (1.0 - k));
+        vec2 drift = vec2(0.0, -k * oldHeight * 0.8);
+        vec2 oldHalf = vec2(max(p.z, p.w * 0.5), oldHeight) * 0.5;
+        a = max(a, sparkles(fragCoord - drift, pc, oldHalf * (1.0 + k), 0.6 * (1.0 - k)) * (1.0 - k));
 
         // new place: a column of light collapsing onto the cell
-        float h = mix(BEAM_HEIGHT, 0.5, k) * c.w;
+        float h = mix(BEAM_HEIGHT, 0.5, k) * height;
         float ps = pixelScale();
         float beam = 1.0 - smoothstep(0.0, 2.0 * ps, sdBox(fragCoord, cc, vec2(cellHalf.x * 0.8, h)));
         beam *= 0.35 * (1.0 - k) * (0.6 + 0.4 * sin(fragCoord.y * 0.8 / ps + mod(iTime, 600.0) * 30.0));

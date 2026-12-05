@@ -82,7 +82,7 @@ const vec3[24] samples = {
 // while apps that paint their own background (OpenCode, nvim) look lit.
 vec4 screen(vec2 uv) {
     vec4 c = texture(iChannel0, uv);
-    return vec4(c.rgb + iBackgroundColor * (1.0 - c.a), 1.0);
+    return vec4(c.rgb, 1.0);
 }
 
 // Smooth random value in [-1, 1] over time, for an irregular flicker. The
@@ -117,34 +117,15 @@ float lum(vec3 c) {
 // their soft edges takes a dozen and a fit to every theme color (as aoc.glsl
 // does).
 const bool ACCENTS = true;
-const int MARKER_COUNT = 5;
-const vec3 MARKERS[MARKER_COUNT] = vec3[](
-    vec3(178.86, 225.31, 172.27), // #a6e3a7 = green #a6e3a1: tmux session, Claude's cost and context
-    vec3(206.64, 213.71, 246.93), // #cdd6fa = text #cdd6f4: tmux's active tab, fish commands
-    vec3(145.85, 178.78, 238.74), // #89b4f4 = blue #89b4fa: nvim functions
-    vec3(245.12, 226.81, 186.16), // #f9e2b5 = yellow #f9e2af: nvim types
-    vec3(182.47, 189.70, 242.92)  // #b4bef8 = lavender #b4befe: Claude's project directory
-);
 // One pixel of the screen, unfiltered, as Ghostty drew it (premultiplied).
 vec4 markTexel(vec2 p) {
     ivec2 size = ivec2(iResolution.xy) - 1;
     return texelFetch(iChannel0, clamp(ivec2(floor(p)), ivec2(0), size), 0);
 }
 
-// A color as one number, its channels rounded to steps of 255.
-uint markKey(vec4 c) {
-    uvec4 u = uvec4(clamp(c, 0.0, 1.0) * 255.0 + 0.5);
-    return u.r | (u.g << 8) | (u.b << 16) | (u.a << 24);
-}
-
-// Whether a pixel is a marker's own color: fully covered by marked text.
-bool isMarker(vec4 P) {
-    if (P.a < 0.999) return false; // markers are opaque, glass is not
-    uint k = markKey(P); // a key compare is cheaper than a color compare
-    for (int i = 0; i < MARKER_COUNT; i++) {
-        if (k == markKey(vec4(MARKERS[i] / 255.0, 1.0))) return true;
-    }
-    return false;
+// The preceding cursor stage tagged exact stems in its unfiltered alpha.
+bool isMarker(vec4 pixel) {
+    return pixel.a > 0.999;
 }
 
 // Whether p (in pixels) is on marked text or beside it: a marker's own color
@@ -216,7 +197,7 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord)
     float glow = 0.0;
     for (int i = 0; i < 24; i++) {
         vec4 raw = texture(iChannel0, uv + samples[i].xy * stepUV);
-        float sl = lum(raw.rgb + iBackgroundColor * (1.0 - raw.a));
+        float sl = lum(raw.rgb);
         if (sl > BLOOM_THRESHOLD) glow += sl * samples[i].z;
     }
     l += glow * BLOOM_STRENGTH;
@@ -266,7 +247,7 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord)
     // 0 and 1, from 0.19) than over the glass or nvim's base (0.12), as added
     // light there washes the gaps between strokes out instead of glowing.
     vec4 src0 = markTexel(uv * iResolution.xy); // this pixel, the panel where it is no text
-    float panel = 1.0 - smoothstep(0.13, 0.18, lum(src0.rgb + iBackgroundColor * (1.0 - src0.a)));
+    float panel = 1.0 - smoothstep(0.13, 0.18, lum(src0.rgb));
     markGlow *= (1.0 - marked) * mix(0.1, 1.0, panel);
     float lm = mix(l, markKnee(l), marked);
     vec3 lit = SCREEN + mix(AMBER, AMBER_BRIGHT, marked) * lm + AMBER_BRIGHT * markGlow * MARK_BLOOM;
