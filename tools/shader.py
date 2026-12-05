@@ -7,7 +7,6 @@ import subprocess
 import sys
 import tempfile
 
-
 SHADERS = Path(__file__).resolve().parents[1] / "shaders"
 # Ghostty 1.4 shader inputs. Standalone uniforms suffice for both syntax checks and GL previews.
 HEADER = """
@@ -43,8 +42,10 @@ def cell_height_mismatch():
         return f"config: adjust-cell-height = {value} is in pixels; aoc.glsl's CELL_HEIGHT needs a percentage"
     expected = 1 + (float(value[:-1]) / 100 if value else 0)
     if abs(float(const[1]) - expected) > 1e-6:
-        return (f"aoc.glsl: CELL_HEIGHT = {const[1]}, but config's adjust-cell-height = "
-                f"{value or 'unset'} needs {expected:g}")
+        return (
+            f"aoc.glsl: CELL_HEIGHT = {const[1]}, but config's adjust-cell-height = "
+            f"{value or 'unset'} needs {expected:g}"
+        )
     return None
 
 
@@ -63,7 +64,7 @@ def display_p3(hex_color):
         [0.0331941, 0.9668058, 0.0],
         [0.0170827, 0.0723974, 0.9105199],
     ]
-    rgb = [linear(int(hex_color[i:i + 2], 16) / 255) for i in (0, 2, 4)]
+    rgb = [linear(int(hex_color[i : i + 2], 16) / 255) for i in (0, 2, 4)]
     return [encode(sum(m * c for m, c in zip(row, rgb))) for row in srgb_to_p3]
 
 
@@ -77,32 +78,43 @@ def marker_mismatches():
     problems = []
     for path in sorted((SHADERS / "fx").glob("*.glsl")):
         rows = re.findall(
-            r"vec3\(([\d.]+), ([\d.]+), ([\d.]+)\),? // #([0-9a-f]{6}) = \w+ #([0-9a-f]{6})", path.read_text()
+            r"vec3\(([\d.]+), ([\d.]+), ([\d.]+)\),? // #([0-9a-f]{6}) = \w+ #([0-9a-f]{6})",
+            path.read_text(),
         )
         if not rows and path.name == "aoc.glsl":
             problems.append("aoc.glsl: no glow markers found")
         # the theme colors some presets keep beside them, to tell their blends apart
         for *table, theme in re.findall(
-            r"vec3\(([\d.]+), ([\d.]+), ([\d.]+)\),? // #([0-9a-f]{6}) \w+$", path.read_text(), re.M
+            r"vec3\(([\d.]+), ([\d.]+), ([\d.]+)\),? // #([0-9a-f]{6}) \w+$",
+            path.read_text(),
+            re.M,
         ):
             p3 = display_p3(theme)
             if any(abs(float(t) - c) > 0.01 for t, c in zip(table, p3)):
                 shown = ", ".join(f"{c:.2f}" for c in p3)
-                problems.append(f"{path.name}: #{theme} arrives as ({shown}), the table says ({', '.join(table)})")
+                problems.append(
+                    f"{path.name}: #{theme} arrives as ({shown}), the table says ({', '.join(table)})"
+                )
         for *table, marker, theme in rows:
             p3 = display_p3(marker)
             if any(abs(float(t) - c) > 0.01 for t, c in zip(table, p3)):
                 shown = ", ".join(f"{c:.2f}" for c in p3)
-                problems.append(f"{path.name}: #{marker} arrives as ({shown}), the table says ({', '.join(table)})")
+                problems.append(
+                    f"{path.name}: #{marker} arrives as ({shown}), the table says ({', '.join(table)})"
+                )
             apart = max(abs(c - t) for c, t in zip(p3, display_p3(theme)))
             if apart < 4:
-                problems.append(f"{path.name}: #{marker} is only {apart:.1f} steps from #{theme}; it needs 4")
+                problems.append(
+                    f"{path.name}: #{marker} is only {apart:.1f} steps from #{theme}; it needs 4"
+                )
     return problems
 
 
 def font_size():
     """config's font-size, in points (Ghostty's default: 13)."""
-    size = re.findall(r"^\s*font-size\s*=\s*([0-9.]+)", (SHADERS.parent / "config").read_text(), re.M)
+    size = re.findall(
+        r"^\s*font-size\s*=\s*([0-9.]+)", (SHADERS.parent / "config").read_text(), re.M
+    )
     return float(size[-1]) if size else 13.0
 
 
@@ -110,7 +122,10 @@ def scale_mismatches():
     """Every shader with pixelScale() has the same one, and its CURSOR_HEIGHT_1X
     is the cursor's height at config's font-size (1.32 em, the default font's)."""
     want = round(1.32 * font_size(), 1)
-    pattern = re.compile(r"^const float CURSOR_HEIGHT_1X = [0-9.]+;\nfloat pixelScale\(\) \{\n.*?^\}\n", re.M | re.S)
+    pattern = re.compile(
+        r"^const float CURSOR_HEIGHT_1X = [0-9.]+;\nfloat pixelScale\(\) \{\n.*?^\}\n",
+        re.M | re.S,
+    )
     copies = {}
     for path in sorted(SHADERS.rglob("*.glsl")):
         text = path.read_text()
@@ -125,7 +140,9 @@ def scale_mismatches():
         if height != want:
             yield f"{path.name}: CURSOR_HEIGHT_1X = {height}, but config's font-size gives {want}"
     if len(copies) > 1:
-        yield "pixelScale() differs between " + " and ".join(", ".join(names) for names in copies.values())
+        yield "pixelScale() differs between " + " and ".join(
+            ", ".join(names) for names in copies.values()
+        )
 
 
 def check(files):
@@ -157,7 +174,11 @@ def check(files):
 def label(path):
     """A preset's name, from its first line."""
     first = path.read_text().split("\n", 1)[0]
-    return first.removeprefix("// ghostty-fx:").strip() if first.startswith("// ghostty-fx:") else path.stem
+    return (
+        first.removeprefix("// ghostty-fx:").strip()
+        if first.startswith("// ghostty-fx:")
+        else path.stem
+    )
 
 
 def stages(preset):
@@ -256,7 +277,12 @@ class Chain:
             texture = ctx.texture(size, 4)
             texture.repeat_x = texture.repeat_y = False
             self.passes.append(
-                (program, ctx.vertex_array(program, []), texture, ctx.framebuffer([texture]))
+                (
+                    program,
+                    ctx.vertex_array(program, []),
+                    texture,
+                    ctx.framebuffer([texture]),
+                )
             )
 
     def render(self, source, time=None):
@@ -271,20 +297,31 @@ class Chain:
         return texture
 
 
-WEBGL_HEADER = "#version 300 es\nprecision highp float;\nprecision highp int;\nprecision highp sampler2D;\n" + re.sub(
-    r"uniform vec3 iResolution, iChannelResolution\[4\], iPalette\[256\];",
-    "uniform vec3 iResolution, iChannelResolution[4];",  # 256 vec3s exceed WebGL's uniform limit
-    HEADER.replace("#line 1\n", ""),
+WEBGL_HEADER = (
+    "#version 300 es\nprecision highp float;\nprecision highp int;\nprecision highp sampler2D;\n"
+    + re.sub(
+        r"uniform vec3 iResolution, iChannelResolution\[4\], iPalette\[256\];",
+        "uniform vec3 iResolution, iChannelResolution[4];",  # 256 vec3s exceed WebGL's uniform limit
+        HEADER.replace("#line 1\n", ""),
+    )
 )
 # GLSL ES converts no int to float on its own: the few places that rely on it
-WEBGL_FIXES = [("2*PI", "2.0*PI"), ("STRENGTH / 100,", "STRENGTH / 100.0,"),
-               ("int(8 *", "int(8.0 *"), ("#define COLOR_BLEED   2\n", "#define COLOR_BLEED   2.0\n")]
+WEBGL_FIXES = [
+    ("2*PI", "2.0*PI"),
+    ("STRENGTH / 100,", "STRENGTH / 100.0,"),
+    ("int(8 *", "int(8.0 *"),
+    ("#define COLOR_BLEED   2\n", "#define COLOR_BLEED   2.0\n"),
+]
 
 
 def webgl_source(path, text=None):
     """A shader as WebGL2 runs it (GLSL ES 3.00), from its file or the text given."""
-    source = re.sub(r"const vec3\[(\d+)\] (\w+) = \{(.*?)\};", r"const vec3 \2[\1] = vec3[\1](\3);",
-                    path.read_text() if text is None else text, flags=re.S)
+    source = re.sub(
+        r"const vec3\[(\d+)\] (\w+) = \{(.*?)\};",
+        r"const vec3 \2[\1] = vec3[\1](\3);",
+        path.read_text() if text is None else text,
+        flags=re.S,
+    )
     for old, new in WEBGL_FIXES:
         source = source.replace(old, new)
     return WEBGL_HEADER + source + FOOTER
@@ -292,7 +329,9 @@ def webgl_source(path, text=None):
 
 def cursor_config(text=""):
     """Cursor color, text color and style: Ghostty's config, then a preset's own lines."""
-    lines = (SHADERS.parent / "config").read_text().splitlines() + re.findall(r"^// ghostty-fx-config: (.+)$", text, re.M)
+    lines = (SHADERS.parent / "config").read_text().splitlines() + re.findall(
+        r"^// ghostty-fx-config: (.+)$", text, re.M
+    )
     found = dict(color="#ffffff", text="#1e1e2e", style="block")
     for line in lines:
         key, _, value = (part.strip() for part in line.partition("="))
@@ -309,21 +348,26 @@ def current_preset():
 
 def selection(fx_conf):
     """The preset ghostty-fx selected, from its fx.conf: on battery, what runs may differ."""
-    found = (re.findall(r"^# ghostty-fx selected: (\S+)$", fx_conf, re.M)
-             or re.findall(r"^custom-shader = shaders/fx/([^/\n]+)\.glsl$", fx_conf, re.M))
+    found = re.findall(r"^# ghostty-fx selected: (\S+)$", fx_conf, re.M) or re.findall(
+        r"^custom-shader = shaders/fx/([^/\n]+)\.glsl$", fx_conf, re.M
+    )
     return found[-1] if found else None
 
 
 def battery_wh():
     """The battery's capacity now: its full charge in mAh at 3.86 V per cell, three cells."""
-    out = subprocess.run(["ioreg", "-rn", "AppleSmartBattery"], capture_output=True, text=True).stdout
+    out = subprocess.run(
+        ["ioreg", "-rn", "AppleSmartBattery"], capture_output=True, text=True
+    ).stdout
     found = re.search(r'"AppleRawMaxCapacity" = (\d+)', out)
     return int(found.group(1)) * 3 * 3.86 / 1000 if found else None
 
 
 def chip():
     """The Mac's chip, such as M4 Pro."""
-    out = subprocess.run(["sysctl", "-n", "machdep.cpu.brand_string"], capture_output=True, text=True).stdout
+    out = subprocess.run(
+        ["sysctl", "-n", "machdep.cpu.brand_string"], capture_output=True, text=True
+    ).stdout
     return out.strip().removeprefix("Apple ") or "this Mac"
 
 
@@ -337,8 +381,12 @@ def power_run(path):
     if "off" not in run["median"]:
         raise SystemExit(f"{path}: no samples of 'off', the baseline")
     # what the Mac drew over the whole run; NaN where the battery gave no reading
-    loads = [s["mac"] for samples in run["rounds"].values() for s in samples
-             if isinstance(s.get("mac"), (int, float)) and s["mac"] == s["mac"]]
+    loads = [
+        s["mac"]
+        for samples in run["rounds"].values()
+        for s in samples
+        if isinstance(s.get("mac"), (int, float)) and s["mac"] == s["mac"]
+    ]
     return dict(
         median=run["median"],
         mac_w=round(statistics.median(loads) / 1000, 1) if loads else 7.0,
@@ -351,14 +399,18 @@ def power_run(path):
 
 
 def displays():
-    """"builtin" while the built-in display is the only one, else "external"."""
-    out = subprocess.run(["system_profiler", "SPDisplaysDataType"], capture_output=True, text=True).stdout
+    """ "builtin" while the built-in display is the only one, else "external"."""
+    out = subprocess.run(
+        ["system_profiler", "SPDisplaysDataType"], capture_output=True, text=True
+    ).stdout
     kinds = re.findall(r"^\s*Connection Type: (\w+)", out, re.M)
-    return "builtin" if kinds and all(kind == "Internal" for kind in kinds) else "external"
+    return (
+        "builtin" if kinds and all(kind == "Internal" for kind in kinds) else "external"
+    )
 
 
 def power_source():
-    """"ac" or "battery": what the Mac draws from now."""
+    """ "ac" or "battery": what the Mac draws from now."""
     out = subprocess.run(["pmset", "-g", "batt"], capture_output=True, text=True).stdout
     return "battery" if "'Battery Power'" in out else "ac"
 
@@ -375,11 +427,15 @@ def power_runs(paths):
     import json
 
     here = Path(__file__).parent
-    paths = paths or sorted(here.glob("power*.json"), key=lambda path: -len(json.loads(path.read_text())["median"]))
+    paths = paths or sorted(
+        here.glob("power*.json"),
+        key=lambda path: -len(json.loads(path.read_text())["median"]),
+    )
     runs = []
     for path in paths:
         run = power_run(path)
         median, base = run["median"], run["median"]["off"]["gpu"]
+
         # presets no longer installed stay in the run, not here
         def cost(spec):
             # what a preset adds; below the baseline is noise, nothing measurable
@@ -387,22 +443,41 @@ def power_runs(paths):
 
         def busy(spec):
             return round(median[spec]["active"]) if spec in median else None
+
         extra, active = {}, {}
         for key in available():
-            specs = dict(plain=f"{key}:ACCENTS=false", acc=key) if has_accents(key) else dict(plain=key)
+            specs = (
+                dict(plain=f"{key}:ACCENTS=false", acc=key)
+                if has_accents(key)
+                else dict(plain=key)
+            )
             extra[key] = {part: cost(spec) for part, spec in specs.items()}
             active[key] = {part: busy(spec) for part, spec in specs.items()}
-        runs.append(dict(display=run["display"], source=run["source"], date=run["date"], active=active, off_active=busy("off"),
-                         battery_wh=run["battery_wh"], extra=extra))
+        runs.append(
+            dict(
+                display=run["display"],
+                source=run["source"],
+                date=run["date"],
+                active=active,
+                off_active=busy("off"),
+                battery_wh=run["battery_wh"],
+                extra=extra,
+            )
+        )
     merged = {}
     for r in runs:
         first = merged.setdefault(r["display"], r)
         if first is not r:
             for key, parts in r["extra"].items():
                 for part, mw in parts.items():
-                    if first["extra"].setdefault(key, {}).get(part) is None and mw is not None:
+                    if (
+                        first["extra"].setdefault(key, {}).get(part) is None
+                        and mw is not None
+                    ):
                         first["extra"][key][part] = mw
-                        first["active"].setdefault(key, {})[part] = r["active"].get(key, {}).get(part)
+                        first["active"].setdefault(key, {})[part] = (
+                            r["active"].get(key, {}).get(part)
+                        )
     runs = sorted(merged.values(), key=lambda r: r["display"] != "external")
     return runs, power_run(paths[0])["machine"]
 
@@ -416,15 +491,28 @@ def page(args):
     for r in runs:
         r["date"] = r["date"].isoformat()
     # every preset, in the switcher's order; one a run did not measure has no number in it
-    effects = [dict(key=key, name=label(SHADERS / "fx" / (key + ".glsl")), accents=has_accents(key))
-               for key in available()]
+    effects = [
+        dict(
+            key=key,
+            name=label(SHADERS / "fx" / (key + ".glsl")),
+            accents=has_accents(key),
+        )
+        for key in available()
+    ]
     data = dict(
         machine=machine,
         battery_wh=args.battery_wh or runs[-1]["battery_wh"] or battery_wh() or 70.0,
         light_w=args.light_w,
         # ghostty-fx keeps accents on while light where the effect costs less with them
-        cheap_w=float(re.search(r"^CHEAP_W = ([\d.]+)", (Path(__file__).resolve().parents[3] / "bin" / "ghostty-fx")
-                                .read_text(), re.M).group(1)),
+        cheap_w=float(
+            re.search(
+                r"^CHEAP_W = ([\d.]+)",
+                (
+                    Path(__file__).resolve().parents[3] / "bin" / "ghostty-fx"
+                ).read_text(),
+                re.M,
+            ).group(1)
+        ),
         font_pt=font_size(),
         cursor=cursor_config(),
         current=current_preset(),
@@ -436,44 +524,71 @@ def page(args):
         runs=runs,
     )
     # effects off still runs the default cursor shader, the baseline every effect adds to
-    chains = {"off": dict(stages=[webgl_source(stage) for stage in stages("off")], cursor=cursor_config())}
+    chains = {
+        "off": dict(
+            stages=[webgl_source(stage) for stage in stages("off")],
+            cursor=cursor_config(),
+        )
+    }
     for e in effects:
         path = SHADERS / "fx" / (e["key"] + ".glsl")
-        chains[e["key"]] = dict(stages=[webgl_source(stage) for stage in stages(e["key"])],
-                                cursor=cursor_config(path.read_text()))
+        chains[e["key"]] = dict(
+            stages=[webgl_source(stage) for stage in stages(e["key"])],
+            cursor=cursor_config(path.read_text()),
+        )
         if e["accents"]:
             # without accents: "~" after the key
-            plain = re.sub(r"^const bool ACCENTS = true;", "const bool ACCENTS = false;",
-                           path.read_text(), flags=re.M)
-            chains[e["key"] + "~"] = dict(stages=[webgl_source(stage) for stage in stages(e["key"])[:-1]]
-                                          + [webgl_source(path, plain)], cursor=chains[e["key"]]["cursor"])
+            plain = re.sub(
+                r"^const bool ACCENTS = true;",
+                "const bool ACCENTS = false;",
+                path.read_text(),
+                flags=re.M,
+            )
+            chains[e["key"] + "~"] = dict(
+                stages=[webgl_source(stage) for stage in stages(e["key"])[:-1]]
+                + [webgl_source(path, plain)],
+                cursor=chains[e["key"]]["cursor"],
+            )
     template = (Path(__file__).parent / "fx-page.html").read_text()
-    html = (template.replace("/*DATA*/null", json.dumps(data))
-            .replace("/*CHAINS*/null", json.dumps(chains).replace("</", "<\\/")))
+    html = template.replace("/*DATA*/null", json.dumps(data)).replace(
+        "/*CHAINS*/null", json.dumps(chains).replace("</", "<\\/")
+    )
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(html)
     for r in runs:
-        unmeasured = [k + (" without accents" if part == "plain" and len(v) > 1 else "")
-                      for k, v in r["extra"].items() for part, mw in v.items() if mw is None]
-        print(f"{args.output}: {r['display']} display, measured {r['date']}"
-              + (f"; not measured: {', '.join(unmeasured)}" if unmeasured else ""))
+        unmeasured = [
+            k + (" without accents" if part == "plain" and len(v) > 1 else "")
+            for k, v in r["extra"].items()
+            for part, mw in v.items()
+            if mw is None
+        ]
+        print(
+            f"{args.output}: {r['display']} display, measured {r['date']}"
+            + (f"; not measured: {', '.join(unmeasured)}" if unmeasured else "")
+        )
 
 
 def headers(args):
     """Each preset's "// Power" lines, after its ghostty-fx lines: from the runs, as page reads them."""
     runs, machine = power_runs(args.json)
     when = max(r["date"] for r in runs).strftime("%B %Y")
-    watts = lambda mw: "not measured" if mw is None else f"{mw / 1000:.{2 if mw < 9995 else 1}f} W"
+    watts = lambda mw: (
+        "not measured" if mw is None else f"{mw / 1000:.{2 if mw < 9995 else 1}f} W"
+    )
     place = dict(external="external", builtin="built-in")
     for preset in available():
         path = SHADERS / "fx" / (preset + ".glsl")
         parts = []
         for r in runs:
             e = r["extra"][preset]
-            parts.append(f"{place[r['display']]} {watts(e['plain'])}"
-                         + (f", with accents {watts(e["acc"])}" if "acc" in e else ""))
-        lines = (f"// Power (GPU over effects off; {machine}, {when}; see fx/README.md, Battery cost):\n"
-                 f"// {'; '.join(parts)}.\n")
+            parts.append(
+                f"{place[r['display']]} {watts(e['plain'])}"
+                + (f", with accents {watts(e["acc"])}" if "acc" in e else "")
+            )
+        lines = (
+            f"// Power (GPU over effects off; {machine}, {when}; see fx/README.md, Battery cost):\n"
+            f"// {'; '.join(parts)}.\n"
+        )
         text = path.read_text()
         # an earlier run's lines
         text = re.sub(r"^// Power \(GPU.*?\n// .*?\n", "", text, count=1, flags=re.M)
@@ -538,7 +653,9 @@ def bench(args):
             if frame >= 5:
                 times.append(query.elapsed / 1e6)
         ms = statistics.median(times)
-        print(f"{preset:28} {ms:6.2f} ms   {ms * 120 / 10:5.1f}% of a second at 120 fps")
+        print(
+            f"{preset:28} {ms:6.2f} ms   {ms * 120 / 10:5.1f}% of a second at 120 fps"
+        )
 
 
 def variant(spec):
@@ -586,25 +703,43 @@ def measure(args):
     # display, battery); the selection from before is restored as ghostty-fx's
     # saved state says: fx[3:]. The FX page pauses its preview while
     # ghostty-fx says it is measuring.
-    fx = ["env", "GHOSTTY_FX_ACCENTS=on", "GHOSTTY_FX_MEASURING=on", str(Path(__file__).resolve().parents[3] / "bin" / "ghostty-fx")]
+    fx = [
+        "env",
+        "GHOSTTY_FX_ACCENTS=on",
+        "GHOSTTY_FX_MEASURING=on",
+        str(Path(__file__).resolve().parents[3] / "bin" / "ghostty-fx"),
+    ]
     # powermetrics needs root; Ghostty, its config and System Events are the user's
     user = os.environ.get("SUDO_USER") if os.geteuid() == 0 else None
     if args.power and os.geteuid() != 0:
-        raise SystemExit("--power reads powermetrics, which needs root: run it with sudo")
+        raise SystemExit(
+            "--power reads powermetrics, which needs root: run it with sudo"
+        )
     as_user = ["sudo", "-H", "-u", user] if user else []
     home = Path(pwd.getpwnam(user).pw_dir) if user else Path.home()
 
     # What the FX page shows while this runs (it loads this as a script):
     # every line printed, and the step under way.
     progress_path = home / ".config/ghostty/fx-measure.js"
-    progress = dict(running=True, lines=[], step=None, round=0, rounds=args.rounds, done=0,
-                    total=0, per=args.settle + args.seconds, started=time.time())
+    progress = dict(
+        running=True,
+        lines=[],
+        step=None,
+        round=0,
+        rounds=args.rounds,
+        done=0,
+        total=0,
+        per=args.settle + args.seconds,
+        started=time.time(),
+    )
 
     def report(line=None, **changes):
         if line is not None:
             progress["lines"].append(line)
         progress.update(changes, updated=time.time())
-        with tempfile.NamedTemporaryFile("w", dir=progress_path.parent, delete=False) as tmp:
+        with tempfile.NamedTemporaryFile(
+            "w", dir=progress_path.parent, delete=False
+        ) as tmp:
             tmp.write(f"ghosttyFxMeasure({json.dumps(progress)});\n")
         if user:
             os.chown(tmp.name, pwd.getpwnam(user).pw_uid, pwd.getpwnam(user).pw_gid)
@@ -620,30 +755,44 @@ def measure(args):
             return
         done, total = progress["done"], progress["total"]
         took = time.time() - progress.get("loop_started", time.time())
-        per = took / done if done else progress["per"] + 1.5  # switching takes a moment too
+        per = (
+            took / done if done else progress["per"] + 1.5
+        )  # switching takes a moment too
         left = round(per * (total - done) / 60)
         filled = round(24 * done / total)
-        step = f"{progress['step']}, round {progress['round']}" if progress["step"] else "starting"
-        sys.stdout.write(f"\r\033[K{'█' * filled}{'░' * (24 - filled)}  {done}/{total}  {step}  "
-                         f"{'under a minute' if left < 1 else f'{left} min'} left")
+        step = (
+            f"{progress['step']}, round {progress['round']}"
+            if progress["step"]
+            else "starting"
+        )
+        sys.stdout.write(
+            f"\r\033[K{'█' * filled}{'░' * (24 - filled)}  {done}/{total}  {step}  "
+            f"{'under a minute' if left < 1 else f'{left} min'} left"
+        )
         sys.stdout.flush()
 
     def say(text=""):
         if tty[0]:
-            sys.stdout.write("\r\033[K")  # the status line gives way, and comes back under it
+            sys.stdout.write(
+                "\r\033[K"
+            )  # the status line gives way, and comes back under it
         print(text, flush=True)
         report(text)
         status()
 
     def utilization():
         out = subprocess.run(
-            ["ioreg", "-r", "-d", "1", "-c", "IOAccelerator"], capture_output=True, text=True
+            ["ioreg", "-r", "-d", "1", "-c", "IOAccelerator"],
+            capture_output=True,
+            text=True,
         ).stdout
         return int(re.search(r'"Device Utilization %"=(\d+)', out).group(1))
 
     def system_load():
         """What the whole Mac draws, in mW, as its battery controller reports it."""
-        out = subprocess.run(["ioreg", "-rn", "AppleSmartBattery"], capture_output=True, text=True).stdout
+        out = subprocess.run(
+            ["ioreg", "-rn", "AppleSmartBattery"], capture_output=True, text=True
+        ).stdout
         found = re.search(r'"SystemLoad"=(\d+)', out)
         return float(found.group(1)) if found else None
 
@@ -654,8 +803,18 @@ def measure(args):
         # powermetrics then waits for it to be read
         with tempfile.TemporaryFile("w+") as report:
             run = subprocess.Popen(
-                ["powermetrics", "--samplers", "cpu_power,gpu_power", "-i", "1000", "-n", str(int(seconds))],
-                stdout=report, stderr=subprocess.DEVNULL, text=True,
+                [
+                    "powermetrics",
+                    "--samplers",
+                    "cpu_power,gpu_power",
+                    "-i",
+                    "1000",
+                    "-n",
+                    str(int(seconds)),
+                ],
+                stdout=report,
+                stderr=subprocess.DEVNULL,
+                text=True,
             )
             mac = []
             try:
@@ -675,7 +834,8 @@ def measure(args):
             return statistics.median(values) if values else float("nan")
 
         return dict(
-            gpu=median(r"GPU Power: (\d+) mW"), cpu=median(r"CPU Power: (\d+) mW"),
+            gpu=median(r"GPU Power: (\d+) mW"),
+            cpu=median(r"CPU Power: (\d+) mW"),
             mac=statistics.median(mac) if mac else float("nan"),
             active=median(r"GPU HW active residency:\s+([\d.]+)%"),
             clock=median(r"GPU HW active frequency: (\d+) MHz"),
@@ -687,15 +847,29 @@ def measure(args):
         (a browser running a WebGL page keeps it busy without being in front)."""
         with tempfile.TemporaryFile("w+") as report:
             subprocess.run(
-                ["powermetrics", "--samplers", "tasks,gpu_power", "--show-process-gpu", "-i", "1000", "-n", "5"],
-                stdout=report, stderr=subprocess.DEVNULL, text=True, check=True,
+                [
+                    "powermetrics",
+                    "--samplers",
+                    "tasks,gpu_power",
+                    "--show-process-gpu",
+                    "-i",
+                    "1000",
+                    "-n",
+                    "5",
+                ],
+                stdout=report,
+                stderr=subprocess.DEVNULL,
+                text=True,
+                check=True,
             )
             report.seek(0)
             out = report.read()
         gpu = [float(v) for v in re.findall(r"GPU Power: (\d+) mW", out)]
         busy = {}
         # each sample's task table: name, pid, CPU ms/s, ..., GPU ms/s as the last column
-        tables = re.findall(r"\*\*\* Running tasks \*\*\*\n(.*?)(?=\n\*\*\*|\Z)", out, re.S)
+        tables = re.findall(
+            r"\*\*\* Running tasks \*\*\*\n(.*?)(?=\n\*\*\*|\Z)", out, re.S
+        )
         for line in "\n".join(tables).splitlines():
             found = re.match(r"^(\S.*?)\s+(-?\d+)\s+[\d.]+\s+.*\s([\d.]+)\s*$", line)
             if not found or found.group(1).strip() in ("ALL_TASKS", "DEAD_TASKS"):
@@ -704,19 +878,31 @@ def measure(args):
             if name.lower().startswith(("ghostty", "windowserver")):
                 continue
             busy[name] = max(busy.get(name, 0.0), float(found.group(3)))
-        loud = sorted(((ms, name) for name, ms in busy.items() if ms > QUIET_APP_GPU), reverse=True)
+        loud = sorted(
+            ((ms, name) for name, ms in busy.items() if ms > QUIET_APP_GPU),
+            reverse=True,
+        )
         level = statistics.median(gpu) if gpu else float("nan")
         return level, loud
 
     def frontmost():
         script = 'tell application "System Events" to name of first process whose frontmost is true'
-        return subprocess.run(as_user + ["osascript", "-e", script], capture_output=True, text=True).stdout.strip()
+        return subprocess.run(
+            as_user + ["osascript", "-e", script], capture_output=True, text=True
+        ).stdout.strip()
 
     # "all": the baseline, an effect that changes nothing, then every preset as the switcher orders them
     # each with accents, then without
-    every = [v for name in available() for v in [name] + ([f"{name}:ACCENTS=false"]
-             if has_accents(name) else [])]
-    presets = [p for spec in args.presets for p in (["off", "blank"] + every if spec == "all" else [spec])]
+    every = [
+        v
+        for name in available()
+        for v in [name] + ([f"{name}:ACCENTS=false"] if has_accents(name) else [])
+    ]
+    presets = [
+        p
+        for spec in args.presets
+        for p in (["off", "blank"] + every if spec == "all" else [spec])
+    ]
     specs = [variant(spec) for spec in presets]
     before = selection((home / ".config/ghostty/fx.conf").read_text())
     # Temporary effects, only while measuring: "blank" redraws like any effect
@@ -724,22 +910,29 @@ def measure(args):
     temporary = {}
     for i, (spec, text) in enumerate(specs):
         if spec == "blank":
-            temporary[spec] = (SHADERS / "fx" / "blank.glsl",
-                               "// ghostty-fx: Blank (while measuring)\n"
-                               "void mainImage(out vec4 o, in vec2 f) { o = texture(iChannel0, f / iResolution.xy); }\n")
+            temporary[spec] = (
+                SHADERS / "fx" / "blank.glsl",
+                "// ghostty-fx: Blank (while measuring)\n"
+                "void mainImage(out vec4 o, in vec2 f) { o = texture(iChannel0, f / iResolution.xy); }\n",
+            )
         elif text is not None:
             temporary[spec] = (SHADERS / "fx" / f"zz-measure-{i}.glsl", text)
     what = "GPU power and clock" if args.power else "utilization"
     report(total=args.rounds * len(specs))
-    say(f"{args.settle:g} s to settle, then {args.seconds:g} s of {what} per preset, "
-        f"{args.rounds} round(s); keep Ghostty in front")
+    say(
+        f"{args.settle:g} s to settle, then {args.seconds:g} s of {what} per preset, "
+        f"{args.rounds} round(s); keep Ghostty in front"
+    )
     results = {spec: [] for spec, _ in specs}
     if args.power and args.quiet_check:
         subprocess.run(as_user + fx + ["off"], check=True, capture_output=True)
         time.sleep(max(args.settle, 3.0))  # the FX page looks every 2 s
         level, loud = quiet()
         apps = ", ".join(f"{name} ({ms:.0f} ms/s)" for ms, name in loud[:5])
-        say(f"quiet check, effects off: GPU {level:.0f} mW" + (f"; GPU time also used by {apps}" if apps else ""))
+        say(
+            f"quiet check, effects off: GPU {level:.0f} mW"
+            + (f"; GPU time also used by {apps}" if apps else "")
+        )
         if level > QUIET_GPU or loud:
             report("not quiet enough to measure", running=False)
             subprocess.run(as_user + fx[3:] + [before or "off"], capture_output=True)
@@ -749,8 +942,10 @@ def measure(args):
                 "live preview, or pass --no-quiet-check"
             )
     source, display = power_source(), displays()
-    say(f"on {'battery' if source == 'battery' else 'AC power'}, "
-        f"{'the built-in display only' if display == 'builtin' else 'with external displays'}")
+    say(
+        f"on {'battery' if source == 'battery' else 'AC power'}, "
+        f"{'the built-in display only' if display == 'builtin' else 'with external displays'}"
+    )
     # no screen saver or display sleep while measuring: that would replace what is measured
     subprocess.Popen(["caffeinate", "-d", "-i", "-w", str(os.getpid())])
     try:
@@ -764,12 +959,16 @@ def measure(args):
                     report(step=spec, round=round_ + 1, step_started=time.time())
                     status()
                     effect = temporary[spec][0].stem if spec in temporary else spec
-                    subprocess.run(as_user + fx + [effect], check=True, capture_output=True)
+                    subprocess.run(
+                        as_user + fx + [effect], check=True, capture_output=True
+                    )
                     time.sleep(args.settle)
                     if args.power:
                         sample = power(args.seconds)
-                        line = (f"GPU {sample['gpu']:5.0f} mW   CPU {sample['cpu']:5.0f} mW   "
-                                f"GPU busy {sample['active']:3.0f}%   GPU clock {sample['clock']:4.0f} MHz")
+                        line = (
+                            f"GPU {sample['gpu']:5.0f} mW   CPU {sample['cpu']:5.0f} mW   "
+                            f"GPU busy {sample['active']:3.0f}%   GPU clock {sample['clock']:4.0f} MHz"
+                        )
                     else:
                         samples = []
                         end = time.monotonic() + args.seconds
@@ -782,18 +981,33 @@ def measure(args):
                     ok = front.lower() == "ghostty"
                     if ok:
                         results[spec].append(sample)
-                    note = "" if ok else f"   (frontmost was {front}: its drawing may be in it, left out)"
+                    note = (
+                        ""
+                        if ok
+                        else f"   (frontmost was {front}: its drawing may be in it, left out)"
+                    )
                     say(f"{round_ + 1}  {spec:28} {line}{note}")
                     report(done=progress["done"] + 1)
         except KeyboardInterrupt:
             stopped = True
-            say("stopped: what was measured so far follows"
-                + (f", not written to {args.json}, to keep the run there" if args.json else ""))
+            say(
+                "stopped: what was measured so far follows"
+                + (
+                    f", not written to {args.json}, to keep the run there"
+                    if args.json
+                    else ""
+                )
+            )
         if tty[0]:
             sys.stdout.write("\r\033[K")
         tty[0] = False  # no status line from here on
-        summary = {spec: {key: statistics.median(s[key] for s in samples) for key in samples[0]}
-                   for spec, samples in results.items() if samples}
+        summary = {
+            spec: {
+                key: statistics.median(s[key] for s in samples) for key in samples[0]
+            }
+            for spec, samples in results.items()
+            if samples
+        }
         if args.rounds > 1:
             say("median over the rounds:")
             for spec in results:
@@ -801,19 +1015,31 @@ def measure(args):
                 if not m:
                     say(f"   {spec:28} no samples with Ghostty in front")
                 elif args.power:
-                    say(f"   {spec:28} GPU {m['gpu']:5.0f} mW   CPU {m['cpu']:5.0f} mW   "
-                        f"GPU busy {m['active']:3.0f}%   GPU clock {m['clock']:4.0f} MHz")
+                    say(
+                        f"   {spec:28} GPU {m['gpu']:5.0f} mW   CPU {m['cpu']:5.0f} mW   "
+                        f"GPU busy {m['active']:3.0f}%   GPU clock {m['clock']:4.0f} MHz"
+                    )
                 else:
                     say(f"   {spec:28} {m['utilization']:4.0f}%")
         if args.json and not stopped:
             import datetime
+
             if power_source() != source:
                 say(f"the Mac switched away from {source} power during the run")
-            record = dict(date=datetime.date.today().isoformat(), machine=chip(), battery_wh=battery_wh(),
-                          source=source, display=display, rounds=results, median=summary)
+            record = dict(
+                date=datetime.date.today().isoformat(),
+                machine=chip(),
+                battery_wh=battery_wh(),
+                source=source,
+                display=display,
+                rounds=results,
+                median=summary,
+            )
             args.json.write_text(json.dumps(record, indent=1) + "\n")
             if user:
-                os.chown(args.json, pwd.getpwnam(user).pw_uid, pwd.getpwnam(user).pw_gid)
+                os.chown(
+                    args.json, pwd.getpwnam(user).pw_uid, pwd.getpwnam(user).pw_gid
+                )
     finally:
         report(step=None, running=False)
         subprocess.run(as_user + fx[3:] + [before or "off"], capture_output=True)
@@ -823,7 +1049,13 @@ def measure(args):
 
 def has_accents(name):
     """Whether a preset has accents to switch off (const bool ACCENTS)."""
-    return bool(re.search(r"^const bool ACCENTS = true;", (SHADERS / "fx" / (name + ".glsl")).read_text(), re.M))
+    return bool(
+        re.search(
+            r"^const bool ACCENTS = true;",
+            (SHADERS / "fx" / (name + ".glsl")).read_text(),
+            re.M,
+        )
+    )
 
 
 def available():
@@ -842,34 +1074,78 @@ if __name__ == "__main__":
     render.add_argument("preset", choices=presets)
     render.add_argument("output", type=Path)
     timing = commands.add_parser("bench", help="GPU time per frame, offline")
-    timing.add_argument("presets", nargs="*", metavar="preset", help="a preset, off, or one with constants set: aoc:GLOW=false")
-    timing.add_argument("--image", type=Path, help="a screenshot of a real window as content")
-    timing.add_argument("--scale", type=int, default=3, help="enlarge the synthetic terminal")
+    timing.add_argument(
+        "presets",
+        nargs="*",
+        metavar="preset",
+        help="a preset, off, or one with constants set: aoc:GLOW=false",
+    )
+    timing.add_argument(
+        "--image", type=Path, help="a screenshot of a real window as content"
+    )
+    timing.add_argument(
+        "--scale", type=int, default=3, help="enlarge the synthetic terminal"
+    )
     timing.add_argument("--frames", type=int, default=40)
-    live = commands.add_parser("measure", help="GPU utilization or power in the running Ghostty")
-    live.add_argument("presets", nargs="+", metavar="preset",
-                      help="a preset, blank, off, all (off, blank and every preset), or a preset with constants set: aoc:GLOW=false")
+    live = commands.add_parser(
+        "measure", help="GPU utilization or power in the running Ghostty"
+    )
+    live.add_argument(
+        "presets",
+        nargs="+",
+        metavar="preset",
+        help="a preset, blank, off, all (off, blank and every preset), or a preset with constants set: aoc:GLOW=false",
+    )
     live.add_argument("--seconds", type=float, default=20.0)
     live.add_argument("--settle", type=float, default=5.0)
-    live.add_argument("--power", action="store_true",
-                      help="GPU power and clock from powermetrics (run with sudo), not utilization")
-    live.add_argument("--rounds", type=int, default=1, help="alternate the presets this many times")
-    live.add_argument("--json", type=Path, help="also write the samples and medians to this file")
-    live.add_argument("--no-quiet-check", dest="quiet_check", action="store_false",
-                      help="with --power: start even if the GPU is busy with effects off")
-    report = commands.add_parser("page", help="the FX page: live previews and measured power, from measure --power --json")
-    report.add_argument("json", type=Path, nargs="*",
-                        help="runs, one per display; default: every tools/power*.json")
+    live.add_argument(
+        "--power",
+        action="store_true",
+        help="GPU power and clock from powermetrics (run with sudo), not utilization",
+    )
+    live.add_argument(
+        "--rounds", type=int, default=1, help="alternate the presets this many times"
+    )
+    live.add_argument(
+        "--json", type=Path, help="also write the samples and medians to this file"
+    )
+    live.add_argument(
+        "--no-quiet-check",
+        dest="quiet_check",
+        action="store_false",
+        help="with --power: start even if the GPU is busy with effects off",
+    )
+    report = commands.add_parser(
+        "page",
+        help="the FX page: live previews and measured power, from measure --power --json",
+    )
+    report.add_argument(
+        "json",
+        type=Path,
+        nargs="*",
+        help="runs, one per display; default: every tools/power*.json",
+    )
     report.add_argument("-o", "--output", type=Path, required=True)
     # What the Mac draws under a light load, where the gauge starts. Not from a
     # run: on battery the controller's readings lag by minutes (it averages), so
     # they mix up the presets, and the heavy ones lift the median far above a
     # light load; on AC power they include charging the battery. 7.2 W was the
     # median of an AC run with the battery full and only light presets.
-    report.add_argument("--light-w", type=float, default=7.2, help="a light load, in W (default: 7.2)")
-    report.add_argument("--battery-wh", type=float, help="battery capacity; default: what the battery holds now")
-    stamp = commands.add_parser("headers", help="write each preset's power into its header, from measure --power --json")
-    stamp.add_argument("json", type=Path, nargs="*", help="runs; default: every tools/power*.json")
+    report.add_argument(
+        "--light-w", type=float, default=7.2, help="a light load, in W (default: 7.2)"
+    )
+    report.add_argument(
+        "--battery-wh",
+        type=float,
+        help="battery capacity; default: what the battery holds now",
+    )
+    stamp = commands.add_parser(
+        "headers",
+        help="write each preset's power into its header, from measure --power --json",
+    )
+    stamp.add_argument(
+        "json", type=Path, nargs="*", help="runs; default: every tools/power*.json"
+    )
     for command in (render, timing):
         command.add_argument(
             "--time", type=float, default=1_000_003.0, help="shader clock in seconds"
@@ -885,10 +1161,18 @@ if __name__ == "__main__":
             metavar=("RIGHT", "DOWN"),
             help="movement in cells",
         )
-        command.add_argument("--cursor", choices=["block", "bar", "hidden"], default="block")
+        command.add_argument(
+            "--cursor", choices=["block", "bar", "hidden"], default="block"
+        )
     # Bench defaults to an idle cursor, the steady state; --age 0.1 times a move.
     timing.set_defaults(age=1000.0)
     args = parser.parse_args()
-    run = dict(check=lambda: check(args.files), preview=lambda: preview(args),
-               bench=lambda: bench(args), measure=lambda: measure(args), page=lambda: page(args), headers=lambda: headers(args))
+    run = dict(
+        check=lambda: check(args.files),
+        preview=lambda: preview(args),
+        bench=lambda: bench(args),
+        measure=lambda: measure(args),
+        page=lambda: page(args),
+        headers=lambda: headers(args),
+    )
     raise SystemExit(run[args.command]())
