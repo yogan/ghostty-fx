@@ -412,8 +412,11 @@ def power_run(path):
         raise SystemExit(f"{path}: no samples of 'off', the baseline")
     for spec in run["median"]:
         readings = [*run["rounds"].get(spec, []), run["median"][spec]]
+        # GPU busy may be missing (None): a profile from a paired comparison
+        # that kept only GPU power
         if len(readings) < 2 or not all(
             isinstance(row.get(key), (int, float)) and math.isfinite(row[key])
+            or (key == "active" and row.get(key) is None)
             for row in readings
             for key in ("gpu", "active")
         ):
@@ -471,17 +474,18 @@ def power_runs(paths):
 
     Light or not follows the display: the built-in one, at 120 Hz, keeps the GPU
     far busier than 1440p monitors at 60 Hz, on AC as on battery. With no
-    paths, every tools/power*.json: a full run per display, and
-    smaller ones that add what it lacks (each against its own effects off, as
-    baselines drift). Per preset: its extra GPU power (mW) and how much of the
+    paths, every tools/power*.json: per display the newest run (the largest
+    of a day), and older or smaller ones that add what it lacks (each against
+    its own effects off, as baselines drift). Per preset: its extra GPU power (mW) and how much of the
     time the GPU was busy (%), plain and with accents."""
     import json
 
     here = Path(__file__).parent
-    paths = paths or sorted(
-        here.glob("power*.json"),
-        key=lambda path: -len(json.loads(path.read_text())["median"]),
-    )
+    def newest_largest(path):
+        run = json.loads(path.read_text())
+        return run["date"][:10], len(run["median"])
+
+    paths = paths or sorted(here.glob("power*.json"), key=newest_largest, reverse=True)
     if not paths:
         raise SystemExit("no power measurement files found")
     runs = []
@@ -501,7 +505,8 @@ def power_runs(paths):
             return max(0, round(median[spec]["gpu"] - base)) if spec in median else None
 
         def busy(spec):
-            return round(median[spec]["active"]) if spec in median else None
+            found = median.get(spec, {}).get("active")
+            return None if found is None else round(found)
 
         extra, active = {}, {}
         for key in available():

@@ -2,7 +2,8 @@
 
 From Ghostty, keep typical marked text visible, leave the cursor idle, and keep
 windows, external displays and power source fixed. Close other GPU workloads.
-Example: sudo -v, then python3 tools/compare-power.py run --setup dual-external
+Example: sudo -v, then python3 tools/watch-power.py --setup dual-external
+profile writes a run's new chains as a tools/power-*.json for shader.py page and headers.
 The orchestrator runs as you; only shader.py measure runs through sudo -n.
 """
 
@@ -163,11 +164,12 @@ def summarize(raw, cases, names, count, expected_display):
         key = f"{preset}/{mode}"
         rounds = []
         for i, ref in enumerate(readings["off"]):
-            old, new = [
-                readings[names[f"{key}/{side}"]][i]["gpu"] for side in ("old", "new")
-            ]
+            arms = {side: readings[names[f"{key}/{side}"]][i] for side in ("old", "new")}
+            old, new = arms["old"]["gpu"], arms["new"]["gpu"]
             rounds.append(
                 dict(
+                    # every reading of the step (GPU busy, clock, CPU), for profile
+                    samples=dict(off=ref, **arms),
                     off_mw=ref["gpu"],
                     old_mw=old,
                     new_mw=new,
@@ -398,15 +400,73 @@ def run(args, cases, order):
         )
 
 
+def profile(source, dest):
+    """A run's new arms and their effects-off readings, as a measure --power --json
+    profile that shader.py page and headers read beside the full runs."""
+    record = json.loads(source.read_text())
+    if record.get("schema_version") != 1 or not record.get("cases"):
+        raise ValueError(f"{source}: not a compare-power comparison")
+    rounds, keys = {}, set()
+    for case in record["cases"]:
+        if case["preset"] == "icy":
+            continue  # the cursor effects-off runs, not a preset of its own
+        spec = case["preset"] + (":ACCENTS=false" if case["mode"] == "plain" else "")
+        keys.add(spec)
+        offs, news = [], []
+        for r in case["rounds"]:
+            # older comparisons kept only GPU power
+            samples = r.get("samples") or dict(
+                off=dict(gpu=r["off_mw"]), new=dict(gpu=r["new_mw"])
+            )
+            offs.append(samples["off"])
+            news.append(samples["new"])
+        rounds[spec] = news
+        # the same off readings serve every case: each round measured off once
+        if rounds.setdefault("off", offs) != offs:
+            raise ValueError(f"{source}: cases disagree about effects off")
+    fields = ("gpu", "cpu", "mac", "active", "clock")
+    full = lambda s: {k: s.get(k) for k in fields}
+    rounds = {spec: [full(s) for s in samples] for spec, samples in rounds.items()}
+
+    def middle(samples, key):
+        values = [s[key] for s in samples if isinstance(s[key], (int, float))]
+        return median(values) if values else None
+
+    sys.path.insert(0, str(ROOT / "tools"))
+    import shader
+
+    dest.write_text(
+        json.dumps(
+            dict(
+                date=record["date"],
+                machine=record["machine"],
+                battery_wh=shader.battery_wh(),
+                source=record["source"],
+                display=record["display"],
+                # new arms of a paired comparison; only GPU power if it predates samples
+                paired=dict(run=str(source), baseline=record["baseline_revision"]),
+                rounds=rounds,
+                median={
+                    spec: {k: middle(samples, k) for k in fields}
+                    for spec, samples in rounds.items()
+                },
+            ),
+            indent=1,
+            allow_nan=False,
+        )
+        + "\n"
+    )
+    print(f"{dest}: {record['display']}, {record['source']}, {len(keys)} presets and off")
+
+
 def main():
     parser = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
-    parser.add_argument("command", choices=["plan", "run"])
+    parser.add_argument("command", choices=["plan", "run", "profile"])
     parser.add_argument(
         "--setup",
         choices=SETUPS,
-        required=True,
         help="dual-external requires exactly two external displays; panel may also be active",
     )
     parser.add_argument(
@@ -419,7 +479,19 @@ def main():
     parser.add_argument("--seconds", type=int, default=20)
     parser.add_argument("--settle", type=int, default=5)
     parser.add_argument("--output-dir", type=Path, default=ROOT / "tools/paired-runs")
+    parser.add_argument(
+        "--comparison", type=Path, help="profile: a run's comparison.json"
+    )
+    parser.add_argument(
+        "--output", type=Path, help="profile: the tools/power-*.json to write"
+    )
     args = parser.parse_args()
+    if args.command == "profile":
+        if not args.comparison or not args.output:
+            parser.error("profile needs --comparison and --output")
+        return profile(args.comparison, args.output)
+    if not args.setup:
+        parser.error("--setup is required")
     if args.rounds < 2 or args.seconds < 1 or args.settle < 1:
         parser.error("need at least two paired rounds and positive seconds/settle")
     cases = cases_for(args.presets)

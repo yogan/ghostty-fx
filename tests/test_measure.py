@@ -15,6 +15,28 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
 import shader
 
 
+class RunsTests(unittest.TestCase):
+    def test_newest_run_leads_and_older_runs_fill_its_gaps(self):
+        def run(date, specs, active):
+            median = {k: dict(gpu=gpu, active=active) for k, gpu in specs.items()}
+            return dict(date=date, machine="test", battery_wh=70, source="battery",
+                        display="builtin", median=median,
+                        rounds={k: [v, v] for k, v in median.items()})
+
+        older = run("2026-12-04", dict(off=1000, matrix=11000, thermal=9000, vhs=3000), 80)
+        newer = run("2026-12-05", dict(off=1200, matrix=2800), None)
+        with tempfile.TemporaryDirectory() as tmp:
+            (Path(tmp) / "power-builtin.json").write_text(json.dumps(older))
+            (Path(tmp) / "power-builtin-2026-12-05.json").write_text(json.dumps(newer))
+            with patch.object(shader, "__file__", str(Path(tmp) / "shader.py")):
+                (merged,), _ = shader.power_runs([])
+        self.assertEqual(merged["date"].isoformat(), "2026-12-05")
+        self.assertEqual(merged["extra"]["matrix"]["acc"], 1600)  # its own off
+        self.assertIsNone(merged["active"]["matrix"]["acc"])
+        self.assertEqual(merged["extra"]["thermal"]["acc"], 8000)  # older, its own off
+        self.assertEqual(merged["active"]["thermal"]["acc"], 80)
+
+
 class PageTests(unittest.TestCase):
     def test_page_contains_matched_lit_and_plain_chains(self):
         with (

@@ -156,6 +156,54 @@ class CompareTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 campaign.summarize(raw, cases, names, 3, "builtin")
 
+    def test_profile_is_new_arms_against_their_off(self):
+        from test_measure import shader
+
+        def sample(gpu, active=None):
+            return dict(gpu=gpu, cpu=300, mac=None, active=active, clock=338)
+
+        def case(preset, mode, news, with_samples=True):
+            rounds = []
+            for i, (off, new) in enumerate(zip([1000, 1100, 900], news)):
+                row = dict(off_mw=off, old_mw=9999, new_mw=new)
+                if with_samples:
+                    row["samples"] = dict(
+                        off=sample(off, 30 + i), old=sample(9999), new=sample(new, 50)
+                    )
+                rounds.append(row)
+            return dict(preset=preset, mode=mode, rounds=rounds)
+
+        record = dict(
+            schema_version=1, date="2026-12-05", machine="test", source="ac",
+            display="external", baseline_revision="abc",
+            cases=[case("matrix", "plain", [1200, 1300, 1000]),
+                   case("matrix", "accents", [2000, 2100, 1900]),
+                   case("icy", "single", [500, 500, 500])],
+        )
+        with tempfile.TemporaryDirectory() as tmp, patch.object(shader, "battery_wh", return_value=70.0):
+            source, dest = Path(tmp) / "comparison.json", Path(tmp) / "power-x.json"
+            source.write_text(json.dumps(record))
+            with redirect_stdout(io.StringIO()):
+                campaign.profile(source, dest)
+            run = json.loads(dest.read_text())
+            self.assertEqual(set(run["median"]), {"off", "matrix", "matrix:ACCENTS=false"})
+            self.assertEqual(run["median"]["matrix"]["gpu"], 2000)
+            self.assertEqual(run["median"]["off"], dict(gpu=1000, cpu=300, mac=None, active=31, clock=338))
+            self.assertEqual(shader.power_run(dest)["median"]["matrix:ACCENTS=false"]["gpu"], 1200)
+            # a comparison from before samples were kept: GPU power only, still loadable
+            record["cases"] = [case("matrix", "plain", [1200, 1300, 1000], False)]
+            source.write_text(json.dumps(record))
+            with redirect_stdout(io.StringIO()):
+                campaign.profile(source, dest)
+            self.assertIsNone(shader.power_run(dest)["median"]["off"]["active"])
+            # each case must report the same effects-off rounds
+            other = case("matrix", "accents", [2000, 2100, 1900], False)
+            other["rounds"][0]["off_mw"] = 1
+            record["cases"].append(other)
+            source.write_text(json.dumps(record))
+            with self.assertRaisesRegex(ValueError, "disagree"):
+                campaign.profile(source, dest)
+
     def test_dual_external_requires_two_external_screens(self):
         panel = dict(
             _name="Color LCD",
