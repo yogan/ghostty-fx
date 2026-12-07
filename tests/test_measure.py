@@ -36,6 +36,82 @@ class RunsTests(unittest.TestCase):
         self.assertEqual(merged["extra"]["thermal"]["acc"], 8000)  # older, its own off
         self.assertEqual(merged["active"]["thermal"]["acc"], 80)
 
+    @staticmethod
+    def profile(machine, date, display, specs):
+        median = {k: dict(gpu=gpu, active=50) for k, gpu in specs.items()}
+        return dict(date=date, machine=machine, battery_wh=70, source="ac", display=display,
+                    median=median, rounds={k: [v, v] for k, v in median.items()})
+
+    def test_each_machine_fills_only_from_its_own_runs(self):
+        files = {
+            "power-external.json": self.profile("M4 Pro", "2026-12-04", "external", dict(off=1000, matrix=2000, thermal=5000)),
+            "power-builtin.json": self.profile("M4 Pro", "2026-12-04", "builtin", dict(off=1000, matrix=9000)),
+            "power-external-m5.json": self.profile("M5 Pro", "2026-12-06", "external", dict(off=900, matrix=1500)),
+            # a later presets-only run of the same machine and display fills in
+            "power-external-m5-vhs.json": self.profile("M5 Pro", "2026-12-05", "external", dict(off=800, vhs=1800)),
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            for name, data in files.items():
+                (Path(tmp) / name).write_text(json.dumps(data))
+            with patch.object(shader, "__file__", str(Path(tmp) / "shader.py")):
+                machines = shader.power_machines([])
+                with self.assertRaises(SystemExit):
+                    shader.power_runs([])  # two machines: one must be named
+                runs, machine = shader.power_runs([], "M4 Pro")
+        self.assertEqual(list(machines), ["M5 Pro", "M4 Pro"])  # newest first
+        (m5,) = machines["M5 Pro"]
+        self.assertEqual((m5["machine"], m5["display"]), ("M5 Pro", "external"))
+        self.assertEqual(m5["extra"]["matrix"]["acc"], 600)
+        self.assertEqual(m5["extra"]["vhs"]["acc"], 1000)  # its own later run
+        self.assertIsNone(m5["extra"]["thermal"]["acc"])  # not the M4's
+        self.assertEqual(machine, "M4 Pro")
+        self.assertEqual([r["display"] for r in runs], ["external", "builtin"])
+        self.assertEqual(runs[0]["extra"]["thermal"]["acc"], 4000)
+
+    def test_headers_give_each_machine_its_lines(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            fx = root / "shaders/fx"
+            fx.mkdir(parents=True)
+            (fx / "order").write_text("matrix\n")
+            (fx / "matrix.glsl").write_text(
+                "// ghostty-fx: Matrix\n"
+                "// Power (GPU over effects off; M4 Pro, December 2026; see fx/README.md, Battery cost):\n"
+                "// external 1.00 W.\nvoid main() {}\n"
+            )
+            tools = root / "tools"
+            tools.mkdir()
+            for name, data in {
+                "power-external.json": self.profile("M4 Pro", "2026-12-04", "external", dict(off=1000, matrix=3000)),
+                "power-external-m5.json": self.profile("M5 Pro", "2026-12-06", "external", dict(off=1000, matrix=1500)),
+            }.items():
+                (tools / name).write_text(json.dumps(data))
+            with (
+                patch.object(shader, "__file__", str(tools / "shader.py")),
+                patch.object(shader, "SHADERS", root / "shaders"),
+                redirect_stdout(io.StringIO()),
+            ):
+                shader.headers(SimpleNamespace(json=[], machine=None))
+                both = (fx / "matrix.glsl").read_text()
+                shader.headers(SimpleNamespace(json=[], machine="M5 Pro"))
+                one = (fx / "matrix.glsl").read_text()
+        # a pair of lines per machine, the newest first, the earlier lines replaced
+        self.assertEqual(both.count("// Power"), 2)
+        self.assertLess(both.index("M5 Pro, December 2026"), both.index("M4 Pro, December 2026"))
+        self.assertIn("// external 0.50 W.", both)
+        self.assertIn("// external 2.00 W.", both)
+        self.assertEqual(one.count("// Power"), 1)
+        self.assertIn("M5 Pro, December 2026", one)
+
+
+def only_git(run):
+    def checked(cmd, *args, **kwargs):
+        if cmd[0] != "git":
+            raise AssertionError(f"unexpected subprocess: {cmd}")
+        return run(cmd, *args, **kwargs)
+
+    return checked
+
 
 class PageTests(unittest.TestCase):
     def test_page_contains_matched_lit_and_plain_chains(self):
@@ -46,17 +122,26 @@ class PageTests(unittest.TestCase):
             output = Path(home) / "page.html"
             args = SimpleNamespace(json=[], battery_wh=70, light_w=7.2, output=output)
             with (
-                patch.object(
-                    shader.subprocess,
-                    "run",
-                    side_effect=AssertionError("unexpected subprocess"),
-                ),
+                # git only: what the profiles measured against the shaders there now
+                patch.object(shader.subprocess, "run", side_effect=only_git(shader.subprocess.run)),
+                patch.object(shader, "chip", return_value="M4 Pro"),
                 redirect_stdout(io.StringIO()),
             ):
                 shader.page(args)
             chains = json.loads(
                 re.search(r"^const CHAINS = (.+);$", output.read_text(), re.M)[1]
             )
+            data = json.loads(
+                re.search(r"^const DATA = (.+);$", output.read_text(), re.M)[1]
+            )
+        # every machine's figures, each with its own runs and battery
+        self.assertEqual(data["this_machine"], "M4 Pro")
+        self.assertIn("M4 Pro", data["machines"])
+        for figures in data["machines"].values():
+            self.assertTrue(figures["runs"])
+            self.assertGreater(figures["battery_wh"], 0)
+            for r in figures["runs"]:
+                self.assertIn(r["display"], ("external", "builtin"))
         for key in ("matrix", "crt-game", "crt-amber"):
             lit, plain = chains[key]["stages"], chains[key + "~"]["stages"]
             self.assertEqual(len(lit), 2)
@@ -121,6 +206,8 @@ class MeasureTests(unittest.TestCase):
         self.switch = runpy.run_path(
             str(Path(shader.__file__).resolve().parents[3] / "bin/ghostty-fx")
         )["main"]
+        # nothing in git here: each preset has one version
+        self.switch.__globals__["pushed_text"] = lambda relative: None
         self.measured_chains = []
         stack.enter_context(patch.object(shader, "SHADERS", self.fx.parent))
         stack.enter_context(patch("os.geteuid", return_value=0))
@@ -288,8 +375,11 @@ class MeasureTests(unittest.TestCase):
         self.assertEqual(shader.power_runs(paths)[0][0]["extra"]["matrix"]["acc"], 0)
         run["machine"] = "other"
         second.write_text(json.dumps(run))
-        with self.assertRaisesRegex(SystemExit, "cannot combine"):
+        # another machine's readings stay its own: one must be named, and
+        # never fill this one's
+        with self.assertRaisesRegex(SystemExit, "pick one with --machine"):
             shader.power_runs(paths)
+        self.assertIsNone(shader.power_runs(paths, "test")[0][0]["extra"]["matrix"]["acc"])
         run["median"]["off"]["gpu"] = None
         second.write_text(json.dumps(run))
         with self.assertRaisesRegex(SystemExit, "invalid GPU readings"):

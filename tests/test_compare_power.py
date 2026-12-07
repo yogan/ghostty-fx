@@ -1,6 +1,7 @@
 import importlib.util
 import io
 import json
+import subprocess
 import tempfile
 import unittest
 from contextlib import ExitStack, redirect_stdout
@@ -37,7 +38,8 @@ class CompareTests(unittest.TestCase):
             arm = names["matrix/plain/new"]
             with self.assertRaisesRegex(ValueError, "unknown effect"):
                 rig.switch([arm])
-            rig.args.presets = [names[key] for key in campaign.schedule(cases, 1)[0]]
+            # one round: effects off, then each arm right after its mate
+            rig.args.presets = ["off", *(names[f"{p}/{m}/{side}"] for p, m in cases for side in ("old", "new"))]
             self.assertEqual(shader.measure(rig.args), 0)
             self.assertEqual(len(rig.measured_chains), 2)
             self.assertTrue(all(len(chain) == 2 for chain in rig.measured_chains))
@@ -77,13 +79,13 @@ class CompareTests(unittest.TestCase):
                 patch.object(campaign.subprocess, "Popen") as launch,
             ):
                 with self.assertRaisesRegex(ValueError, "finish the review"):
-                    campaign.run(SimpleNamespace(output_dir=home / "out"), [], [])
+                    campaign.run(SimpleNamespace(output_dir=home / "out"), [])
                 inventory.assert_not_called()
                 launch.assert_not_called()
             self.assertFalse((home / "out").exists())
 
     def test_all_chains_from_actual_baseline_and_checkout_in_scratch_only(self):
-        from subprocess import check_output
+        from subprocess import DEVNULL, CalledProcessError, check_output
 
         cases = campaign.cases_for([])
         # every preset, twice where it has accents, and icy
@@ -95,11 +97,15 @@ class CompareTests(unittest.TestCase):
         prefix = campaign.git("rev-parse", "--show-prefix")
 
         def old(path):
-            return check_output(
-                ["git", "show", f"{campaign.BASELINE}:{prefix}{path}"],
-                cwd=campaign.ROOT,
-                text=True,
-            )
+            try:
+                return check_output(
+                    ["git", "show", f"{campaign.BASELINE}:{prefix}{path}"],
+                    cwd=campaign.ROOT,
+                    text=True,
+                    stderr=DEVNULL,
+                )
+            except CalledProcessError:  # a new preset, as run takes it
+                raise campaign.NotInBaseline(path)
 
         with tempfile.TemporaryDirectory() as temp:
             fx = Path(temp)
@@ -132,37 +138,26 @@ class CompareTests(unittest.TestCase):
                         self.assertEqual(
                             campaign.fingerprint(stage), entry["configured_sha256"]
                         )
-                self.assertEqual(len(set(names.values())), 2 * len(cases) + 1)
+                # both sides of each case, a new preset's new side only, and off
+                new = sum(f"{p}/{m}/old" not in chains for p, m in cases)
+                self.assertEqual(len(set(names.values())), 2 * len(cases) - new + 1)
             self.assertEqual(list(fx.iterdir()), [])
 
     def test_paired_differences_not_difference_of_medians(self):
-        cases = [("icy", "single")]
-        names = {"off": "off", "icy/single/old": "a", "icy/single/new": "b"}
-        raw = dict(
-            display="builtin",
-            source="battery",
-            rounds={
-                name: [dict(gpu=v) for v in values]
-                for name, values in [
-                    ("off", [1000, 1000, 2000]),
-                    ("a", [500, 5000, 4000]),
-                    ("b", [4000, 3000, 1000]),
-                ]
-            },
-        )
-        (row,) = campaign.summarize(raw, cases, names, 3, "builtin")
+        reading = lambda gpu: dict(gpu=gpu)
+        offs, olds, news = [1000, 1000, 2000], [500, 5000, 4000], [4000, 3000, 1000]
+        done = {
+            (n, "icy/single"): dict(off=reading(offs[n]), old=reading(olds[n]), new=reading(news[n]))
+            for n in range(3)
+        }
+        (row,) = campaign.rows_for([("icy", "single")], done, 3)
         self.assertEqual((row["old_w"], row["new_w"], row["saved_w"]), (2, 2, 2))
         self.assertEqual(row["saved_range_w"], [-3.5, 3])
         self.assertEqual(row["rounds"][0]["old_w"], -0.5)
-        for bad in [
-            [],
-            [dict(gpu=float("nan"))] * 3,
-            [dict(gpu=None)] * 3,
-            [dict(gpu=-1)] * 3,
-        ]:
-            raw["rounds"]["off"] = bad
+        for bad in [float("nan"), None, -1, "1"]:
+            done[(1, "icy/single")]["off"] = dict(gpu=bad)
             with self.assertRaises(ValueError):
-                campaign.summarize(raw, cases, names, 3, "builtin")
+                campaign.rows_for([("icy", "single")], done, 3)
 
     def test_profile_is_new_arms_against_their_off(self):
         from test_measure import shader
@@ -196,21 +191,43 @@ class CompareTests(unittest.TestCase):
             run = json.loads(dest.read_text())
             self.assertEqual(set(run["median"]), {"off", "matrix", "matrix:ACCENTS=false"})
             self.assertEqual(run["median"]["matrix"]["gpu"], 2000)
-            self.assertEqual(run["median"]["off"], dict(gpu=1000, cpu=300, mac=None, active=31, clock=338))
-            self.assertEqual(shader.power_run(dest)["median"]["matrix:ACCENTS=false"]["gpu"], 1200)
+            self.assertEqual(run["median"]["off"]["gpu"], 1000)
+            self.assertEqual(run["median"]["off"]["active"], 31)
+            # paired: each round's new minus its own off, then the median
+            self.assertEqual(run["extra"]["matrix"]["gpu"], 1000)
+            self.assertEqual(run["extra"]["matrix:ACCENTS=false"]["gpu"], 200)
+            self.assertEqual(run["extra"]["matrix"]["active"], 19)
+            self.assertEqual(run["extra"]["matrix"]["cycles"], round((50 - 31) / 100 * 338, 1))
+            self.assertEqual(run["median"]["matrix"]["cycles"], 169.0)
+            self.assertEqual(shader.power_run(dest)["extra"]["matrix:ACCENTS=false"]["gpu"], 200)
+            # a resumed run: cases took effects off at different times
+            later = case("matrix", "accents", [2500, 2600, 2400])
+            for i, r in enumerate(later["rounds"]):
+                r["samples"]["off"]["gpu"] = 1500 + i
+            record["cases"][1] = later
+            record["chains"] = {"matrix/accents/new": [dict(configured_sha256="aa")]}
+            source.write_text(json.dumps(record))
+            with redirect_stdout(io.StringIO()):
+                campaign.profile(source, dest)
+            run = json.loads(dest.read_text())
+            self.assertEqual(run["extra"]["matrix"]["gpu"], 1000)  # against 1500, not 1000
+            self.assertEqual(len(run["rounds"]["off"]), 6)
+            self.assertEqual(run["chains"], {"matrix": ["aa"]})
+            self.assertEqual(run["baseline"], {})  # the same shaders on both sides
+            # edited: the baseline ran other shaders, so its arm is kept, from the same rounds
+            record["chains"]["matrix/accents/old"] = [dict(configured_sha256="bb")]
+            source.write_text(json.dumps(record))
+            with redirect_stdout(io.StringIO()):
+                campaign.profile(source, dest)
+            run = json.loads(dest.read_text())
+            self.assertEqual(run["baseline"]["matrix"]["gpu"], 9999 - 1501)
+            self.assertEqual(run["baseline"]["matrix"]["chains"], ["bb"])
             # a comparison from before samples were kept: GPU power only, still loadable
             record["cases"] = [case("matrix", "plain", [1200, 1300, 1000], False)]
             source.write_text(json.dumps(record))
             with redirect_stdout(io.StringIO()):
                 campaign.profile(source, dest)
             self.assertIsNone(shader.power_run(dest)["median"]["off"]["active"])
-            # each case must report the same effects-off rounds
-            other = case("matrix", "accents", [2000, 2100, 1900], False)
-            other["rounds"][0]["off_mw"] = 1
-            record["cases"].append(other)
-            source.write_text(json.dumps(record))
-            with self.assertRaisesRegex(ValueError, "disagree"):
-                campaign.profile(source, dest)
 
     def test_dual_external_requires_two_external_screens(self):
         panel = dict(
@@ -242,102 +259,265 @@ class CompareTests(unittest.TestCase):
             "external",
         )
 
-    def test_run_publishes_complete_unique_results_and_cleans_up_on_failure(self):
+    def rig(self, mocks, home, setup="builtin"):
+        root = home / ".config/ghostty"
+        fx = root / "shaders/fx"
+        fx.mkdir(parents=True)
+        (fx.parent / "manga_frozen.glsl").write_text("new cursor")
+        args = SimpleNamespace(
+            setup=setup, rounds=2, seconds=3, settle=2, output_dir=home, baseline="76a09572",
+            scene=False,
+        )
+        screens = [dict(builtin=True, name="Panel <test>", resolution="3024 x 1964")]
+        if setup == "both":
+            screens.append(dict(builtin=False, name="Monitor", resolution="2560 x 1440"))
+        sampler = SimpleNamespace(chip=lambda: "test", power_source=lambda: "ac")
+        for target, attr, value in [
+            (campaign, "ROOT", root),
+            (campaign, "FX", fx),
+            (Path, "home", lambda: home),
+            (campaign, "shader", lambda: sampler),
+            (campaign.time, "sleep", lambda _: None),
+        ]:
+            mocks.enter_context(patch.object(target, attr, value))
+        mocks.enter_context(patch.object(campaign.os, "geteuid", return_value=501))
+        # Ghostty and the scene in front throughout, unless a test says otherwise
+        self.away = []
+        mocks.enter_context(patch.object(campaign, "seated", side_effect=lambda scene: self.away.pop(0) if self.away else None))
+        mocks.enter_context(patch.object(campaign, "display_inventory", return_value=screens))
+        mocks.enter_context(patch.object(campaign, "git", side_effect=lambda *a: a[-1]))
+        mocks.enter_context(
+            patch.object(campaign.subprocess, "check_output", return_value="old cursor")
+        )
+        moves = []
+        mocks.enter_context(
+            patch.object(
+                campaign,
+                "hammerspoon",
+                side_effect=lambda script: moves.append(script) or "7 0 0 10 10",
+            )
+        )
+        return args, fx, moves
+
+    @staticmethod
+    def specs(command):
+        """The steps a measure command runs: everything after its options."""
+        i = command.index("--partial") + 2
+        while command[i].startswith("--"):
+            i += 1
+        return command[command.index("--partial") + 1], command[i:]
+
+    def test_run_publishes_complete_unique_results(self):
         with tempfile.TemporaryDirectory() as temp, ExitStack() as mocks:
             home = Path(temp)
-            root = home / ".config/ghostty"
-            fx = root / "shaders/fx"
-            fx.mkdir(parents=True)
-            (fx.parent / "manga_frozen.glsl").write_text("new cursor")
-            cases = [("icy", "single")]
-            order = campaign.schedule(cases, 2)
-            args = SimpleNamespace(
-                setup="builtin", rounds=2, seconds=3, settle=2, output_dir=home,
-                baseline="76a09572",
-            )
-            screens = [
-                dict(builtin=True, name="Panel <test>", resolution="3024 x 1964")
-            ]
-            for target, attr, value in [
-                (campaign, "ROOT", root),
-                (campaign, "FX", fx),
-                (Path, "home", lambda: home),
-            ]:
-                mocks.enter_context(patch.object(target, attr, value))
-            mocks.enter_context(patch.object(campaign.os, "geteuid", return_value=501))
-            mocks.enter_context(
-                patch.object(campaign, "display_inventory", return_value=screens)
-            )
-            mocks.enter_context(
-                patch.object(campaign, "git", side_effect=lambda *args: args[-1])
-            )
-            mocks.enter_context(
-                patch.object(
-                    campaign.subprocess, "check_output", return_value="old cursor"
-                )
-            )
+            args, fx, _ = self.rig(mocks, home)
             output = mocks.enter_context(redirect_stdout(io.StringIO()))
-            incomplete = False
 
             def measure(command, **kwargs):
                 self.assertEqual(command[:2], ["sudo", "-n"])
-                i = command.index("--json") + 1
-                path = Path(command[i])
-                off, old, new, off_again, new_again, old_again = command[i + 1 :]
+                path, steps = self.specs(command)
+                off, old, new, off_again, new_again, old_again = steps
                 self.assertEqual((off, old, new), (off_again, old_again, new_again))
                 self.assertEqual((fx / (old + ".glsl")).read_text(), "old cursor")
                 self.assertEqual((fx / (new + ".glsl")).read_text(), "new cursor")
-                raw = dict(
-                    display="builtin",
-                    source="ac",
-                    machine="test",
-                    date="2026-12-05",
-                    rounds={arm: [dict(gpu=500)] * 2 for arm in (off, old, new)},
-                )
-                if incomplete:
-                    raw["rounds"][new].pop()
-                else:
-                    raw["rounds"][new] = [dict(gpu=450), dict(gpu=650)]
-                path.write_text(json.dumps(raw))
+                gpu = {off: [500, 500], old: [500, 500], new: [450, 650]}
+                with open(path, "a") as part:
+                    for step in steps:
+                        part.write(json.dumps(dict(spec=step, sample=dict(gpu=gpu[step].pop(0)))) + "\n")
                 child = MagicMock()
                 child.__enter__.return_value.wait.return_value = 0
                 return child
 
-            mocks.enter_context(
-                patch.object(campaign.subprocess, "Popen", side_effect=measure)
-            )
-            for _ in range(2):
-                campaign.run(args, cases, order)
-            paths = sorted(home.glob("builtin/*/comparison.json"))
-            self.assertEqual(len(paths), 2)
-            for path in paths:
-                record = json.loads(path.read_text())
-                self.assertEqual(record["order"], order)
-                self.assertEqual(record["cases"][0]["saved_range_w"], [-0.15, 0.05])
-                html = path.with_suffix(".html").read_text()
-                for expected in [
-                    "Mixed / noisy",
-                    'scope="row"',
-                    'scope="col"',
-                    "GPU watts across 2 paired rounds",
-                    "Panel &lt;test&gt;",
-                    "-0.150 to +0.050",
-                    "-0.050",
-                    "76a09572",
-                ]:
-                    self.assertIn(expected, html)
-                self.assertIn("open ", output.getvalue())
-                self.assertIn(str(path.with_suffix(".html")), output.getvalue())
-            incomplete = True
-            with self.assertRaisesRegex(ValueError, "incomplete"):
-                campaign.run(args, cases, order)
-            self.assertEqual(sorted(home.glob("builtin/*/comparison.json")), paths)
-            self.assertEqual(
-                sorted(home.glob("builtin/*/comparison.html")),
-                [p.with_suffix(".html") for p in paths],
-            )
+            mocks.enter_context(patch.object(campaign.subprocess, "Popen", side_effect=measure))
+            campaign.run(args, [("icy", "single")])
+            [path] = sorted(home.glob("builtin/*/comparison.json"))
+            record = json.loads(path.read_text())
+            self.assertEqual(record["cases"][0]["saved_range_w"], [-0.15, 0.05])
+            html = path.with_suffix(".html").read_text()
+            for expected in ["Panel &lt;test&gt;", "-0.150 to +0.050", "76a09572"]:
+                self.assertIn(expected, html)
+            self.assertIn(str(path.with_suffix(".html")), output.getvalue())
             self.assertEqual(list(fx.iterdir()), [])
+            self.assertFalse(any((home / ".resume").iterdir()))
 
+    def test_stopped_run_resumes_with_only_what_is_left(self):
+        with tempfile.TemporaryDirectory() as temp, ExitStack() as mocks:
+            home = Path(temp)
+            args, fx, moves = self.rig(mocks, home, setup="both")
+            mocks.enter_context(redirect_stdout(io.StringIO()))
+            calls = []
+
+            def measure(command, **kwargs):
+                path, steps = self.specs(command)
+                display = command[command.index("--display") + 1]
+                calls.append((display, steps, "--no-quiet-check" in command))
+                stop = len(calls) == 1
+                with open(path, "a") as part:
+                    for step in steps[:2] if stop else steps:
+                        part.write(json.dumps(dict(spec=step, sample=dict(gpu=600))) + "\n")
+                child = MagicMock()
+                child.__enter__.return_value.wait.return_value = 130 if stop else 0
+                return child
+
+            mocks.enter_context(patch.object(campaign.subprocess, "Popen", side_effect=measure))
+            with self.assertRaises(SystemExit):
+                campaign.run(args, [("icy", "single")])
+            # stopped after effects off and the first arm: that pair is not complete
+            campaign.run(args, [("icy", "single")])
+            first, *rest = calls
+            self.assertEqual(first[0], "external")
+            self.assertEqual(len(first[1]), 6)
+            # resumed on the external display: both rounds again, each after effects off
+            self.assertEqual(rest[0][0], "external")
+            self.assertEqual(len(rest[0][1]), 6)
+            self.assertEqual(rest[1][0], "builtin")
+            self.assertEqual(len(calls), 3)
+            # only the run's first stretch checks that the GPU is quiet
+            self.assertEqual([c[2] for c in calls], [False, False, True])
+            self.assertEqual(len(list(home.glob("*/*/comparison.json"))), 2)
+            # windows went to the built-in display and back
+            self.assertTrue(any("Built" in m for m in moves))
+            self.assertEqual(moves[-1].count("setFrame"), 1)
+
+    def test_away_from_the_scene_pauses_and_continues(self):
+        with tempfile.TemporaryDirectory() as temp, ExitStack() as mocks:
+            home = Path(temp)
+            args, fx, moves = self.rig(mocks, home)
+            output = mocks.enter_context(redirect_stdout(io.StringIO()))
+            calls = []
+
+            def measure(command, **kwargs):
+                path, steps = self.specs(command)
+                calls.append((steps, command[command.index("--progress") + 1]))
+                pause = Path(command[command.index("--pause-file") + 1])
+                first = len(calls) == 1
+                with open(path, "a") as part:
+                    # the first stretch: effects off and one arm, then Claude in front
+                    for step in steps[:2] if first else steps:
+                        part.write(json.dumps(dict(spec=step, sample=dict(gpu=600))) + "\n")
+                if first:
+                    self.away[:] = ["Claude is in front", "Claude is in front"]
+                child = MagicMock()
+                child.__enter__.return_value.wait.side_effect = (
+                    [subprocess.TimeoutExpired("measure", 1), 75] if first else [0])
+                return child
+
+            mocks.enter_context(patch.object(campaign.subprocess, "Popen", side_effect=measure))
+            campaign.run(args, [("icy", "single")])
+            self.assertEqual(len(calls), 2)
+            # the second stretch: both rounds again, each after effects off; the
+            # progress counts on from the first one's two steps
+            self.assertEqual(len(calls[1][0]), 6)
+            self.assertEqual([c[1] for c in calls], ["0,6", "2,8"])
+            self.assertIn("Paused: Claude is in front", output.getvalue())
+            self.assertIn("Continuing.", output.getvalue())
+            self.assertEqual(len(list(home.glob("*/*/comparison.json"))), 1)
+            page = (home / ".config/ghostty/fx-measure.js").read_text()
+            self.assertIn('"running": false', page)
+
+    def test_fill_measures_only_what_each_display_lacks(self):
+        with tempfile.TemporaryDirectory() as temp, ExitStack() as mocks:
+            home = Path(temp)
+            args, fx, moves = self.rig(mocks, home, setup="both")
+            mocks.enter_context(redirect_stdout(io.StringIO()))
+            # a preset the baseline lacks: measured on its own
+            missing = subprocess.CalledProcessError(128, "git show")
+            mocks.enter_context(patch.object(
+                campaign.subprocess, "check_output",
+                side_effect=lambda cmd, **kw: (_ for _ in ()).throw(missing) if "fresh" in cmd[-1] else "old cursor",
+            ))
+            (fx / "fresh.glsl").write_text("new cursor")
+            calls = []
+
+            def measure(command, **kwargs):
+                path, steps = self.specs(command)
+                calls.append((command[command.index("--display") + 1], steps))
+                with open(path, "a") as part:
+                    for step in steps:
+                        part.write(json.dumps(dict(spec=step, sample=dict(gpu=600))) + "\n")
+                child = MagicMock()
+                child.__enter__.return_value.wait.return_value = 0
+                return child
+
+            mocks.enter_context(patch.object(campaign.subprocess, "Popen", side_effect=measure))
+            cases = [("icy", "single"), ("fresh", "single")]
+            campaign.run(args, cases, dict(external=[("fresh", "single")], builtin=[("icy", "single")]))
+            self.assertEqual([d for d, _ in calls], ["external", "builtin"])
+            external, builtin = (steps for _, steps in calls)
+            self.assertEqual(len(external), 4)  # off and fresh's new arm, twice
+            self.assertTrue(all("fresh-single-new" in s for s in external if s != "off"))
+            self.assertTrue(all("icy" in s for s in builtin if s != "off"))
+            records = {json.loads(p.read_text())["display"]: json.loads(p.read_text())
+                       for p in home.glob("*/*/comparison.json")}
+            self.assertEqual([c["preset"] for c in records["external"]["cases"]], ["fresh"])
+            self.assertEqual(records["external"]["single_arm"], ["fresh/single"])
+            self.assertEqual([c["preset"] for c in records["builtin"]["cases"]], ["icy"])
+
+    def test_gaps_tell_measured_changed_and_missing(self):
+        # one preset (a, plain): measured from a tree not committed (its chain
+        # unlike the revision's), then its header rewritten (configured hash
+        # new, code the same); b changed since; c never measured
+        tree = {("a", "plain"): dict(configured=["a2"], code=["A"]),
+                ("b", "plain"): dict(configured=["b2"], code=["B2"]),
+                ("c", "plain"): dict(configured=["c1"], code=["C"])}
+        then = {("a", "plain"): dict(configured=["a0"], code=["A0"]),
+                ("b", "plain"): dict(configured=["b1"], code=["B"])}
+
+        def profile(source, specs, codes=True):
+            return dict(machine="M5 Pro", display="builtin", source=source, date="2026-12-07",
+                        revision="r1", median={s: {} for s in specs},
+                        chains={s: [s[0] + "1"] for s in specs},
+                        **(dict(codes={s: [s[0].upper()] for s in specs}) if codes else {}))
+
+        def gaps(*runs):
+            with tempfile.TemporaryDirectory() as td:
+                root = Path(td)
+                (root / "tools").mkdir()
+                for i, run in enumerate(runs):
+                    (root / f"tools/power-{i}.json").write_text(json.dumps(run))
+                fake = SimpleNamespace(available=lambda: ["a", "b", "c"], has_accents=lambda p: False)
+                hashes = lambda read, case: (then if read == "rev" else tree).get(case)
+                with patch.object(campaign, "ROOT", root), patch.object(campaign, "shader", lambda: fake), \
+                        patch.object(campaign, "cases_for", lambda _: list(tree)), \
+                        patch.object(campaign, "at_revision", lambda rev: "rev"), \
+                        patch.object(campaign, "chain_hashes", hashes):
+                    table = campaign.gaps("M5 Pro", ("builtin",), read="tree")
+                return {c[0]: row["state"] for c, row in table["builtin"].items()}
+
+        self.assertEqual(gaps(profile("ac", ["a:ACCENTS=false", "b:ACCENTS=false"])),
+                         dict(a="measured", b="changed", c="missing"))
+        # a profile from before code hashes were kept: only the full hash tells
+        self.assertEqual(gaps(profile("ac", ["a:ACCENTS=false"], codes=False))["a"], "changed")
+        # an older profile on the other power source fills nothing
+        newer = profile("ac", ["b:ACCENTS=false"])
+        older = profile("battery", ["a:ACCENTS=false"]) | dict(date="2026-12-06")
+        self.assertEqual(gaps(newer, older)["a"], "missing")
+
+    def test_code_fingerprint_ignores_comments_and_spacing(self):
+        a = "// Power: external 0.48 W\nfloat x = 1.0; /* note */\n"
+        b = "// Power: external 0.00 W\nfloat  x = 1.0;\n"
+        self.assertEqual(campaign.code_fingerprint(a), campaign.code_fingerprint(b))
+        self.assertNotEqual(campaign.code_fingerprint(a), campaign.code_fingerprint("float x = 2.0;"))
+
+    def test_font_size_steps_back_to_the_grid_before_the_run(self):
+        sizes = {0: 213, 1: 204, 2: 196}  # zoom steps above the config's size
+        zoom, keys = [0], []
+
+        def hs(script):
+            keys.append(script.split('"cmd"}, "')[1][0])
+            zoom[0] += 1 if keys[-1] == "=" else -1
+            return "ok"
+
+        with ExitStack() as mocks:
+            mocks.enter_context(patch.object(campaign, "client_grid", lambda: f"{sizes[zoom[0]]}x48"))
+            mocks.enter_context(patch.object(campaign, "hammerspoon", side_effect=hs))
+            mocks.enter_context(patch.object(campaign.time, "sleep", lambda _: None))
+            campaign.restore_font("196x43")
+            self.assertEqual(keys, ["=", "="])
+            output = mocks.enter_context(redirect_stdout(io.StringIO()))
+            campaign.restore_font("200x43")  # between two steps: stops, says so
+            self.assertEqual(keys, ["=", "=", "-"])
+            self.assertIn("200x43", output.getvalue())
 
 if __name__ == "__main__":
     unittest.main()

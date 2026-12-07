@@ -1,6 +1,8 @@
 """Check Ghostty shaders, render one preset on a synthetic terminal, or measure their GPU cost (see fx/README.md)."""
 
 import argparse
+import functools
+import hashlib
 from contextlib import ExitStack
 import math
 import os
@@ -242,12 +244,13 @@ def without_accents(source):
     )
 
 
-def stage_sources(paths, effect_text=None):
-    """Use the final stage's ACCENTS setting for its paired cursors, also for variants."""
+def stage_sources(paths, effect_text=None, read=None):
+    """Use the final stage's ACCENTS setting for its paired cursors, also for
+    variants. read(path), if given, gives the cursors' text (as pushed)."""
     effect = paths[-1].read_text() if effect_text is None else effect_text
     plain = re.search(r"^const bool ACCENTS = false;", effect, re.M)
     for cursor in paths[:-1]:
-        source = cursor.read_text()
+        source = read(cursor) if read else cursor.read_text()
         yield cursor, without_accents(source) if plain else source
     yield paths[-1], effect
 
@@ -475,6 +478,12 @@ def power_run(path):
         battery_wh=run["battery_wh"],
         source=run["source"],
         display=run["display"],
+        # a paired profile's per-preset costs, each against its own effects off
+        extra=run.get("extra", {}),
+        chains=run.get("chains", {}),
+        # per edited preset, the pushed version (the baseline) from the same rounds
+        baseline=run.get("baseline", {}),
+        path=path,
     )
 
 
@@ -506,46 +515,80 @@ def power_source():
     raise ValueError("could not determine power source")
 
 
-def power_runs(paths):
-    """The runs (from measure --power --json), one per display, external first, and the machine.
+def power_machines(paths):
+    """Per machine (in the order of its newest run), its runs (from measure
+    --power --json), one per display, external first.
 
     Light or not follows the display: the built-in one, at 120 Hz, keeps the GPU
     far busier than 1440p monitors at 60 Hz, on AC as on battery. With no
-    paths, every tools/power*.json: per display the newest run (the largest
-    of a day), and older or smaller ones that add what it lacks (each against
-    its own effects off, as baselines drift). Per preset: its extra GPU power (mW) and how much of the
-    time the GPU was busy (%), plain and with accents."""
+    paths, every tools/power*.json: per machine and display the newest run (the
+    largest of a day), and older or smaller ones of the same machine that add
+    what it lacks (each against its own effects off, as baselines drift); one
+    machine's readings never fill another's. Per preset: its extra GPU power
+    (mW) and how much of the time the GPU was busy (%), plain and with accents."""
     import json
 
     here = Path(__file__).parent
     def newest_largest(path):
+        # by day; within it a later paired run first (it holds what was edited since)
         run = json.loads(path.read_text())
-        return run["date"][:10], len(run["median"])
+        stamp = re.search(r"\d{8}T\d{6}Z", (run.get("paired") or {}).get("run", ""))
+        return run["date"][:10], stamp[0] if stamp else "", len(run["median"])
 
     paths = paths or sorted(here.glob("power*.json"), key=newest_largest, reverse=True)
     if not paths:
         raise SystemExit("no power measurement files found")
-    runs = []
-    machine = None
+    loaded = {}
     for path in paths:
         run = power_run(path)
-        if machine is not None and run["machine"] != machine:
+        loaded.setdefault(run["machine"], []).append(run)
+    return {machine: machine_runs(runs) for machine, runs in loaded.items()}
+
+
+def power_runs(paths, machine=None):
+    """One machine's runs, as power_machines makes them, and the machine: the
+    one named, or the only one the runs are from."""
+    machines = power_machines(paths)
+    if machine is None:
+        if len(machines) > 1:
             raise SystemExit(
-                f"{path}: cannot combine power readings from {machine} and {run['machine']}"
+                f"runs from {' and '.join(machines)}: pick one with --machine"
             )
-        machine = run["machine"]
+        machine = next(iter(machines))
+    if machine not in machines:
+        raise SystemExit(f"no power readings from {machine} (only {', '.join(machines)})")
+    return machines[machine], machine
+
+
+def machine_runs(loaded):
+    """One machine's runs (from power_run, newest first), merged per display."""
+    runs = []
+    for run in loaded:
         median, base = run["median"], run["median"]["off"]["gpu"]
 
         # presets no longer installed stay in the run, not here
         def cost(spec):
             # what a preset adds; below the baseline is noise, nothing measurable
+            paired = run["extra"].get(spec, {}).get("gpu")
+            if paired is not None:
+                return max(0, round(paired))
             return max(0, round(median[spec]["gpu"] - base)) if spec in median else None
 
         def busy(spec):
             found = median.get(spec, {}).get("active")
             return None if found is None else round(found)
 
-        extra, active = {}, {}
+        def work(spec):
+            """GPU cycles a preset adds, millions a second (busy share x clock)."""
+            paired = run["extra"].get(spec, {}).get("cycles")
+            if paired is not None:
+                return round(paired)
+            row, base_row = median.get(spec, {}), median["off"]
+            if None in (row.get("active"), row.get("clock"), base_row.get("active"), base_row.get("clock")):
+                return None
+            return round((row["active"] * row["clock"] - base_row["active"] * base_row["clock"]) / 100)
+
+        extra, active, cycles, pushed = {}, {}, {}, {}
         for key in available():
             specs = (
                 dict(plain=f"{key}:ACCENTS=false", acc=key)
@@ -554,15 +597,38 @@ def power_runs(paths):
             )
             extra[key] = {part: cost(spec) for part, spec in specs.items()}
             active[key] = {part: busy(spec) for part, spec in specs.items()}
+            cycles[key] = {part: work(spec) for part, spec in specs.items()}
+            # the pushed version beside an edited one, from the same rounds
+            then = {part: run["baseline"][spec] for part, spec in specs.items() if spec in run["baseline"]}
+            if then:
+                pushed[key] = {
+                    part: dict(gpu=max(0, round(b["gpu"])),
+                               # busy as the page shows it: the share of time, effects off's plus the preset's
+                               active=None if None in (b.get("active"), busy("off")) else round(busy("off") + b["active"]),
+                               cycles=None if b.get("cycles") is None else round(b["cycles"]))
+                    for part, b in then.items()
+                }
+        # what the readings can't tell from effects off (mW): in a paired profile
+        # the highest round of any preset whose rounds reach effects off (at
+        # least 50 mW); older profiles: 0.3 W with the monitors, 0.1 W built-in
+        ranges = [e["gpu_range"] for e in run["extra"].values() if e.get("gpu_range")]
+        if ranges:
+            floor = max([50] + [high for low, high in ranges if low <= 0])
+        else:
+            floor = 300 if run["display"] == "external" else 100
         runs.append(
             dict(
+                floor_mw=round(floor),
+                machine=run["machine"],
                 display=run["display"],
                 source=run["source"],
                 date=run["date"],
                 active=active,
+                cycles=cycles,
                 off_active=busy("off"),
                 battery_wh=run["battery_wh"],
                 extra=extra,
+                pushed=pushed,
             )
         )
     merged = {}
@@ -579,8 +645,12 @@ def power_runs(paths):
                         first["active"].setdefault(key, {})[part] = (
                             r["active"].get(key, {}).get(part)
                         )
-    runs = sorted(merged.values(), key=lambda r: r["display"] != "external")
-    return runs, machine
+                        first["cycles"].setdefault(key, {})[part] = (
+                            r["cycles"].get(key, {}).get(part)
+                        )
+                        if part in r["pushed"].get(key, {}):
+                            first["pushed"].setdefault(key, {})[part] = r["pushed"][key][part]
+    return sorted(merged.values(), key=lambda r: r["display"] != "external")
 
 
 def page(args):
@@ -588,21 +658,55 @@ def page(args):
     monitors and on the built-in display) and a live preview of each preset."""
     import json
 
-    runs, machine = power_runs(args.json)
-    for r in runs:
-        r["date"] = r["date"].isoformat()
+    machines = power_machines(args.json)
+    this = chip()
+    campaign = load_campaign(args)
+    for runs in machines.values():
+        for r in runs:
+            r["date"] = r["date"].isoformat()
     # every preset, in the switcher's order; one a run did not measure has no number in it
     effects = [
         dict(
             key=key,
             name=label(SHADERS / "fx" / (key + ".glsl")),
             accents=has_accents(key),
+            # existing, modified (since pushed) or new (not pushed yet)
+            kind=campaign.preset_kind(key) if campaign else "existing",
         )
         for key in available()
     ]
+
+    @functools.cache
+    def states(machine):
+        """Per display, per preset, per part: measured, changed, maybe changed,
+        missing; and the date of the profile each figure comes from."""
+        if not campaign:
+            return {}, {}
+        table = campaign.gaps(machine)
+        out, dates = {}, {}
+        for display, rows in table.items():
+            for (preset, mode), row in rows.items():
+                part = "acc" if mode == "accents" else "plain"
+                out.setdefault(display, {}).setdefault(preset, {})[part] = row["state"]
+                dates.setdefault(display, {}).setdefault(preset, {})[part] = row.get("date")
+        return out, dates
+
+    # Each machine with its own battery; --battery-wh and the battery as it
+    # is now stand for this Mac's only.
     data = dict(
-        machine=machine,
-        battery_wh=args.battery_wh or runs[-1]["battery_wh"] or battery_wh() or 70.0,
+        machines={
+            machine: dict(
+                runs=runs,
+                battery_wh=(args.battery_wh if machine == this else None)
+                or runs[-1]["battery_wh"]
+                or (battery_wh() if machine == this else None)
+                or 70.0,
+                states=states(machine)[0],
+                dates=states(machine)[1],
+            )
+            for machine, runs in machines.items()
+        },
+        this_machine=this,
         light_w=args.light_w,
         # ghostty-fx keeps accents on while light where the effect costs less with them
         cheap_w=float(
@@ -622,15 +726,31 @@ def page(args):
         # what measure has done so far, while it runs
         measure_url=(Path.home() / ".config/ghostty/fx-measure.js").as_uri(),
         effects=effects,
-        runs=runs,
     )
+    # what is left to do for the new and edited presets, on this Mac: the
+    # presets (with their displays) not measured as they are now, and the run
+    # that measures just those
+    need, cases = {}, []
+    for display, presets in data["machines"].get(this, {}).get("states", {}).items():
+        for key, parts in presets.items():
+            if any(state != "measured" for state in parts.values()):
+                need.setdefault(key, []).append(display)
+                cases += [(key, "accents" if part == "acc" else "plain" if has_accents(key) else "single")
+                          for part, state in parts.items() if state != "measured"]
+    root = Path(__file__).resolve().parents[1]
+    here = ("~/" + str(root.relative_to(Path.home())) if root.is_relative_to(Path.home()) else str(root)) if campaign else None
+    data["todo"] = dict(
+        presets=need,
+        minutes=round(campaign.run_minutes(campaign.steps(cases), len({d for ds in need.values() for d in ds}))) if campaign else None,
+        command=f"cd {here} && sudo -v && caffeinate -di python3 tools/watch-power.py --fill",
+    ) if need and here else None
 
     # effects off still runs the default cursor shader, the baseline every effect adds to
-    def page_chain(paths, cursor, effect_text=None):
+    def page_chain(paths, cursor, effect_text=None, read=None):
         return dict(
             stages=[
                 webgl_source(path, source)
-                for path, source in stage_sources(paths, effect_text)
+                for path, source in stage_sources(paths, effect_text, read)
             ],
             cursor=cursor,
         )
@@ -643,13 +763,24 @@ def page(args):
         chains[e["key"]] = page_chain(paths, cursor, source)
         if e["accents"]:
             chains[e["key"] + "~"] = page_chain(paths, cursor, without_accents(source))
+        # an edited preset as pushed too ("@"), to switch between them
+        # (with the cursors it named then, as they were then)
+        if e["kind"] == "modified":
+            pushed = campaign.at_revision(campaign.released())
+            then = pushed(f"shaders/fx/{e['key']}.glsl")
+            fx = SHADERS / "fx"
+            then_paths = [fx / c for c in re.findall(r"^// ghostty-fx-cursor: (.+)$", then, re.M)] + [paths[-1]]
+            read = lambda path: pushed(f"shaders/fx/{path.relative_to(fx).as_posix()}")
+            chains[e["key"] + "@"] = page_chain(then_paths, cursor_config(then), then, read)
+            if e["accents"]:
+                chains[e["key"] + "@~"] = page_chain(then_paths, cursor_config(then), without_accents(then), read)
     template = (Path(__file__).parent / "fx-page.html").read_text()
-    html = template.replace("/*DATA*/null", json.dumps(data)).replace(
+    html = template.replace("/*DATA*/null", json.dumps(data).replace("</", "<\\/")).replace(
         "/*CHAINS*/null", json.dumps(chains).replace("</", "<\\/")
     )
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(html)
-    for r in runs:
+    for machine, r in ((m, r) for m, runs in machines.items() for r in runs):
         unmeasured = [
             k + (" without accents" if part == "plain" and len(v) > 1 else "")
             for k, v in r["extra"].items()
@@ -657,40 +788,95 @@ def page(args):
             if mw is None
         ]
         print(
-            f"{args.output}: {r['display']} display, measured {r['date']}"
+            f"{args.output}: {machine}, {r['display']} display, measured {r['date']}"
             + (f"; not measured: {', '.join(unmeasured)}" if unmeasured else "")
         )
 
 
+def load_campaign(args):
+    """compare-power.py, for what the profiles hold against the shaders there
+    now: only for this checkout's presets and its own profiles, else None."""
+    tool = Path(__file__).with_name("compare-power.py")
+    if args.json or SHADERS.resolve() != Path(__file__).resolve().parents[1] / "shaders" or not tool.is_file():
+        return None
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location("compare_power", tool)
+    campaign = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(campaign)
+    return campaign
+
+
+def measured_code(preset_text, cursor_text):
+    """The code a preset's figures belong to: its own and its cursor shader's,
+    comments and spacing aside, as bin/ghostty-fx reads the stamp."""
+    def code(text):
+        text = re.sub(r"/\*.*?\*/", " ", text, flags=re.S)
+        return " ".join(re.sub(r"//[^\n]*", " ", text).split())
+    both = code(preset_text) + "\n" + code(cursor_text or "")
+    return hashlib.sha256(both.encode()).hexdigest()[:8]
+
+
 def headers(args):
-    """Each preset's "// Power" lines, after its ghostty-fx lines: from the runs, as page reads them."""
-    runs, machine = power_runs(args.json)
-    when = max(r["date"] for r in runs).strftime("%B %Y")
+    """Each preset's "// Power" lines, after its ghostty-fx lines: a pair per
+    machine (the newest first), from the runs as page reads them, so that
+    ghostty-fx takes the figures of the Mac it runs on."""
+    machines = power_machines(args.json)
+    if args.machine:
+        machines = {args.machine: power_runs(args.json, args.machine)[0]}
     watts = lambda mw: (
         "not measured" if mw is None else f"{mw / 1000:.{2 if mw < 9995 else 1}f} W"
     )
     place = dict(external="external", builtin="built-in")
+    # Each pair stamped with the code it measured ("code <hex>", see
+    # measured_code), so ghostty-fx gives an edited preset's versions each
+    # their own figures: the code there now, else as pushed, where the
+    # profiles measured exactly that on every display of the pair.
+    campaign = load_campaign(args)
+    if campaign:
+        released = campaign.at_revision(campaign.released())
+        tables = {m: (campaign.gaps(m, [r["display"] for r in runs]),
+                      campaign.gaps(m, [r["display"] for r in runs], released))
+                  for m, runs in machines.items()}
+
+    def stamp(preset, machine):
+        if not campaign:
+            return ""
+        for table, read in zip(tables[machine], (lambda path: (SHADERS.parent / path).read_text(), released)):
+            states = [row["state"] for rows in table.values() for (p, _), row in rows.items() if p == preset]
+            if states and all(s == "measured" for s in states):
+                try:
+                    text = read(f"shaders/fx/{preset}.glsl")
+                    cursor = re.search(r"^// ghostty-fx-cursor:(.*)$", text, re.M)
+                    return f"; code {measured_code(text, read('shaders/fx/' + cursor.group(1).strip()) if cursor else '')}"
+                except (OSError, ValueError):
+                    return ""
+        return ""
+
     for preset in available():
         path = SHADERS / "fx" / (preset + ".glsl")
-        parts = []
-        for r in runs:
-            e = r["extra"][preset]
-            parts.append(
-                f"{place[r['display']]} {watts(e['plain'])}"
-                + (f", with accents {watts(e['acc'])}" if "acc" in e else "")
+        blocks = []
+        for machine, runs in machines.items():
+            when = max(r["date"] for r in runs).strftime("%B %Y") + stamp(preset, machine)
+            parts = []
+            for r in runs:
+                e = r["extra"][preset]
+                parts.append(
+                    f"{place[r['display']]} {watts(e['plain'])}"
+                    + (f", with accents {watts(e['acc'])}" if "acc" in e else "")
+                )
+            blocks.append(
+                f"// Power (GPU over effects off; {machine}, {when}; see fx/README.md, Battery cost):\n"
+                f"// {'; '.join(parts)}.\n"
             )
-        lines = (
-            f"// Power (GPU over effects off; {machine}, {when}; see fx/README.md, Battery cost):\n"
-            f"// {'; '.join(parts)}.\n"
-        )
         text = path.read_text()
-        # an earlier run's lines
-        text = re.sub(r"^// Power \(GPU.*?\n// .*?\n", "", text, count=1, flags=re.M)
+        # earlier runs' lines
+        text = re.sub(r"^// Power \(GPU.*?\n// .*?\n", "", text, flags=re.M)
         head = text.splitlines(keepends=True)
         last = max(i for i, line in enumerate(head) if line.startswith("// ghostty-fx"))
-        head.insert(last + 1, lines)
+        head.insert(last + 1, "".join(blocks))
         path.write_text("".join(head))
-        print(f"{path.name}: {'; '.join(parts)}")
+        print(f"{path.name}: " + " | ".join(b.splitlines()[1][3:] for b in blocks))
 
 
 def preview(args):
@@ -841,9 +1027,21 @@ def measure(args):
     # compare-power.py passes its whole schedule as one round, each of its
     # rounds starting with off: show those rounds, as a person counts them.
     shown_rounds = args.presets.count("off") if paired else args.rounds
+    # a stretch of a longer run: its lines so far, and its steps done and in all
+    run_id = getattr(args, "in_run", None)
+    earlier = []
+    if run_id:
+        try:
+            was = json.loads(progress_path.read_text().removeprefix("ghosttyFxMeasure(").rstrip().removesuffix(");"))
+            earlier = was["lines"] if was.get("run") == run_id else []
+        except (OSError, ValueError, KeyError):
+            pass
+    done0, total0 = (int(x) for x in args.progress.split(",")) if getattr(args, "progress", None) else (0, 0)
     progress = dict(
         running=True,
-        lines=[],
+        run=run_id,
+        paused=None,
+        lines=earlier,
         step=None,
         round=0,
         rounds=shown_rounds,
@@ -868,8 +1066,9 @@ def measure(args):
             return
         done, total = progress["done"], progress["total"]
         took = time.time() - progress.get("loop_started", time.time())
+        here = done - done0  # this stretch's steps
         per = (
-            took / done if done else progress["per"] + 1.5
+            took / here if here > 0 else progress["per"] + 1.5
         )  # switching takes a moment too
         left = round(per * (total - done) / 60)
         filled = round(24 * done / total)
@@ -939,6 +1138,7 @@ def measure(args):
             mac = []
             try:
                 while run.poll() is None:
+                    check_pause()
                     load = system_load()
                     if load is not None:
                         mac.append(load)
@@ -981,6 +1181,20 @@ def measure(args):
             active=median("GPU usage", r"GPU HW active residency:\s+([\d.]+)%"),
             clock=median("GPU usage", r"GPU HW active frequency: (\d+) MHz"),
         )
+
+    class Paused(Exception):
+        pass
+
+    def check_pause():
+        """Stop the step under way while the caller says so (--pause-file)."""
+        if getattr(args, "pause_file", None) and args.pause_file.exists():
+            raise Paused
+
+    def settle(seconds):
+        end = time.monotonic() + seconds
+        while (left := end - time.monotonic()) > 0:
+            check_pause()
+            time.sleep(min(0.5, left))
 
     def quiet():
         """Whether the Mac is quiet enough to measure, with effects off: the GPU's
@@ -1107,9 +1321,10 @@ def measure(args):
                     os.fchmod(tmp.fileno(), 0o644)
                 temporary[spec] = path.stem
 
-        cleanup.callback(report, step=None, running=False)
+        # a stretch of a run leaves it running: the run ends it
+        cleanup.callback(report, step=None, **({} if run_id else dict(running=False)))
         what = "GPU power and clock" if args.power else "utilization"
-        report(total=args.rounds * len(specs))
+        report(done=done0, total=total0 or args.rounds * len(specs))
         say(
             f"{args.settle:g} s to settle, then {args.seconds:g} s of {what} per preset, "
             f"{args.rounds} round(s); keep Ghostty in front"
@@ -1131,7 +1346,10 @@ def measure(args):
                     f"using over {QUIET_APP_GPU:g} ms/s of GPU time): close what draws, such as a page with a "
                     "live preview, or pass --no-quiet-check"
                 )
-        source, display = power_source(), displays()
+        source, topology = power_source(), displays()
+        # the display Ghostty's windows are on, where several are active: the
+        # caller moved them there (compare-power.py run --setup both)
+        display = getattr(args, "display", None) or topology
         say(
             f"on {'battery' if source == 'battery' else 'AC power'}, "
             f"{'the built-in display only' if display == 'builtin' else 'with external displays'}"
@@ -1140,7 +1358,7 @@ def measure(args):
             subprocess.Popen(["caffeinate", "-d", "-i", "-w", str(os.getpid())])
         )
         cleanup.callback(awake.terminate)
-        stopped = False
+        stopped = paused = False
         try:
             progress["loop_started"] = time.time()
             seen_off = 0
@@ -1164,7 +1382,7 @@ def measure(args):
                         raise SystemExit(
                             f"Ghostty did not select {effect}; discarding run"
                         )
-                    time.sleep(args.settle)
+                    settle(args.settle)
                     if args.power:
                         sample = power(args.seconds)
                         line = (
@@ -1188,13 +1406,18 @@ def measure(args):
                         raise SystemExit(
                             "Ghostty selection changed during measurement; discarding mixed run"
                         )
-                    if power_source() != source or displays() != display:
+                    if power_source() != source or displays() != topology:
                         raise SystemExit(
                             "power source or display changed during measurement; discarding mixed run"
                         )
                     ok = front.lower() == "ghostty"
                     if ok:
                         results[spec].append(sample)
+                    if getattr(args, "partial", None):
+                        # each step as it ends, so a stopped run keeps what it has
+                        # (a step with another app in front without its sample)
+                        with open(args.partial, "a") as part:
+                            part.write(json.dumps(dict(spec=spec, sample=sample if ok else None)) + "\n")
                     note = (
                         ""
                         if ok
@@ -1202,6 +1425,9 @@ def measure(args):
                     )
                     say(f"{progress['round']}  {label(spec):28} {line}{note}")
                     report(done=progress["done"] + 1)
+        except Paused:
+            stopped = paused = True
+            say("paused: the step under way is left out")
         except KeyboardInterrupt:
             stopped = True
             say(
@@ -1262,7 +1488,7 @@ def measure(args):
                 args.json,
                 (json.dumps(record, indent=1, allow_nan=False) + "\n").encode(),
             )
-        return 130 if stopped else 0
+        return 75 if paused else 130 if stopped else 0
 
 
 def has_accents(name):
@@ -1328,6 +1554,31 @@ if __name__ == "__main__":
         "--json", type=Path, help="also write the samples and medians to this file"
     )
     live.add_argument(
+        "--display",
+        choices=("builtin", "external"),
+        help="the display Ghostty's windows are on, where both kinds are active (default: detected)",
+    )
+    live.add_argument(
+        "--partial",
+        type=Path,
+        help="append each sample to this file as a JSON line, as it is taken",
+    )
+    live.add_argument(
+        "--pause-file",
+        type=Path,
+        help="while this file exists, stop: drop the step under way and exit with 75 "
+        "(compare-power.py run pauses so and measures the rest in a new stretch)",
+    )
+    live.add_argument(
+        "--in-run",
+        help="part of a run of several stretches: keep the run's progress lines "
+        "(same id) and leave it running at the end",
+    )
+    live.add_argument(
+        "--progress",
+        help="done,total: the run's steps before this stretch and in all, for the progress bar",
+    )
+    live.add_argument(
         "--no-quiet-check",
         dest="quiet_check",
         action="store_false",
@@ -1363,6 +1614,10 @@ if __name__ == "__main__":
     )
     stamp.add_argument(
         "json", type=Path, nargs="*", help="runs; default: every tools/power*.json"
+    )
+    stamp.add_argument(
+        "--machine",
+        help="only this machine's readings; default: every machine's, a pair of lines each",
     )
     for command in (render, timing):
         command.add_argument(

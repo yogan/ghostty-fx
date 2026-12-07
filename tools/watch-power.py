@@ -1,4 +1,6 @@
-"""Seat and idle guard for a user-launched macOS compare-power.py campaign."""
+"""Keeps a user-launched macOS compare-power.py campaign going: the sudo ticket
+renewed and the Mac awake. Away from Ghostty or its fx-measure window, the run
+pauses itself and continues on return."""
 
 import ctypes
 import os
@@ -77,9 +79,15 @@ def main():
         # Keep the controlling tty: sudo -n needs the ticket from sudo -v in
         # this tmux pane. A new session would lose that association.
         child = subprocess.Popen(cmd, preexec_fn=os.setpgrp)
-        last_activity = time.monotonic()
+        last_activity = last_ticket = time.monotonic()
+        # Ghostty or its fx-measure window losing the front pauses the run
+        # (compare-power.py waits and continues), so only its start needs a seat
         while child.poll() is None:
-            seat()
+            # Renew the sudo ticket from the start, so a long run (both displays,
+            # one measure per stretch) never asks for the password again.
+            if time.monotonic() - last_ticket >= 60:
+                subprocess.run(["sudo", "-n", "-v"], capture_output=True)
+                last_ticket = time.monotonic()
             if time.monotonic() - last_activity >= 20:
                 if declare(name, 0, ctypes.byref(aid)) != 0:
                     raise RuntimeError("user-activity assertion failed")

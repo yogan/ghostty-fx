@@ -1,0 +1,2 @@
+# The measuring scene is its own root: its nvim language servers (pyright,
+# ruff) stop here instead of reading the whole repository.

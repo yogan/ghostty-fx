@@ -23,13 +23,25 @@ from statistics import median
 import subprocess
 import sys
 import tempfile
+import time
 
 
 ROOT = Path(__file__).resolve().parents[1]
 FX = ROOT / "shaders/fx"
-# the old side of every pair, unless --baseline names another revision
-BASELINE = "HEAD"
-SETUPS = ("builtin", "external", "dual-external")
+# the old side of every pair, unless --baseline names another revision: what
+# is pushed (the branch's upstream), as presets count as released only once
+# pushed; HEAD where the branch has none
+BASELINE = "@{u}"
+
+
+def released():
+    """The revision whose presets count as released: the upstream, else HEAD."""
+    try:
+        return subprocess.check_output(["git", "rev-parse", "--verify", "-q", "@{u}"],
+                                       cwd=ROOT, text=True, stderr=subprocess.DEVNULL).strip()
+    except subprocess.CalledProcessError:
+        return "HEAD"
+SETUPS = ("auto", "builtin", "external", "dual-external", "both")
 SWITCH = re.compile(r"^const bool ACCENTS = (true|false);", re.M)
 CURSOR = re.compile(r"^// ghostty-fx-cursor:\s*([^\s]+)[ \t]*$", re.M)
 
@@ -68,6 +80,14 @@ def fingerprint(text):
     return hashlib.sha256(text.encode()).hexdigest()
 
 
+def code_fingerprint(text):
+    """A shader's hash without its comments and spacing: what the GPU runs. The
+    headers' power lines and other comments change without changing the cost."""
+    text = re.sub(r"/\*.*?\*/", " ", text, flags=re.S)
+    text = re.sub(r"//[^\n]*", " ", text)
+    return fingerprint(" ".join(text.split()))
+
+
 def compile_chain(read, preset, mode, save_cursor):
     """Copy the revision's declared stages, including cursor-stage ACCENTS switches."""
     effect = (
@@ -91,6 +111,7 @@ def compile_chain(read, preset, mode, save_cursor):
                 path=path,
                 source_sha256=fingerprint(original),
                 configured_sha256=fingerprint(text),
+                code_sha256=code_fingerprint(text),
             )
         )
         return text
@@ -109,12 +130,6 @@ def compile_chain(read, preset, mode, save_cursor):
     text = stage(effect, final=True)
     replacements = iter(cursors)
     return CURSOR.sub(lambda _: next(replacements), text), chain
-
-
-def schedule(cases, count):
-    """Each arm immediately follows its mate; reverse the sweep on alternate rounds."""
-    forward = [f"{p}/{mode}/{side}" for p, mode in cases for side in ("old", "new")]
-    return [["off", *(reversed(forward) if n % 2 else forward)] for n in range(count)]
 
 
 def display_inventory():
@@ -163,52 +178,8 @@ def validate_display(setup, screens):
     )
 
 
-def summarize(raw, cases, names, count, expected_display):
-    if raw["display"] != expected_display or raw["source"] not in ("ac", "battery"):
-        raise ValueError("measure reported unexpected display or power source")
-    readings = raw["rounds"]
-    if set(readings) != set(names.values()):
-        raise ValueError("measure returned unexpected or missing cases")
-    for name, samples in readings.items():
-        if len(samples) != count or not all(
-            type(s.get("gpu")) in (float, int)
-            and math.isfinite(s["gpu"])
-            and s["gpu"] >= 0
-            for s in samples
-        ):
-            raise ValueError(f"{name}: incomplete or invalid GPU samples")
-    rows = []
-    for preset, mode in cases:
-        key = f"{preset}/{mode}"
-        rounds = []
-        for i, ref in enumerate(readings["off"]):
-            arms = {side: readings[names[f"{key}/{side}"]][i] for side in ("old", "new")}
-            old, new = arms["old"]["gpu"], arms["new"]["gpu"]
-            rounds.append(
-                dict(
-                    # every reading of the step (GPU busy, clock, CPU), for profile
-                    samples=dict(off=ref, **arms),
-                    off_mw=ref["gpu"],
-                    old_mw=old,
-                    new_mw=new,
-                    old_w=(old - ref["gpu"]) / 1000,
-                    new_w=(new - ref["gpu"]) / 1000,
-                    saved_w=(old - new) / 1000,
-                )
-            )
-        savings = [r["saved_w"] for r in rounds]
-        rows.append(
-            dict(
-                preset=preset,
-                mode=mode,
-                rounds=rounds,
-                old_w=median(r["old_w"] for r in rounds),
-                new_w=median(r["new_w"] for r in rounds),
-                saved_w=median(savings),
-                saved_range_w=[min(savings), max(savings)],
-            )
-        )
-    return rows
+class NotInBaseline(ValueError):
+    pass
 
 
 def stage_cases(fx, cleanup, cases, sources):
@@ -227,7 +198,10 @@ def stage_cases(fx, cleanup, cases, sources):
     for preset, mode in cases:
         for side, read in sources.items():
             key = f"{preset}/{mode}/{side}"
-            text, chains[key] = compile_chain(read, preset, mode, save_cursor)
+            try:
+                text, chains[key] = compile_chain(read, preset, mode, save_cursor)
+            except NotInBaseline:
+                continue  # a new preset: measured on its own
             path = stage_dir / f"{preset}-{mode}-{side}.glsl"
             path.write_text(text)
             names[key] = str(path.relative_to(fx).with_suffix(""))
@@ -286,7 +260,294 @@ def publish(path, text):
             Path(tmp.name).unlink(missing_ok=True)
 
 
-def run(args, cases, order):
+# Ghostty's windows move between the displays through Hammerspoon (it has the
+# accessibility access); each line of a saved layout: id x y w h.
+HS_SAVE = """local app = hs.application.get("com.mitchellh.ghostty")
+assert(app, "Ghostty is not running")
+local out = {}
+for _, w in ipairs(app:allWindows()) do
+  if not w:isMinimized() then
+    assert(not w:isFullScreen(), "a Ghostty window is in full screen: leave it first")
+    local f = w:frame()
+    out[#out + 1] = string.format("%d %.1f %.1f %.1f %.1f", w:id(), f.x, f.y, f.w, f.h)
+  end
+end
+print(table.concat(out, "\\n"))"""
+HS_TO_BUILTIN = """local panel
+for _, s in ipairs(hs.screen.allScreens()) do
+  if s:name():match("^Built") then panel = s end
+end
+assert(panel, "the built-in display is not active: open the lid")
+local front = hs.window.focusedWindow()
+for _, w in ipairs(hs.application.get("com.mitchellh.ghostty"):allWindows()) do
+  if not w:isMinimized() then w:moveToScreen(panel, false, true, 0) end
+end
+if front then front:focus() end
+print("ok")"""
+HS_RESTORE = """local front = hs.window.focusedWindow()
+for line in ([[%s]]):gmatch("[^\\n]+") do
+  local id, x, y, w, h = line:match("(%%d+) (%%S+) (%%S+) (%%S+) (%%S+)")
+  local win = hs.window.get(tonumber(id))
+  if win then win:setFrame(hs.geometry.rect(tonumber(x), tonumber(y), tonumber(w), tonumber(h)), 0) end
+end
+if front then front:focus() end
+print("ok")"""
+
+
+# Before measuring on a display: the window Ghostty has in front at the
+# config's font size (Cmd+0) and maximized, so a run sees the same grid.
+HS_FIT = """local app = hs.application.get("com.mitchellh.ghostty")
+local w = app:focusedWindow() or app:mainWindow()
+assert(w, "no Ghostty window")
+w:focus()
+hs.eventtap.keyStroke({"cmd"}, "0", 0, app)
+w:maximize(0)
+print("ok")"""
+# One font size step in the window in front: "=" larger, "-" smaller.
+HS_ZOOM = """local app = hs.application.get("com.mitchellh.ghostty")
+local w = app:focusedWindow() or app:mainWindow()
+if w then w:focus() end
+hs.eventtap.keyStroke({"cmd"}, "%s", 0, app)
+print("ok")"""
+SCENE = ROOT / "tools/measure-scene"
+
+
+def tmux(*args):
+    return subprocess.check_output(["tmux", *args], text=True).strip()
+
+
+def open_scene():
+    """A tmux window of its own, with fixed content: nvim on the scene's code
+    (read-only, the cursor on a fixed line), and beside it the output of a
+    run, a test and a results table. Returns it and the window to go back to."""
+    if not os.environ.get("TMUX"):
+        raise ValueError("run inside tmux: the run opens its own window there (or pass --no-scene)")
+    back = tmux("display", "-p", "#{window_id}")
+    hold = lambda name: f"sh -c 'cat {shlex.quote(str(SCENE / name))}; exec tail -f /dev/null'"
+    editor = tmux(
+        "new-window", "-d", "-P", "-F", "#{pane_id}", "-n", "fx-measure", "-c", str(SCENE),
+        "nvim -R -n -i NONE +32 scene.py",
+    )
+    window = tmux("display", "-p", "-t", editor, "#{window_id}")
+    right = tmux("split-window", "-d", "-h", "-l", "45%", "-P", "-F", "#{pane_id}", "-t", editor, hold("output.txt"))
+    middle = tmux("split-window", "-d", "-v", "-l", "75%", "-P", "-F", "#{pane_id}", "-t", right, hold("tests.txt"))
+    tmux("split-window", "-d", "-v", "-l", "50%", "-t", middle, hold("results.txt"))
+    tmux("select-pane", "-t", editor)
+    tmux("select-window", "-t", window)
+    return window, back
+
+
+# measure's exit when the run pauses it (--pause-file)
+PAUSED = 75
+
+
+def seated(scene):
+    """None while the run can measure: Ghostty in front, the screen unlocked
+    and, with the scene, its tmux window the one shown; else why not."""
+    def out(*command):
+        return subprocess.run(command, capture_output=True, text=True, timeout=4).stdout.strip()
+
+    session = out("/usr/sbin/ioreg", "-n", "Root", "-d1")
+    if re.search(r'CGSSessionScreenIsLocked"\s*=\s*(?:Yes|true)', session):
+        return "the screen is locked"
+    if subprocess.run(["/usr/bin/pgrep", "-x", "ScreenSaverEngine"], capture_output=True).returncode == 0:
+        return "the screen saver runs"
+    front = out("/usr/bin/lsappinfo", "front")
+    bundle = out("/usr/bin/lsappinfo", "info", "-only", "bundleid", front)
+    if bundle != '"CFBundleIdentifier"="com.mitchellh.ghostty"':
+        app = re.search(r'="(.*)"', out("/usr/bin/lsappinfo", "info", "-only", "name", front))
+        return f"{app[1] if app else 'another app'} is in front"
+    if scene:
+        shown = out("tmux", "display", "-p", "-t", scene[0], "#{window_active} #{session_attached}")
+        if shown.split()[:1] != ["1"] or shown.split()[1:] == ["0"]:
+            name = out("tmux", "display", "-p", "#{window_name}")
+            return f"tmux shows {name or 'another window'}, not fx-measure"
+    return None
+
+
+def mark_progress(**changes):
+    """The run's state for the FX page (fx-measure.js, which measure writes
+    while it samples): paused, and why, or ended."""
+    progress = Path.home() / ".config/ghostty/fx-measure.js"
+    try:
+        data = json.loads(progress.read_text().removeprefix("ghosttyFxMeasure(").rstrip().removesuffix(");"))
+    except (OSError, ValueError):
+        data = dict(lines=[], done=0, total=0)
+    data.update(changes, updated=time.time())
+    progress.parent.mkdir(parents=True, exist_ok=True)
+    tmp = progress.with_name(progress.name + ".tmp")
+    tmp.write_text(f"ghosttyFxMeasure({json.dumps(data)});\n")
+    tmp.replace(progress)
+
+
+def wait_seated(scene, pause):
+    """Hold the run while it cannot measure, and say so, in the terminal and on
+    the FX page; back once it can again for two seconds in a row."""
+    shown, good = None, 0
+    while good < 2:
+        reason = seated(scene)
+        if reason is None:
+            good += 1
+        else:
+            good = 0
+            pause.touch()
+            if reason != shown:
+                print(f"\r\033[KPaused: {reason}. It continues once fx-measure is back in front.", flush=True)
+                shown = reason
+            mark_progress(running=True, paused=reason, step=None)
+        time.sleep(1)
+    if shown:
+        print("Continuing.", flush=True)
+        mark_progress(running=True, paused=None)
+
+
+def client_grid():
+    """The terminal's size in cells, as tmux sees the window the run is in."""
+    return tmux("display", "-p", "#{client_width}x#{client_height}")
+
+
+def restore_font(saved):
+    """Cmd+0 set the config's font size for the run: step it back until the
+    terminal has the width in cells it had before."""
+    want = int(saved.split("x")[0])
+    last = None
+    for _ in range(24):
+        cols = int(client_grid().split("x")[0])
+        if cols == want:
+            return
+        step = "-" if cols < want else "="
+        if last and step != last:
+            break  # between two sizes: the frame differs a little
+        hammerspoon(HS_ZOOM % step)
+        last = step
+        time.sleep(0.4)
+    print(f"Font size: the terminal is {client_grid()} cells, it was {saved} before the run.", flush=True)
+
+
+def close_scene(window, back):
+    for args in (("select-window", "-t", back), ("kill-window", "-t", window)):
+        subprocess.run(["tmux", *args], capture_output=True)
+
+
+def hammerspoon(script):
+    hs = next((p for p in ("/opt/homebrew/bin/hs", "/usr/local/bin/hs") if Path(p).exists()), "hs")
+    out = subprocess.run([hs, "-c", script], capture_output=True, text=True, timeout=20)
+    if out.returncode or "error" in out.stderr.lower() or "assert" in out.stdout.lower():
+        raise ValueError(f"Hammerspoon: {(out.stderr or out.stdout).strip()}")
+    return out.stdout.strip()
+
+
+def resolve_setup(setup, screens):
+    """auto: every kind of display there is: both with the built-in display and
+    a monitor, else the one kind (the two monitors as dual-external)."""
+    if setup != "auto":
+        return setup
+    external = sum(not s["builtin"] for s in screens)
+    panel = any(s["builtin"] for s in screens)
+    if panel and external:
+        return "both"
+    if external:
+        return "dual-external" if external == 2 else "external"
+    return "builtin"
+
+
+def phases_for(setup, screens):
+    """The displays to measure on, in order: (display, setup name for the run's folder)."""
+    if setup != "both":
+        return [(validate_display(setup, screens), setup)]
+    external = sum(not s["builtin"] for s in screens)
+    panel = any(s["builtin"] for s in screens)
+    if not panel or not external:
+        raise ValueError(
+            f"both: needs the built-in display (lid open) and an external one; detected {screens}"
+        )
+    return [("external", "dual-external" if external == 2 else "external"), ("builtin", "builtin")]
+
+
+def sweep_plan(cases, count):
+    """Per round, the pairs in order, reversed on alternate rounds."""
+    forward = [f"{p}/{m}" for p, m in cases]
+    return [list(reversed(forward)) if n % 2 else list(forward) for n in range(count)]
+
+
+def segment_results(state, display, arms):
+    """What the segments of a display measured: {(round, case): dict(off, old, new)},
+    a pair counting only when all its arms and an effects-off reading before them
+    came in the same segment."""
+    done = {}
+    for meta_path in sorted(state.glob(f"{display}-*.json")):
+        steps = json.loads(meta_path.read_text())["steps"]
+        part = meta_path.with_suffix(".jsonl")
+        entries = []
+        if part.exists():
+            for line in part.read_text().splitlines():
+                try:
+                    entries.append(json.loads(line))
+                except json.JSONDecodeError:
+                    break  # a line cut off by an interruption
+        ref, got = None, {}
+        for step, entry in zip(steps, entries):
+            if step == "off":
+                ref = entry["sample"]
+                continue
+            n, case, arm = step
+            if entry["sample"] is None or ref is None:
+                continue
+            got.setdefault((n, case), dict(off=ref))[arm] = entry["sample"]
+        for key, value in got.items():
+            if all(a in value for a in arms[key[1]]):
+                value.setdefault("old", value["new"])
+                done[key] = value
+    return done
+
+
+def gpu_of(sample, what):
+    """A sample's GPU power, which must be a reading: finite and not negative."""
+    gpu = sample.get("gpu") if isinstance(sample, dict) else None
+    if type(gpu) not in (int, float) or not math.isfinite(gpu) or gpu < 0:
+        raise ValueError(f"{what}: invalid GPU sample {gpu!r}")
+    return gpu
+
+
+def rows_for(cases, done, count):
+    """Per case, its rounds paired: each arm against the effects-off reading
+    before it, and the medians of those differences (not a difference of
+    medians)."""
+    rows = []
+    for preset, mode in cases:
+        key = f"{preset}/{mode}"
+        rounds = []
+        for n in range(count):
+            arms = done[(n, key)]
+            ref, old, new = (gpu_of(arms[a], f"{key} round {n + 1} {a}") for a in ("off", "old", "new"))
+            rounds.append(
+                dict(
+                    samples=dict(off=arms["off"], old=arms["old"], new=arms["new"]),
+                    off_mw=ref,
+                    old_mw=old,
+                    new_mw=new,
+                    old_w=(old - ref) / 1000,
+                    new_w=(new - ref) / 1000,
+                    saved_w=(old - new) / 1000,
+                )
+            )
+        savings = [r["saved_w"] for r in rounds]
+        rows.append(
+            dict(
+                preset=preset,
+                mode=mode,
+                rounds=rounds,
+                old_w=median(r["old_w"] for r in rounds),
+                new_w=median(r["new_w"] for r in rounds),
+                saved_w=median(savings),
+                saved_range_w=[min(savings), max(savings)],
+            )
+        )
+    return rows
+
+
+def run(args, cases, wanted=None):
+    """wanted: per display, the cases to measure there (default: all of them)."""
     config = Path.home() / ".config/ghostty"
     if os.path.lexists(config / ".ghostty-fx-lab"):
         raise ValueError(
@@ -298,10 +559,12 @@ def run(args, cases, order):
         raise ValueError(
             "the active Ghostty shader directory is not linked to this checkout"
         )
+    if args.scene and not os.environ.get("TMUX"):
+        raise ValueError("run inside tmux: the run opens its own window there (or pass --no-scene)")
     before = display_inventory()
-    display = validate_display(args.setup, before)
+    phases = phases_for(args.setup, before)
     baseline, head, prefix = (
-        git("rev-parse", args.baseline),
+        released() if args.baseline == BASELINE else git("rev-parse", args.baseline),
         git("rev-parse", "HEAD"),
         git("rev-parse", "--show-prefix"),
     )
@@ -310,13 +573,11 @@ def run(args, cases, order):
     def old(path):
         try:
             return subprocess.check_output(
-                ["git", "show", f"{baseline}:{prefix}{path}"], cwd=ROOT, text=True
+                ["git", "show", f"{baseline}:{prefix}{path}"],
+                cwd=ROOT, text=True, stderr=subprocess.DEVNULL,
             )
         except subprocess.CalledProcessError:
-            raise ValueError(
-                f"{path} is not in {args.baseline}: pick a --baseline that has it, "
-                "or leave the preset out"
-            )
+            raise NotInBaseline(f"{path} is not in {args.baseline}")
 
     @cache
     def new(path):
@@ -325,132 +586,345 @@ def run(args, cases, order):
     reference = "shaders/manga_frozen.glsl"
     ref_hash = fingerprint(new(reference))
     sources = dict(old=old, new=new)
-    output = args.output_dir.expanduser().resolve() / args.setup
-    output.mkdir(parents=True, exist_ok=True)
+    root = args.output_dir.expanduser().resolve()
     with ExitStack() as cleanup:
         names, chains = stage_cases(FX, cleanup, cases, sources)
-        raw_dir = Path(
-            cleanup.enter_context(tempfile.TemporaryDirectory(prefix="ghostty-paired-"))
+        # a pair whose two sides run the same shaders is measured once, as is a
+        # preset the baseline lacks
+        sha = lambda key: [c["configured_sha256"] for c in chains.get(key) or []]
+        arms = {
+            f"{p}/{m}": ("new",) if sha(f"{p}/{m}/old") in ([], sha(f"{p}/{m}/new")) else ("old", "new")
+            for p, m in cases
+        }
+        want = {
+            display: [f"{p}/{m}" for p, m in (wanted or {}).get(display, cases)]
+            for display, _ in phases
+        }
+        plan = sweep_plan(cases, args.rounds)
+        # A stopped run resumes where the same command meets the same conditions:
+        # machine, displays, cases, the shaders on both sides and the timing.
+        conditions = dict(
+            machine=shader().chip(),
+            setup=args.setup,
+            displays=before,
+            # AC and battery readings never mix in one comparison
+            source=shader().power_source(),
+            cases=cases,
+            wanted=want,
+            chains={k: sha(k) for k in chains},
+            rounds=args.rounds,
+            seconds=args.seconds,
+            settle=args.settle,
+            reference=ref_hash,
         )
-        raw_path = raw_dir / "samples.json"
-        command = [
-            "sudo",
-            "-n",
-            sys.executable,
-            str(ROOT / "tools/shader.py"),
-            "measure",
-            "--power",
-            "--seconds",
-            str(args.seconds),
-            "--settle",
-            str(args.settle),
-            "--rounds",
-            "1",
-            "--json",
-            str(raw_path),
-            *(names[arm] for sweep in order for arm in sweep),
-        ]
-        print(
-            "Sampling. Keep Ghostty in front with unchanged content; Ctrl-C cancels.",
-            flush=True,
-        )
-        # measure shares this terminal: in a paired run it draws only its
-        # progress line, in place (it also feeds the FX page's progress), so
-        # nothing scrolls between arms; a failure's reason lands above.
-        # Ctrl-C reaches both processes. Wait for measure to restore fx.conf
-        # before unlinking stages, even if the user interrupts that wait.
-        with subprocess.Popen(command) as proc:
-            interrupted = False
-            while True:
-                try:
-                    code = proc.wait()
-                    break
-                except KeyboardInterrupt:
-                    interrupted = True
-        if interrupted:
-            raise SystemExit(130)
-        if code or not raw_path.is_file():
-            raise ValueError(f"measurement did not complete (exit {code}); see above")
-        if (
-            display_inventory() != before
-            or fingerprint((ROOT / reference).read_text()) != ref_hash
-        ):
-            raise ValueError(
-                "display topology or effects-off reference changed; discarding run"
-            )
-        raw = json.loads(raw_path.read_text())
-        rows = summarize(raw, cases, names, args.rounds, display)
+        key = fingerprint(json.dumps(conditions, sort_keys=True))[:16]
+        state = root / ".resume" / key
+        state.mkdir(parents=True, exist_ok=True)
+        (state / "conditions.json").write_text(json.dumps(conditions, indent=1) + "\n")
+        remaining = {
+            display: [
+                (n, case)
+                for n, sweep in enumerate(plan)
+                for case in sweep
+                if case in want[display]
+                and (n, case) not in segment_results(state, display, arms)
+            ]
+            for display, _ in phases
+        }
+        total = sum(len(want[d]) * args.rounds for d, _ in phases)
+        left = sum(map(len, remaining.values()))
+        if left < total:
+            print(f"Resuming: {total - left} of {total} pairs measured before; {left} to go.", flush=True)
+        layout_path = state / "layout.txt"
+        if not layout_path.exists():
+            layout_path.write_text(hammerspoon(HS_SAVE) + "\n")
+        layout = layout_path.read_text().strip()
+        if args.scene and any(remaining.values()):
+            # the font size before Cmd+0, kept from the first start of a resumed run
+            grid_path = state / "font-grid.txt"
+            if not grid_path.exists():
+                grid_path.write_text(client_grid() + "\n")
+            cleanup.callback(restore_font, grid_path.read_text().strip())
+        moved = []
 
-    record = dict(
-        schema_version=1,
-        setup=args.setup,
-        display=display,
-        displays=before,
-        machine=raw["machine"],
-        source=raw["source"],
-        date=raw["date"],
-        baseline_revision=baseline,
-        new_head=head,
-        new_source="working tree; see per-stage SHA-256",
-        chains=chains,
-        reference=dict(preset="off", path=reference, sha256=ref_hash),
-        units="GPU mW absolute; old/new W above same-round off; saved W = paired old minus new",
-        workload="idle cursor; presets including standalone icy forced to animation=always",
-        rounds=args.rounds,
-        seconds=args.seconds,
-        settle=args.settle,
-        order=order,
-        cases=rows,
-    )
-    timestamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
-    dest = (
-        Path(tempfile.mkdtemp(dir=output, prefix=timestamp + "-")) / "comparison.json"
-    )
-    publish(dest, json.dumps(record, indent=2, allow_nan=False) + "\n")
-    report = dest.with_suffix(".html")
-    publish(report, comparison_html(record))
-    print(
-        f"Open this run: {shlex.join(['open', str(report)])}"
-    )
-    print(
-        f"{dest}\nGPU W above same-round off; saved = paired old minus new\n"
-        "preset/mode                old     new   saved    min..max saved W"
-    )
-    for row in rows:
-        low, high = row["saved_range_w"]
-        print(
-            f"{row['preset'] + '/' + row['mode']:24} {row['old_w']:6.2f} {row['new_w']:7.2f} "
-            f"{row['saved_w']:+7.2f}    {low:+.2f}..{high:+.2f}"
+        def put_back():
+            if moved:
+                hammerspoon(HS_RESTORE % layout)
+                moved.clear()
+
+        cleanup.callback(put_back)
+        scene = None
+        if args.scene and any(remaining.values()):
+            scene = open_scene()
+            cleanup.callback(close_scene, *scene)
+            time.sleep(2)  # nvim starting
+        grids = {}
+        first = True
+        # while it exists, measure stops (see seated): kept beside the run's state
+        pause = state / "pause"
+        pause.unlink(missing_ok=True)
+        run_id = state.name + "-" + str(os.getpid())
+        cleanup.callback(mark_progress, running=False, paused=None, step=None)
+
+        def steps_for(todo):
+            steps, last = [], None
+            for n, case in todo:
+                if n != last:
+                    steps.append("off")
+                    last = n
+                # the sides swap on alternate rounds, as the sweep reverses
+                steps.extend([n, case, arm] for arm in (arms[case][::-1] if n % 2 else arms[case]))
+            return steps
+
+        steps_done = 0
+        for index, (display, _) in enumerate(phases):
+            todo = remaining[display]
+            if not todo:
+                continue
+            if display == "builtin" and args.setup == "both":
+                hammerspoon(HS_TO_BUILTIN)
+                moved.append(True)
+                time.sleep(3)
+            elif moved:
+                put_back()
+                time.sleep(3)
+            if scene:
+                if not moved:
+                    moved.append(True)  # maximized: its frame goes back afterwards
+                hammerspoon(HS_FIT)
+                time.sleep(3)
+                grids[display] = tmux("display", "-p", "-t", scene[0], "#{window_width}x#{window_height}")
+                before_grid = [
+                    json.loads(m.read_text()).get("grid") for m in state.glob(f"{display}-*.json")
+                ]
+                if any(g and g != grids[display] for g in before_grid):
+                    raise ValueError(
+                        f"the scene is {grids[display]} cells on the {display} display, "
+                        f"the stopped run's was {before_grid[0]}: font size or window changed"
+                    )
+                print(f"Scene on the {display} display: {grids[display]} cells.", flush=True)
+            # stretches, until every pair is in: a pause (Ghostty or the scene's
+            # window not in front) ends one, and the next measures what is left
+            # after an effects-off reading of its own
+            while True:
+                todo = [k for k in remaining[display] if k not in segment_results(state, display, arms)]
+                if not todo:
+                    break
+                wait_seated(scene, pause)
+                pause.unlink(missing_ok=True)
+                if scene and grids.get(display):
+                    # windows may have moved meanwhile: the scene as it was
+                    hammerspoon(HS_FIT)
+                    time.sleep(1)
+                    now = tmux("display", "-p", "-t", scene[0], "#{window_width}x#{window_height}")
+                    if now != grids[display]:
+                        raise ValueError(f"the scene is {now} cells now, {grids[display]} before: font size changed")
+                steps = steps_for(todo)
+                later = sum(len(steps_for(remaining[d])) for d, _ in phases[index + 1:])
+                number = len(list(state.glob(f"{display}-*.json")))
+                meta = state / f"{display}-{number:03d}.json"
+                meta.write_text(json.dumps(dict(steps=steps, grid=grids.get(display))) + "\n")
+                command = [
+                    "sudo",
+                    "-n",
+                    sys.executable,
+                    str(ROOT / "tools/shader.py"),
+                    "measure",
+                    "--power",
+                    "--seconds",
+                    str(args.seconds),
+                    "--settle",
+                    str(args.settle),
+                    "--rounds",
+                    "1",
+                    "--display",
+                    display,
+                    "--pause-file",
+                    str(pause),
+                    "--in-run",
+                    run_id,
+                    "--progress",
+                    f"{steps_done},{steps_done + len(steps) + later}",
+                    "--partial",
+                    str(meta.with_suffix(".jsonl")),
+                    *([] if first else ["--no-quiet-check"]),
+                    *(
+                        "off" if step == "off" else names[f"{step[1]}/{step[2]}"]
+                        for step in steps
+                    ),
+                ]
+                first = False
+                print(
+                    f"Sampling on the {'built-in' if display == 'builtin' else 'external'} display: "
+                    f"{len(todo)} pairs. Switching away from Ghostty or the fx-measure window pauses, "
+                    "coming back continues; Ctrl-C stops, and the same command resumes.",
+                    flush=True,
+                )
+                with subprocess.Popen(command) as proc:
+                    interrupted = False
+                    while True:
+                        try:
+                            code = proc.wait(timeout=1)
+                            break
+                        except subprocess.TimeoutExpired:
+                            # away from the scene: measure drops the step under way
+                            try:
+                                away = seated(scene)
+                            except subprocess.TimeoutExpired:
+                                continue  # macOS slow to answer: ask again next time
+                            if not pause.exists() and away is not None:
+                                pause.touch()
+                        except KeyboardInterrupt:
+                            interrupted = True
+                entries = meta.with_suffix(".jsonl")
+                steps_done += len(entries.read_text().splitlines()) if entries.exists() else 0
+                if interrupted or code == 130:
+                    put_back()
+                    print("Stopped; run the same command again to resume.", flush=True)
+                    raise SystemExit(130)
+                if code not in (0, PAUSED):
+                    raise ValueError(f"measurement did not complete (exit {code}); the same command resumes")
+                if display_inventory() != before or fingerprint((ROOT / reference).read_text()) != ref_hash:
+                    raise ValueError("display topology or effects-off reference changed; discarding run")
+                if shader().power_source() != conditions["source"]:
+                    raise ValueError("the Mac changed between AC and battery; plug it back as it was, "
+                                     "and the same command resumes")
+                if code == 0 and [k for k in todo if k not in segment_results(state, display, arms)] == todo:
+                    raise ValueError("a stretch measured no pair; the same command resumes")
+        put_back()
+        raw_source = shader().power_source()
+
+    for display, setup in phases:
+        done = segment_results(state, display, arms)
+        mine = [c for c in cases if f"{c[0]}/{c[1]}" in want[display]]
+        if not mine:
+            continue
+        rows = rows_for(mine, done, args.rounds)
+        record = dict(
+            schema_version=1,
+            setup=setup,
+            display=display,
+            displays=before,
+            machine=conditions["machine"],
+            source=raw_source,
+            date=datetime.now().date().isoformat(),
+            baseline_revision=baseline,
+            new_head=head,
+            new_source="working tree; see per-stage SHA-256",
+            chains=chains,
+            reference=dict(preset="off", path=reference, sha256=ref_hash),
+            units="GPU mW absolute; old/new W above same-round off; saved W = paired old minus new",
+            workload="idle cursor; presets including standalone icy forced to animation=always",
+            rounds=args.rounds,
+            seconds=args.seconds,
+            settle=args.settle,
+            order=[
+                ["off", *(f"{c}/{a}" for c in sweep if c in want[display] for a in (arms[c][::-1] if n % 2 else arms[c]))]
+                for n, sweep in enumerate(plan)
+            ],
+            single_arm=sorted(k for k, v in arms.items() if v == ("new",) and k in want[display]),
+            # the measuring scene's tmux grid on this display, cells (None without it)
+            scene=next(
+                (json.loads(m.read_text()).get("grid") for m in state.glob(f"{display}-*.json")),
+                None,
+            ),
+            cases=rows,
         )
+        output = root / setup
+        output.mkdir(parents=True, exist_ok=True)
+        timestamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+        dest = Path(tempfile.mkdtemp(dir=output, prefix=timestamp + "-")) / "comparison.json"
+        publish(dest, json.dumps(record, indent=2, allow_nan=False) + "\n")
+        report = dest.with_suffix(".html")
+        publish(report, comparison_html(record))
+        print(f"Open this run: {shlex.join(['open', str(report)])}")
+        print(
+            f"{dest}\nGPU W above same-round off; saved = paired old minus new\n"
+            "preset/mode                old     new   saved    min..max saved W"
+        )
+        for row in rows:
+            low, high = row["saved_range_w"]
+            print(
+                f"{row['preset'] + '/' + row['mode']:24} {row['old_w']:6.2f} {row['new_w']:7.2f} "
+                f"{row['saved_w']:+7.2f}    {low:+.2f}..{high:+.2f}"
+            )
+    for f in state.iterdir():
+        f.unlink()
+    state.rmdir()
+
+
+def cycles(sample):
+    """The GPU's work in a reading, in millions of cycles a second: the share of
+    time it was busy times its clock. Power follows how each Mac's governor
+    clocks for a load; cycles compare the load itself."""
+    active, clock = sample.get("active"), sample.get("clock")
+    if isinstance(active, (int, float)) and isinstance(clock, (int, float)):
+        return round(active / 100 * clock, 1)
+    return None
 
 
 def profile(source, dest):
     """A run's new arms and their effects-off readings, as a measure --power --json
-    profile that shader.py page and headers read beside the full runs."""
+    profile that shader.py page and headers read beside the full runs.
+
+    Each preset's extra GPU power, busy share and cycles are the median over its
+    rounds of new minus the effects-off reading before it: a resumed run took
+    effects off again after each stop, so cases may have different ones. The
+    chains record which shaders were measured, to tell a changed preset."""
     record = json.loads(source.read_text())
     if record.get("schema_version") != 1 or not record.get("cases"):
         raise ValueError(f"{source}: not a compare-power comparison")
-    rounds, keys = {}, set()
+    fields = ("gpu", "cpu", "mac", "active", "clock", "cycles")
+
+    def full(sample):
+        return {k: sample.get(k) for k in fields[:-1]} | dict(cycles=cycles(sample))
+
+    rounds, extra, chains, codes, offs, baseline = {}, {}, {}, {}, [], {}
     for case in record["cases"]:
         if case["preset"] == "icy":
             continue  # the cursor effects-off runs, not a preset of its own
         spec = case["preset"] + (":ACCENTS=false" if case["mode"] == "plain" else "")
-        keys.add(spec)
-        offs, news = [], []
+        pairs = []
         for r in case["rounds"]:
             # older comparisons kept only GPU power
             samples = r.get("samples") or dict(
                 off=dict(gpu=r["off_mw"]), new=dict(gpu=r["new_mw"])
             )
-            offs.append(samples["off"])
-            news.append(samples["new"])
-        rounds[spec] = news
-        # the same off readings serve every case: each round measured off once
-        if rounds.setdefault("off", offs) != offs:
-            raise ValueError(f"{source}: cases disagree about effects off")
-    fields = ("gpu", "cpu", "mac", "active", "clock")
-    full = lambda s: {k: s.get(k) for k in fields}
-    rounds = {spec: [full(s) for s in samples] for spec, samples in rounds.items()}
+            pairs.append((full(samples["off"]), full(samples["new"]), full(samples.get("old") or samples["new"])))
+        for off, _, _ in pairs:
+            if off not in offs:
+                offs.append(off)
+        rounds[spec] = [new for _, new, _ in pairs]
+
+        def costs(arm):
+            def delta(key):
+                values = [
+                    ran[key] - off[key]
+                    for off, ran in ((p[0], p[arm]) for p in pairs)
+                    if isinstance(ran[key], (int, float)) and isinstance(off[key], (int, float))
+                ]
+                return round(median(values), 1) if values else None
+
+            out = {k: delta(k) for k in ("gpu", "active", "cycles")}
+            # how far the rounds spread: one at or below effects off is noise
+            gpu = [p[arm]["gpu"] - p[0]["gpu"] for p in pairs]
+            out["gpu_range"] = [round(min(gpu), 1), round(max(gpu), 1)]
+            return out
+
+        extra[spec] = costs(1)
+        key = f"{case['preset']}/{case['mode']}"
+        measured = record.get("chains", {}).get(f"{key}/new")
+        if measured:
+            chains[spec] = [c["configured_sha256"] for c in measured]
+            # comments aside: a header rewrite after the run leaves it measured,
+            # also where the run measured changes not committed
+            codes[spec] = [c.get("code_sha256") for c in measured]
+        # where the baseline ran other shaders (an edited preset), its own arm,
+        # from the same rounds: what the edit changes
+        old = record.get("chains", {}).get(f"{key}/old")
+        if old and measured and [c["configured_sha256"] for c in old] != chains[spec]:
+            baseline[spec] = costs(2) | dict(chains=[c["configured_sha256"] for c in old])
+    rounds["off"] = offs
 
     def middle(samples, key):
         values = [s[key] for s in samples if isinstance(s[key], (int, float))]
@@ -466,29 +940,211 @@ def profile(source, dest):
                 display=record["display"],
                 # new arms of a paired comparison; only GPU power if it predates samples
                 paired=dict(run=str(source), baseline=record["baseline_revision"]),
+                scene=record.get("scene"),
+                # the commit the measured shaders are from, unless the chains differ
+                revision=record.get("new_head"),
                 rounds=rounds,
                 median={
                     spec: {k: middle(samples, k) for k in fields}
                     for spec, samples in rounds.items()
                 },
+                # per preset, paired: new minus its own effects off, median of the rounds
+                extra=extra,
+                chains=chains,
+                codes=codes,
+                # per edited preset: the baseline's arm, as extra, with its chains
+                baseline=baseline,
             ),
             indent=1,
             allow_nan=False,
         )
         + "\n"
     )
-    print(f"{dest}: {record['display']}, {record['source']}, {len(keys)} presets and off")
+    print(f"{dest}: {record['display']}, {record['source']}, {len(extra)} presets and off")
+
+
+def spec_case(spec):
+    """A profile's spec as a case: matrix:ACCENTS=false is matrix/plain."""
+    preset = spec.split(":")[0]
+    if spec.endswith(":ACCENTS=false"):
+        return preset, "plain"
+    return preset, "accents" if shader().has_accents(preset) else "single"
+
+
+def chain_hashes(read, case):
+    """The configured stage hashes of a case's chain, as a revision has them, or
+    None where that revision lacks one of its files."""
+    try:
+        _, chain = compile_chain(read, *case, lambda text: "cursor/measured.glsl")
+    except (ValueError, OSError, subprocess.CalledProcessError):
+        return None
+    return dict(
+        configured=[c["configured_sha256"] for c in chain],
+        code=[c["code_sha256"] for c in chain],
+    )
+
+
+def at_revision(revision):
+    prefix = git("rev-parse", "--show-prefix")
+
+    @cache
+    def read(path):
+        try:
+            return subprocess.check_output(
+                ["git", "show", f"{revision}:{prefix}{path}"],
+                cwd=ROOT, text=True, stderr=subprocess.DEVNULL,
+            )
+        except subprocess.CalledProcessError:
+            raise ValueError(f"{path} is not in {revision}")
+
+    return read
+
+
+def newest(run):
+    """How runs order, newest first when reversed: by day; within it, paired
+    profiles by their run's start (in its folder's name), so a run of the edited
+    presets leads the full one before it; then the largest."""
+    stamp = re.search(r"\d{8}T\d{6}Z", (run.get("paired") or {}).get("run", ""))
+    return run["date"][:10], stamp[0] if stamp else "", len(run["median"])
+
+
+def measured(machine):
+    """Per display, per case: the newest profile of this machine that has it and
+    the hashes of the shaders it measured. Profiles from before chains were kept
+    give the paired run's baseline, else the last commit of their day: an
+    estimate, marked so."""
+    here = ROOT / "tools"
+    runs = [json.loads(p.read_text()) | dict(path=p) for p in here.glob("power*.json")]
+    runs = [r for r in runs if r["machine"] == machine]
+    runs.sort(key=newest, reverse=True)
+    found, lead = {}, {}
+    for run in runs:
+        # as shader.py's machine_runs fills a display's newest run: from runs on
+        # the same power source only
+        if lead.setdefault(run["display"], run["source"]) != run["source"]:
+            continue
+        # the revision whose shaders the run measured: recorded, or its baseline,
+        # or the last commit of its day
+        revision = (
+            run.get("revision")
+            or (run.get("paired") or {}).get("baseline")
+            or git("rev-list", "-1", f"--before={run['date'][:10]} 23:59:59", "HEAD")
+        )
+        read = at_revision(revision)
+        for spec in run["median"]:
+            if spec.split(":")[0] not in shader().available():
+                continue  # off, blank, or a preset no longer there
+            case = spec_case(spec)
+            if case in found.setdefault(run["display"], {}):
+                continue
+            recorded = run.get("chains", {}).get(spec)
+            there = chain_hashes(read, case)
+            if recorded is None:
+                hashes = there
+            elif there and there["configured"] == recorded:
+                hashes = there
+            else:  # measured from changes not committed: as recorded
+                code = (run.get("codes") or {}).get(spec)
+                hashes = dict(configured=recorded, code=code if code and None not in code else None)
+            found[run["display"]][case] = dict(
+                profile=run["path"].name,
+                date=run["date"][:10],
+                hashes=hashes,
+                exact=recorded is not None,
+            )
+    return found
+
+
+def preset_kind(preset):
+    """existing, modified (changed since pushed, committed or not) or new (not
+    pushed yet), against the released revision (released())."""
+    head, tree = at_revision(released()), (lambda path: (ROOT / path).read_text())
+    modes = ("plain", "accents") if shader().has_accents(preset) else ("single",)
+    then = [chain_hashes(head, (preset, m)) for m in modes]
+    if None in then:
+        return "new"
+    # comments don't count: a header rewrite leaves a preset as it was
+    now = [chain_hashes(tree, (preset, m)) for m in modes]
+    return "existing" if [h["code"] for h in then] == [h and h["code"] for h in now] else "modified"
+
+
+def steps(cases):
+    """How many readings a round takes for cases (preset, mode) on one display:
+    two where the pushed shaders differ from the ones there now (the edit and
+    what it changes), else one, as run pairs them."""
+    then, tree = at_revision(released()), (lambda path: (ROOT / path).read_text())
+    count = 0
+    for case in cases:
+        old = chain_hashes(then, case)
+        count += 2 if old and old["configured"] != (chain_hashes(tree, case) or {}).get("configured") else 1
+    return count
+
+
+def run_minutes(steps, displays, rounds=3, seconds=20, settle=5):
+    """How long a run takes at most: each round takes every step (a reading),
+    and effects off once per display (the defaults are run's)."""
+    return rounds * (steps + displays) * (seconds + settle) / 60
+
+
+def gaps(machine, displays=("external", "builtin"), read=None):
+    """Per display, each case's state against this machine's profiles: measured
+    (the shaders measured are the ones there now, or in read's revision),
+    changed, maybe changed (no record of what was measured, and the estimate
+    differs) or missing."""
+    tree = read or (lambda path: (ROOT / path).read_text())
+    found = measured(machine)
+    table = {}
+    for display in displays:
+        rows = table[display] = {}
+        for case in cases_for(None):
+            if case[0] == "icy":
+                continue
+            seen = found.get(display, {}).get(case)
+            now = chain_hashes(tree, case)
+            if seen is None:
+                state = "missing"
+            elif seen["hashes"] and now and (
+                seen["hashes"]["configured"] == now["configured"]
+                or seen["hashes"]["code"] == now["code"]
+            ):
+                state = "measured"
+            else:
+                state = "changed" if seen["exact"] else "maybe changed"
+            rows[case] = dict(state=state, **(seen or {}))
+    return table
+
+
+def print_gaps(machine, table):
+    kinds = {p: preset_kind(p) for p in dict.fromkeys(c[0] for t in table.values() for c in t)}
+    displays = list(table)
+    print(f"{machine}: what the profiles hold for the shaders there now")
+    print(f"{'preset/mode':26} {'kind':9} " + " ".join(f"{d:22}" for d in displays))
+    for case in next(iter(table.values())):
+        cells = []
+        for d in displays:
+            row = table[d][case]
+            cells.append(f"{row['state']:13} {row.get('date', '')[5:]:5}".ljust(22))
+        print(f"{case[0] + '/' + case[1]:26} {kinds[case[0]]:9} " + " ".join(cells))
+
+
+def wanted_cases(machine, displays):
+    """For --fill: per display, the cases without a measurement of the shaders there now."""
+    table = gaps(machine, displays)
+    return {d: [c for c, row in rows.items() if row["state"] != "measured"] for d, rows in table.items()}
 
 
 def main():
     parser = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
-    parser.add_argument("command", choices=["plan", "run", "profile"])
+    parser.add_argument("command", choices=["plan", "run", "profile", "gaps"])
     parser.add_argument(
         "--setup",
         choices=SETUPS,
-        help="dual-external requires exactly two external displays; panel may also be active",
+        default="auto",
+        help="auto (default): both with the built-in display and a monitor, else what is there; "
+        "external: any monitor (the panel may also be active); dual-external: exactly two monitors, "
+        "kept apart in a folder of their own",
     )
     parser.add_argument(
         "--presets",
@@ -499,7 +1155,14 @@ def main():
     parser.add_argument(
         "--baseline",
         default=BASELINE,
-        help="revision for the old side (default HEAD: the working tree's changes)",
+        help="revision for the old side (default @{u}: what is pushed, so every change "
+        "not pushed yet, committed or not; HEAD without an upstream)",
+    )
+    parser.add_argument(
+        "--no-scene",
+        dest="scene",
+        action="store_false",
+        help="measure what the screen shows, instead of opening the fixed scene in a tmux window",
     )
     parser.add_argument("--rounds", type=int, default=3)
     parser.add_argument("--seconds", type=int, default=20)
@@ -511,26 +1174,54 @@ def main():
     parser.add_argument(
         "--output", type=Path, help="profile: the tools/power-*.json to write"
     )
+    parser.add_argument(
+        "--machine", help="gaps: whose profiles (default: this Mac)"
+    )
+    parser.add_argument(
+        "--fill",
+        action="store_true",
+        help="plan, run: per display, only the presets this Mac has no measurement of as they are now",
+    )
     args = parser.parse_args()
+    if args.command == "gaps":
+        machine = args.machine or shader().chip()
+        return print_gaps(machine, gaps(machine))
     if args.command == "profile":
         if not args.comparison or not args.output:
             parser.error("profile needs --comparison and --output")
         return profile(args.comparison, args.output)
-    if not args.setup:
-        parser.error("--setup is required")
+    if args.setup == "auto":
+        args.setup = resolve_setup("auto", display_inventory())
+        print(f"Setup: {args.setup}, as the displays connected now allow.", flush=True)
     if args.rounds < 2 or args.seconds < 1 or args.settle < 1:
         parser.error("need at least two paired rounds and positive seconds/settle")
     cases = cases_for(args.presets)
-    order = schedule(cases, args.rounds)
-    minutes = args.rounds * len(order[0]) * (args.seconds + args.settle) / 60
+    wanted = None
+    if args.fill:
+        machine = shader().chip()
+        displays = [d for d, _ in phases_for(args.setup, display_inventory())]
+        wanted = {
+            d: [c for c in found if c in cases]
+            for d, found in wanted_cases(machine, displays).items()
+        }
+        cases = [c for c in cases if any(c in w for w in wanted.values())]
+        for d, w in wanted.items():
+            print(f"{d}: {len(w)} without a measurement of the shaders there now"
+                  + (": " + ", ".join(f"{p}/{m}" for p, m in w) if w else ""))
+        if not cases:
+            print(f"Nothing to fill: {machine} has every preset measured as it is now.")
+            return
+    pairs = sum(len(w) for w in wanted.values()) if wanted else len(cases) * (2 if args.setup == "both" else 1)
+    count = sum(steps(w) for w in wanted.values()) if wanted else steps(cases) * (2 if args.setup == "both" else 1)
+    minutes = run_minutes(count, 2 if args.setup == "both" else 1, args.rounds, args.seconds, args.settle)
     print(
-        f"{args.setup}: {args.rounds} rounds of {len(cases)} pairs + off; at least {minutes:.1f} minutes.\n"
+        f"{args.setup}: {args.rounds} rounds of {pairs} pairs + off"
+        + f"; at most {minutes:.1f} minutes (presets the same as pushed are measured once, the others twice).\n"
         + ", ".join(f"{p}/{m}" for p, m in cases),
         flush=True,
     )
     if args.command == "run":
-        run(args, cases, order)
-
+        run(args, cases, wanted)
 
 if __name__ == "__main__":
     try:
