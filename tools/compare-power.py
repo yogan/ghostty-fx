@@ -691,8 +691,14 @@ def run(args, cases, wanted=None):
             if scene:
                 if not moved:
                     moved.append(True)  # maximized: its frame goes back afterwards
-                hammerspoon(HS_FIT)
-                time.sleep(3)
+                # the grid only as shown: tmux resizes a window in the
+                # background (aggressive-resize) only once it is in front again
+                while True:
+                    wait_seated(scene, pause)
+                    hammerspoon(HS_FIT)
+                    time.sleep(3)
+                    if seated(scene) is None:
+                        break
                 grids[display] = tmux("display", "-p", "-t", scene[0], "#{window_width}x#{window_height}")
                 before_grid = [
                     json.loads(m.read_text()).get("grid") for m in state.glob(f"{display}-*.json")
