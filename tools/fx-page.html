@@ -18,7 +18,7 @@ body{margin:0;min-height:100vh;color:var(--text);font:15px/1.5 -apple-system,Bli
 .side{grid-column:2;grid-row:1;display:flex;flex-direction:column;gap:16px;min-width:0;min-height:0}
 .effects{flex:1;display:flex;flex-direction:column;min-height:0}
 /* one set of columns for every row (subgrid): the names as wide as the longest */
-#rows{flex:0 1 auto;display:grid;grid-template-columns:max-content 18px minmax(0,1fr) max-content;column-gap:10px;align-content:start;min-height:0;overflow-y:auto;scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.15) transparent}
+#rows{flex:0 1 auto;display:grid;grid-template-columns:max-content minmax(0,1fr) max-content 20px;column-gap:10px;align-content:start;min-height:0;overflow-y:auto;scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.15) transparent}
 .term{display:flex;flex-direction:column;min-width:0}
 .screen{position:relative;flex:1;min-height:300px}
 .screen canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
@@ -26,7 +26,7 @@ body{margin:0;min-height:100vh;color:var(--text);font:15px/1.5 -apple-system,Bli
 .c-head svg{flex:none;color:var(--text)}
 .c-note{margin-left:auto;letter-spacing:0;text-transform:none;font-weight:400}
 .est-note{color:#e07a40;border:1px dashed #e07a40;border-radius:9px;padding:2px 8px;transition:opacity .2s}
-@media (max-width:1000px){.app{grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto;height:auto;max-width:none}.side{grid-column:1;grid-row:2}.term{grid-row:1}.screen{min-height:60vw}}
+@media (max-width:1000px){.app{grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto;height:auto;max-width:none}.side{grid-column:1;grid-row:2}.term{grid-row:1}.screen,.meas{min-height:60vw}}
 /* the window title, centered as macOS draws it */
 h1{display:flex;align-items:center;gap:7px;margin:0;min-width:0;white-space:nowrap;font:600 13px/1.2 -apple-system,BlinkMacSystemFont,system-ui,sans-serif;color:rgba(230,232,242,.82)}
 h1 img{width:16px;height:16px;flex:none}h1 span{min-width:0;overflow:hidden;text-overflow:ellipsis}
@@ -61,24 +61,8 @@ h1 img{width:16px;height:16px;flex:none}h1 span{min-width:0;overflow:hidden;text
 /* its empty b: the loss's line, so both labels share one baseline */
 .units{margin-left:8px}
 .hide{visibility:hidden}
-/* Shared surface for short hints and the per-display breakdown. */
-.tip.plain{max-width:min(34ch,calc(100vw - 12px));white-space:pre-line;font:14px/1.4 -apple-system,system-ui,sans-serif}
-.tip{position:fixed;inset:auto;margin:0;z-index:50;width:max-content;max-width:calc(100vw - 12px);max-height:calc(100dvh - 12px);overflow:auto;padding:9px 12px 8px;border-radius:9px;background:#181926;border:1px solid rgba(255,255,255,.14);box-shadow:0 8px 24px rgba(0,0,0,.45);font:12px/1.45 var(--mono);color:var(--text)}
-.tip .t-head{display:flex;align-items:baseline;gap:10px;margin-bottom:6px;font:600 13px -apple-system,system-ui,sans-serif}
-.tip .t-live{margin-left:auto;font:600 11px var(--mono);color:var(--green)}
-.tip table{border-collapse:collapse;font:12px/1.5 var(--mono)}
-.tip th{font:600 10px var(--mono);letter-spacing:.6px;text-transform:uppercase;color:var(--dim);text-align:right;padding:0 0 3px 16px;white-space:nowrap}
-.tip th i{display:inline-block;width:7px;height:7px;border-radius:2px;margin-right:5px;vertical-align:0}
-.tip .sw-fx{background:var(--fx)}.tip .sw-acc{background:var(--acc)}
-.tip td{text-align:right;padding:2px 0 2px 16px;white-space:nowrap;color:var(--dim)}
-.tip td:first-child,.tip th:first-child{text-align:left;padding-left:0}
-.tip tr.here td{color:var(--text)}.tip tr.here td:first-child{color:var(--gold)}
-.tip .t-on{color:var(--green)}
-.tip td{vertical-align:baseline}.tip tr td.mid{color:#f0d58c}.tip tr td.hi{color:#f2a0ae}.tip td.pc{padding-left:7px;font-size:11px;opacity:.75}.tip tr td.st{padding-left:5px;width:1em;text-align:left;color:var(--green)}
-.tip th[colspan]{text-align:center}
-.tip th[scope=row]{font:inherit;text-transform:none;letter-spacing:0;white-space:normal}
-.tip tr.here th[scope=row]{color:var(--gold)}
-.tip .t-note{margin-top:6px;font:11px var(--mono);color:var(--dim)}
+/* one surface for every short hint */
+.tip{position:fixed;inset:auto;margin:0;z-index:50;width:max-content;max-width:min(34ch,calc(100vw - 12px));max-height:calc(100dvh - 12px);overflow:auto;padding:9px 12px 8px;border-radius:9px;background:#181926;border:1px solid rgba(255,255,255,.14);box-shadow:0 8px 24px rgba(0,0,0,.45);white-space:pre-line;font:14px/1.4 -apple-system,system-ui,sans-serif;color:var(--text)}
 
 /* terminal */
 .term{padding:0;overflow:hidden;background:#11111b}
@@ -97,11 +81,12 @@ h1 img{width:16px;height:16px;flex:none}h1 span{min-width:0;overflow:hidden;text
 .scrub::before{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(transparent,rgba(8,8,14,.88) 45%);opacity:0;transition:opacity .2s}
 .scrub>*{opacity:0;pointer-events:none;transition:opacity .2s}
 .scrub .group{background:rgba(17,17,27,.82);backdrop-filter:blur(8px);border-color:rgba(255,255,255,.16)}
-.scrub .load{margin:0 18px 0 6px}.scrub .view{display:flex;gap:8px}.scrub .slider{margin-top:14px}.scrub .mark{color:#a9aec8}
+/* where the load's marks would crowd, the load takes a row of its own */
+.scrub{flex-wrap:wrap;row-gap:10px}.scrub .load{flex:1 1 420px;margin:0 18px 0 2px}.scrub .view{display:flex;gap:8px;margin-left:auto}.scrub .mark{color:#a9aec8}
 .screen:hover .scrub::before,.scrub:focus-within::before{opacity:1}
 .screen:hover .scrub>*,.scrub:focus-within>*{opacity:1;pointer-events:auto}
 /* the display Ghostty is on now: the live row's dot */
-.src button.here::after{content:"";width:6px;height:6px;border-radius:50%;background:var(--green);box-shadow:0 0 0 2px rgba(166,227,167,.2)}
+.group button.here::after{content:"";width:6px;height:6px;border-radius:50%;background:var(--green);box-shadow:0 0 0 2px rgba(166,227,167,.2)}
 /* play/pause in the middle of the preview, as on a video: while paused,
    and on hover */
 .motion{position:absolute;left:50%;top:50%;z-index:2;display:grid;place-items:center;width:72px;height:72px;transform:translate(-50%,-50%);border-radius:50%;border:1px solid rgba(255,255,255,.2);background:rgba(17,17,27,.62);backdrop-filter:blur(8px);color:var(--text);cursor:pointer;opacity:0;transition:opacity .2s,transform .2s}
@@ -116,7 +101,8 @@ h1 img{width:16px;height:16px;flex:none}h1 span{min-width:0;overflow:hidden;text
 .apply.idle{color:var(--dim);background:none;border-color:var(--line);opacity:.55}
 .apply.wait{opacity:.6}
 /* what Ghostty runs: a dot, so long names keep their room */
-.row.live .name::after{content:"";flex:none;width:7px;height:7px;border-radius:50%;background:var(--green);box-shadow:0 0 0 2px rgba(166,227,167,.2)}
+.row .name::after{content:"";flex:none;width:7px;height:7px;border-radius:50%}
+.row.live .name::after{background:var(--green);box-shadow:0 0 0 2px rgba(166,227,167,.2)}
 /* a switch set otherwise than in Ghostty */
 .sw.prev{border-style:dashed;border-color:rgba(249,226,175,.55)}
 /* a group: choices (one pressed), or a stepper; all one frame */
@@ -127,6 +113,8 @@ h1 img{width:16px;height:16px;flex:none}h1 span{min-width:0;overflow:hidden;text
 .group svg{flex:none;color:inherit}
 @media (hover:hover){.group button:hover:not([aria-pressed=true]):not(:disabled){color:var(--text);background:rgba(255,255,255,.05)}}
 #font-v{min-width:58px}.font button{min-width:28px;padding:0 8px}
+/* a group's icon: what it sets, before its buttons */
+.group .ico{display:flex;align-items:center;padding:0 3px 0 9px;color:var(--dim)}
 /* an action: one frame, an icon and its word */
 .btn{display:flex;align-items:center;gap:6px;height:var(--ctl-h);padding:0 11px 0 9px;font:var(--ctl-font);color:var(--dim);background:var(--card);border:1px solid var(--line);border-radius:var(--ctl-r);cursor:pointer}
 @media (hover:hover){.btn:hover:not(:disabled){color:var(--text);border-color:rgba(255,255,255,.22)}}
@@ -142,22 +130,123 @@ h1 img{width:16px;height:16px;flex:none}h1 span{min-width:0;overflow:hidden;text
 .paused pre{margin:0;flex:1;overflow:hidden;display:flex;flex-direction:column;justify-content:flex-end;white-space:pre;color:#bac2de;font:inherit}
 .paused pre .now{color:var(--gold)}
 
-/* load */
-.load{flex:1;min-width:0;display:grid;grid-template-columns:auto 1fr;gap:18px;align-items:center}
-.load .lbl{font-weight:600;font-size:13px;line-height:1.2}.load .lbl span{display:block;font:700 15px var(--mono);color:var(--green);margin-top:2px}
-.slider{position:relative;padding-bottom:34px;margin-top:4px}
-.slider input{width:100%;margin:0;accent-color:var(--fx)}
-.mark{position:absolute;top:16px;transform:translateX(-50%);text-align:center;font:11px/1.35 var(--mono);color:var(--dim);cursor:pointer;background:none;border:0;padding:0 4px;white-space:nowrap}
-.mark::before{content:"";display:block;width:1px;height:5px;margin:0 auto 2px;background:var(--dim)}
-.mark b{display:block;color:var(--text);font-weight:600}
+/* tabs, as Ghostty's native macOS tabs: a strip under the title, sharing
+   its width; the one shown in the terminal's color */
+/* as Ghostty's tab bar: the tab in front a raised pill, lighter, with a thin
+   rim and bright text; the others flat, their text dim; each with its
+   shortcut at the right */
+.tabs{display:flex;gap:6px;height:34px;padding:5px 6px;background:#0c0c14;border-block:1px solid rgba(255,255,255,.05)}
+.tab{position:relative;flex:1 1 0;min-width:0;display:flex;align-items:center;justify-content:center;gap:7px;font:400 11px -apple-system,BlinkMacSystemFont,system-ui,sans-serif;color:rgba(205,214,244,.45);background:none;border:1px solid transparent;border-radius:7px;cursor:pointer;white-space:nowrap}
+.tab::after{content:attr(data-key);position:absolute;right:10px;font-size:10px;color:rgba(205,214,244,.35)}
+.tab[aria-selected=true]{color:#fff;font-weight:500;background:rgba(255,255,255,.13);border-color:rgba(255,255,255,.2);box-shadow:0 1px 2px rgba(0,0,0,.35)}
+.tab[aria-selected=true]::after{color:rgba(255,255,255,.75)}
+@media (hover:hover){.tab:hover:not([aria-selected=true]){background:rgba(255,255,255,.05);color:rgba(205,214,244,.7)}}
+.tab .rec{display:none;width:7px;height:7px;border-radius:50%;background:var(--green);animation:rec 1.4s ease-in-out infinite}
+/* the third tab, while a measurement runs: a pulsing dot, steady and gold while it waits */
+#tab-run .rec{display:block}.tab[hidden]{display:none}
+.tab.away .rec{animation:none;background:var(--gold)}
+/* the preview, held while measuring: a note in its middle */
+.m-hold{position:absolute;left:50%;top:50%;z-index:2;transform:translate(-50%,-50%);padding:8px 14px;border-radius:999px;border:1px solid var(--line);background:rgba(17,17,27,.8);color:var(--dim);font:12px var(--mono);white-space:nowrap}
+.m-hold[hidden]{display:none}
+.paused .m-pause{color:var(--gold)}.paused .m-pause[hidden]{display:none}
+@keyframes rec{50%{opacity:.3}}
+@media (prefers-reduced-motion:reduce){.tab .rec{animation:none}}
+.screen[hidden],.meas[hidden]{display:none}
+.vh{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+
+/* measurements: every preset's figures, a line per machine and display shown,
+   plain (blue) over accents (orange), on one scale per view */
+.meas{position:relative;flex:1;min-height:300px;display:flex;flex-direction:column;background:#11111b;font:12px/1.4 var(--mono)}
+.m-tools{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:12px 16px 4px}
+.m-tools .gap{flex:0 0 8px}
+.m-tools [hidden]{display:none}
+.m-tools{padding-bottom:10px}
+/* what is left to do for the new and edited presets: a line, and the command to copy */
+.m-todo{display:flex;align-items:center;gap:12px;margin:0 16px 10px;padding:8px 8px 8px 12px;border:1px solid rgba(249,226,175,.25);border-radius:8px;background:rgba(249,226,175,.05);color:var(--text)}
+.m-todo[hidden]{display:none}.m-todo .what{flex:1;min-width:0}.m-todo .what b{color:var(--gold);font-weight:600}
+.m-todo button{flex:none;height:var(--ctl-h);padding:0 10px;font:var(--ctl-font);color:var(--text);background:rgba(255,255,255,.07);border:1px solid var(--line);border-radius:6px;cursor:pointer}
+.m-todo button:hover{border-color:rgba(255,255,255,.3)}.m-todo button.done{color:var(--green);border-color:rgba(166,227,167,.4)}
+/* new and edited presets on top; the rest below, quieter */
+.mt tbody.gh th{padding:12px 6px 4px;background:#11111b;text-align:left}
+/* a group's head: a button that folds it, with its count */
+.gtog{display:flex;align-items:center;gap:6px;padding:4px 6px;border:0;border-radius:5px;background:none;cursor:pointer;font:600 10px var(--mono);letter-spacing:1px;text-transform:uppercase;color:var(--dim)}
+.gtog:hover{color:var(--text);background:rgba(255,255,255,.05)}.gtog .cnt{opacity:.6;letter-spacing:0}
+.gtog svg{width:9px;height:9px;transition:transform .15s}.gtog[aria-expanded=true] svg{transform:rotate(90deg)}
+/* an edited preset: a line per version, the edit's change under its figures */
+.mt td.ver{padding-right:16px;white-space:nowrap;color:var(--dim);font-size:11px}.mt td.ver.ed{color:var(--gold)}
+.mt td.ver svg{width:10px;height:10px;margin-right:4px;vertical-align:-1px}
+.mt tr.pushed i{opacity:.55}
+/* the edit's change: under the edited figure, an arrow, how much and by what share */
+.mt .dl{display:block;position:relative;font-size:10.5px;font-weight:600;line-height:1.3;color:var(--dim)}.mt .dl.down{color:var(--green)}.mt .dl.up{color:#f2a0ae}
+.mt .dl .sh{position:absolute;left:100%;white-space:nowrap}.mt .n .val{text-align:right}
+/* and on the edited bar: what it adds beyond the pushed one, hatched red; what it
+   saves, the pushed one's length beyond it outlined in green; a tick where the pushed one ends */
+.mbars .dt{position:relative;display:block}
+.mbars .dt b{position:absolute;top:-1px;bottom:-1px;border-radius:2px}
+.mbars .dt b.up{background:repeating-linear-gradient(135deg,#f2a0ae 0 2px,rgba(242,160,174,.3) 2px 4px)}
+.mbars .dt b.down{border:1px solid var(--green);background:rgba(166,227,167,.15)}
+.mbars .dt u{position:absolute;top:-3px;bottom:-3px;width:2px;margin-left:-1px;background:rgba(255,255,255,.85);border-radius:1px}
+.m-scroll{flex:1;min-height:0;overflow:auto;padding:0 8px;scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.15) transparent}
+.mt{width:100%;border-collapse:separate;border-spacing:0}
+.mt thead th{position:sticky;top:0;z-index:1;background:#11111b;font:600 10px var(--mono);letter-spacing:1px;text-transform:uppercase;color:var(--dim);text-align:left;padding:4px 10px 6px;border-bottom:1px solid var(--line)}
+.mt thead th.n{text-align:right}.mt thead th.acc{color:var(--acc)}.mt thead th.plain{color:var(--fx)}
+.mt tbody:nth-of-type(even){background:rgba(255,255,255,.025)}
+.mt td,.mt tbody th{padding:3px 12px;vertical-align:middle}
+.mt tbody tr:first-child>*{padding-top:10px}.mt tbody tr:last-child>*{padding-bottom:10px}
+.mt tbody+tbody>tr:first-child>*{border-top:1px solid rgba(255,255,255,.05)}
+/* a name across several lines: as much room below as above, so it sits in their middle */
+.mt tbody th[rowspan]{padding-block:10px}
+/* the parts apart: the lines' labels, the figures, the bars */
+.mt td.ser{padding-right:20px}.mt td.n+td.n{padding-left:44px}.mt td.bars,.mt thead th:last-child{padding-left:28px}
+.mt tbody th{text-align:left;font-weight:400;white-space:nowrap}
+.pname{display:flex;align-items:center;gap:8px;padding:0;background:none;border:0;color:inherit;font:13px -apple-system,BlinkMacSystemFont,system-ui,sans-serif;cursor:pointer;text-align:left}
+@media (hover:hover){.pname:hover{color:var(--text)}.mt tbody.sel .pname:hover{color:var(--gold)}}
+/* the preset previewed: as its row in the list; the one Ghostty runs: its green dot */
+.mt tbody.sel{background:rgba(249,226,175,.07)}.mt tbody.sel th{box-shadow:inset 3px 0 0 var(--gold)}.mt tbody.sel .pname{color:var(--gold)}
+/* the dot's room is kept on every name, so nothing moves as it goes from one to another */
+.pname::after{content:"";flex:none;width:7px;height:7px;border-radius:50%}
+.mt tbody.live .pname::after{background:var(--green);box-shadow:0 0 0 2px rgba(166,227,167,.2)}
+.ser{white-space:nowrap;color:var(--dim)}.ser svg{width:13px;height:11px;vertical-align:-1px}.ser small{font:600 9px var(--mono);letter-spacing:.3px;margin-right:5px}
+.ser.other{opacity:.7}
+.bars{width:100%;min-width:90px}
+.mbars{display:grid;gap:2px}
+.mbars i{display:block;height:5px;border-radius:3px;background:linear-gradient(90deg,#3e6fd0,var(--fx))}
+.mbars i.acc{background:linear-gradient(90deg,#c9662f,var(--acc))}
+.mbars i.low{background:repeating-linear-gradient(135deg,rgba(95,143,236,.85) 0 2px,transparent 2px 4px);box-shadow:inset 0 0 0 1px rgba(95,143,236,.55)}
+.mbars i.acc.low{background:repeating-linear-gradient(135deg,rgba(224,122,64,.85) 0 2px,transparent 2px 4px);box-shadow:inset 0 0 0 1px rgba(224,122,64,.55)}
+.mbars i.void{width:100%;background:none;border:1px dashed rgba(255,255,255,.14)}
+/* changed since measured: faint; may have changed: a little less so */
+.mbars i.ch{opacity:.35}.mbars i.mb{opacity:.65}
+.mt .n{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums;color:var(--text)}
+.n .val{display:inline-block}.n.ch .val{opacity:.45}.n.mb .val{opacity:.75}.n.low .val{color:var(--dim)}
+.n.mid .val{color:#f0d58c}.n.hi .val{color:#f2a0ae}
+/* a marker's room in every figure, so the column stays aligned */
+.st{display:inline-block;width:14px;margin-left:3px;text-align:left;vertical-align:-1px}
+.st svg{width:10px;height:10px}.st.ch{color:rgba(249,226,175,.6)}
+.n.na{color:var(--dim)}
+/* not measured: a dash for each figure, a quiet note where the bars would be */
+.mt td.miss .val{color:var(--dim);opacity:.6}
+.nm{font-size:10.5px;font-style:italic;color:var(--dim);opacity:.8}
+
+/* load: its icon and watts as compact as the other controls, the marks'
+   names and watts on one line under the track, so it is as low as they are */
+.load{flex:1;min-width:0;display:grid;grid-template-columns:auto 1fr;gap:24px;align-items:center}
+.load .lbl{display:flex;align-items:center;gap:7px;height:var(--ctl-h);font:var(--ctl-font);color:var(--green);white-space:nowrap}.load .lbl svg{flex:none;color:var(--dim)}
+.slider{position:relative;padding-bottom:16px;container-type:inline-size}
+.slider input{display:block;width:100%;margin:0;accent-color:var(--fx)}
+.mark{position:absolute;top:14px;transform:translateX(-50%);text-align:center;font:11px/1.3 var(--mono);color:var(--dim);cursor:pointer;background:none;border:0;padding:0 4px;white-space:nowrap}
+.mark::before{content:"";display:block;width:1px;height:3px;margin:0 auto 1px;background:var(--dim)}
+.mark b{color:var(--text);font-weight:600}.mark small{font-size:inherit;opacity:.8}
 .mark.on b{color:var(--green)}.mark.on::before{background:var(--green)}
+/* too narrow for the watts beside the names: the names only (watts in the hint) */
+@container (max-width:460px){.mark small{display:none}}
 
 /* effects */
 .effects{padding:18px 8px 14px}.effects .c-head{padding:0 12px 10px}
-/* a preset per row, its bars close together and the rows apart, every
-   other one tinted; the other display's line only while compared */
-.row{display:grid;grid-column:1/-1;grid-template-columns:subgrid;grid-template-rows:17px 17px;row-gap:2px;align-items:center;padding:6px 0;flex:none;border-radius:7px;cursor:pointer;transition:background .15s}
-.row:nth-child(even){background:rgba(255,255,255,.025)}
+/* a preset per row, every other one tinted */
+.row{display:grid;grid-column:1/-1;grid-template-columns:subgrid;grid-template-rows:17px;row-gap:2px;align-items:center;padding:6px 0;flex:none;border-radius:7px;cursor:pointer;transition:background .15s}
+.row:nth-of-type(even){background:rgba(255,255,255,.025)}
+.rsep{grid-column:1/-1;width:100%;margin:5px 0;border:0;border-top:1px solid rgba(255,255,255,.07)}
 @media (hover:hover){.row:hover{background:rgba(255,255,255,.055)}}
 .row.sel{opacity:1;background:rgba(249,226,175,.08);box-shadow:inset 3px 0 0 var(--gold)}
 .row.sel .name{color:var(--gold)}
@@ -171,6 +260,9 @@ h1 img{width:16px;height:16px;flex:none}h1 span{min-width:0;overflow:hidden;text
 .sw .knob::after{content:"";position:absolute;left:2px;top:2px;width:9px;height:9px;border-radius:50%;background:var(--dim);transition:all .15s}
 #acc.on{color:var(--acc);border-color:rgba(224,122,64,.5)}
 #acc.on .knob{background:rgba(224,122,64,.35)}#acc.on .knob::after{left:13px;background:var(--acc)}
+#ver.on{color:var(--gold);border-color:rgba(249,226,175,.45)}
+#ver.on .knob{background:rgba(249,226,175,.3)}#ver.on .knob::after{left:13px;background:var(--gold)}
+#ver[hidden]{display:none}#ver{padding-left:9px}#ver svg{width:12px;height:12px}
 #fxsw.on{color:var(--green);border-color:rgba(166,227,167,.4)}
 #fxsw.on .knob{background:rgba(166,227,167,.3)}#fxsw.on .knob::after{left:13px;background:var(--green)}
 .sw.prev{border-style:dashed}
@@ -181,22 +273,28 @@ h1 img{width:16px;height:16px;flex:none}h1 span{min-width:0;overflow:hidden;text
    its rate, the rest in its tooltip */
 .tools .run{display:flex;align-items:center;gap:6px}
 .tools .apply{margin-left:auto;height:var(--ctl-h);min-width:84px}
+.tools #ver{margin-inline:auto}.tools #ver:not([hidden])+.apply{margin-left:0}
+.sw.opt.on{color:var(--text);border-color:rgba(255,255,255,.3)}.sw.opt.on .knob{background:rgba(255,255,255,.26)}.sw.opt.on .knob::after{left:13px;background:var(--text)}
 /* effects off: the list shows what would run when on */
 #rows.off .track{opacity:.5}
 #rows.off .row.sel{background:none;box-shadow:inset 3px 0 0 rgba(249,226,175,.4)}
-.row .name{grid-row:1/3}
-.row .name,.row .tag{background:none;border:none;color:inherit;font:inherit;cursor:pointer}
+.row .name{grid-row:1/-1}
+.row .name{background:none;border:none;color:inherit;font:inherit;cursor:pointer}
 .row .name{align-self:stretch;text-align:left;font-size:13px;padding-right:0}
 .row .name span{overflow:hidden;text-overflow:ellipsis}
 button:focus-visible,input:focus-visible{outline:2px solid var(--gold);outline-offset:-2px;border-radius:4px}
-/* each display keeps its line; picking one only highlights it */
-.row>.ln0{grid-row:1}.row>.ln1{grid-row:2}
-.row .tag{grid-column:2;padding:0;height:100%;color:var(--dim);display:flex;align-items:center;justify-content:center}.row .tag svg{width:12px;height:10px}
-.row .tag:hover{color:var(--text)}
-.row .track{grid-column:3}
-.row .v{grid-column:4;font:12px var(--mono);text-align:right;padding-right:10px;white-space:nowrap;color:var(--dim)}.row .v .tot{color:var(--dim)}
-/* the display not picked above, quieter */
-.row .track.dim{height:5px;opacity:.55}.row .tag.on,.row .v:not(.dim) .tot:not(.mid,.hi){color:var(--text)}
+.row .track{grid-column:2}
+/* accents by default with this display: a spark, orange where on, faint where off */
+.row .ad{grid-column:4;display:flex;align-items:center;color:var(--acc);padding-right:8px}.row .ad svg{flex:none;width:10px;height:10px}.row .ad.off{color:var(--dim);opacity:.35}
+/* new or edited: always on, for testing, in the badge's color */
+.row .ad.new{color:var(--green)}.row .ad.modified{color:var(--gold)}
+.row .v{grid-column:3;font:12px var(--mono);text-align:right;padding-right:10px;padding-left:12px;/* room for the clock of an outdated figure, clear of the bar */white-space:nowrap;color:var(--dim)}.row .v .tot{color:var(--text)}
+/* a preset the working tree adds (new) or changes (edited); one in git as it is goes unmarked */
+/* in front of the name, in a slot every name has while any preset is marked, so they align */
+.kind{flex:none;display:inline-flex;width:11px}.kind svg{width:11px;height:11px}
+.kind.new{color:var(--green)}.kind.modified{color:var(--gold)}
+.mi{width:12px;height:12px;margin-right:5px;vertical-align:-2px}
+.apple{font-family:-apple-system,BlinkMacSystemFont,sans-serif;margin-right:4px}
 /* getting expensive (yellow) and expensive (red), softly: see COSTLY_TIER */
 .row .v .tot.mid{color:#f0d58c}.row .v .tot.hi{color:#f2a0ae}
 .track{position:relative;height:8px;border-radius:4px;background:rgba(255,255,255,.04)}
@@ -205,7 +303,11 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--gold);outline-o
 .seg.b{background:linear-gradient(90deg,#c9662f,var(--acc));border-left:2px solid #11111b}
 .seg.b.preview{background:repeating-linear-gradient(135deg,rgba(224,122,64,.45) 0 3px,transparent 3px 6px);box-shadow:inset 0 0 0 1px rgba(224,122,64,.7);border-left:0}
 .seg.end{border-radius:4px}
+/* under what the readings can tell from effects off: hatched, a floor not a figure */
+.seg.a.low{background:repeating-linear-gradient(135deg,rgba(95,143,236,.8) 0 2px,transparent 2px 4px);box-shadow:inset 0 0 0 1px rgba(95,143,236,.6)}
 .seg.b.end{border-radius:0 4px 4px 0}
+.seg.old{opacity:.35}.tot.old{opacity:.5}/* the clock left of the figure, out of its width, so the figures stay aligned */
+.tot.old{position:relative}.tot.old svg{position:absolute;right:100%;top:50%;width:10px;height:10px;margin:-5px 4px 0 0;color:rgba(249,226,175,.8)}
 .full-note{margin:auto 12px 0;padding:8px 12px;border-radius:10px;border:1px solid rgba(243,139,168,.45);background:rgba(243,139,168,.07);font-size:12px;line-height:1.4;color:var(--text)}
 .full-note b{color:#f38ba8;font:700 12px var(--mono);white-space:nowrap;margin-right:6px}
 .full-note[hidden]{display:none}
@@ -213,16 +315,29 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--gold);outline-o
 .c-head.tools{flex-wrap:wrap}
 @media(max-width:520px){
  .app{padding:10px;gap:12px}.gauge{padding:14px 12px}.c-head{flex-wrap:wrap;gap:6px}.est-note.hide{display:none}.units{margin-left:auto}
- .load{display:block;margin-top:8px;padding-top:10px}.load .lbl span{display:inline;margin-left:6px}.slider{padding-bottom:0}.slider input{display:block}
- #marks{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));margin-top:4px}.mark{position:static;transform:none;white-space:normal;min-height:34px;padding:0 1px}.mark::before{display:none}
+ .load{display:block;margin-top:8px;padding-top:10px}.slider{padding-bottom:0}
+ #marks{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));margin-top:4px}.mark{position:static;transform:none;white-space:normal;padding:0 1px}.mark::before{display:none}
  #rows{column-gap:6px}.row .name{padding-left:6px}.row .v{padding-right:0}
- .tip{padding:8px}.tip th,.tip td{padding-left:7px}.tip td:first-child{white-space:normal}.tip table{font-size:11px}.effects .c-head{padding:0 4px 8px}
+ .tip{padding:8px}.effects .c-head{padding:0 4px 8px}
 }
 </style></head>
 <body><main class="app">
 <section class="card term">
  <div class="term-bar"><span class="lights" aria-hidden="true"><i></i><i></i><i></i></span><h1><img id="logo" alt=""><span id="term-title">Ghostty FX</span></h1></div>
- <div class="screen"><canvas id="screen"></canvas><button type="button" class="motion" id="preview-motion"></button><div class="scrub"><div class="load"><div class="lbl">Load <span id="load-v"></span></div>    <div class="slider"><input id="load" type="range" min="4" max="20" step="0.1" aria-label="What the Mac draws without the effect, in watts" data-tip="Mac power with effects off"><div id="marks"></div></div>   </div><div class="view"><div class="group src" id="src" role="group" aria-label="Display"></div><div class="group font" role="group" aria-label="Preview font size"><button id="font-dn" aria-label="Smaller preview font" data-tip="Smaller preview font">−</button><button id="font-v" data-tip="Reset to Ghostty’s font size"></button><button id="font-up" aria-label="Larger preview font" data-tip="Larger preview font">+</button></div></div></div><div class="paused" id="paused" hidden><div class="m-head"><b>tools/shader.py measure</b><em id="m-step"></em><span id="m-left"></span></div><div class="m-bar"><i id="m-bar" style="width:0"></i></div><pre id="m-log">The preview is paused while measure runs: it would use the GPU.</pre></div></div>
+ <div class="tabs" id="tabs" role="tablist" aria-label="View"><button type="button" role="tab" class="tab" id="tab-preview" data-tab="preview" data-key="⌘1" aria-keyshortcuts="Meta+1" aria-controls="view-preview">Preview</button><button type="button" role="tab" class="tab" id="tab-meas" data-tab="meas" data-key="⌘2" aria-keyshortcuts="Meta+2" aria-controls="meas">Measurements</button><button type="button" role="tab" class="tab" id="tab-run" data-tab="run" data-key="⌘3" aria-keyshortcuts="Meta+3" aria-controls="view-run" hidden><span class="rec" aria-hidden="true"></span><span id="tab-run-t">Measuring</span></button></div>
+ <div class="screen" id="view-preview" role="tabpanel" aria-labelledby="tab-preview"><canvas id="screen"></canvas><button type="button" class="motion" id="preview-motion"></button><div class="scrub"><div class="load"><div class="lbl" data-tip="Load: Mac power with effects off">LOAD<span id="load-v"></span></div><div class="slider"><input id="load" type="range" min="4" max="20" step="0.1" aria-label="What the Mac draws without the effect, in watts" data-tip="Mac power with effects off"><div id="marks"></div></div></div><div class="view"><div class="group src" id="src" role="group" aria-label="Display"></div><div class="group font" role="group" aria-label="Preview font size"><span class="ico" aria-hidden="true">FONT</span><button id="font-dn" aria-label="Smaller preview font" data-tip="Smaller preview font">−</button><button id="font-v" data-tip="Reset to Ghostty’s font size"></button><button id="font-up" aria-label="Larger preview font" data-tip="Larger preview font">+</button></div></div></div><div class="m-hold" id="m-hold" hidden>Held while measuring: it would use the GPU</div></div>
+ <div class="screen" id="view-run" role="tabpanel" aria-labelledby="tab-run" hidden><div class="paused" id="paused"><div class="m-head"><b>Measuring GPU power</b><em id="m-step"></em><span id="m-left"></span></div><div class="m-pause" id="m-pause" role="status" hidden></div><div class="m-bar"><i id="m-bar" style="width:0"></i></div><pre id="m-log">The preview is held while measure runs: it would use the GPU.</pre></div></div>
+ <div class="meas" id="meas" role="tabpanel" aria-labelledby="tab-meas" hidden>
+  <div class="m-tools">
+   <div class="group" id="m-metric" role="group" aria-label="Metric"><button data-v="W"><svg class="mi" viewBox="0 0 12 12" aria-hidden="true"><path d="M7 .8 2.2 7h3.4L4.8 11.2 9.8 5H6.4z" fill="currentColor"/></svg>Watt</button><button data-v="busy"><svg class="mi" viewBox="0 0 12 12" aria-hidden="true"><path d="M1.5 9.5a4.5 4.5 0 1 1 9 0" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/><path d="M6 9.5 8.4 5.6" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>GPU %</button><button data-v="cycles"><svg class="mi" viewBox="0 0 12 12" aria-hidden="true"><path d="M.8 6c1.3-4.4 2.6-4.4 3.9 0s2.6 4.4 3.9 0 2.1-3 2.6-1.6" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>GPU cycles</button></div>
+   <span class="gap"></span>
+   <div class="group" id="m-mach" role="group" aria-label="Machine"></div>
+   <span class="gap"></span>
+   <div class="group" id="m-disp" role="group" aria-label="Display"></div>
+  </div>
+  <div class="m-todo" id="m-todo" role="status" hidden><span class="what" id="m-todo-t"></span><button type="button" id="m-todo-copy">Copy command</button></div>
+  <div class="m-scroll" id="m-scroll"></div>
+ </div>
 </section>
 
 
@@ -245,6 +360,8 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--gold);outline-o
     <button class="sw" id="fxsw" data-tip="Off keeps the cursor effect."><svg width="14" height="15" viewBox="0 0 14 15" aria-hidden="true"><path d="M7 1C3.7 1 1.5 3.4 1.5 6.6V14l1.8-1.3L5 14l2-1.4L9 14l1.7-1.3 1.8 1.3V6.6C12.5 3.4 10.3 1 7 1z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/><circle cx="5" cy="6.5" r="1" fill="#a6e3a7"/><circle cx="9" cy="6.5" r="1" fill="#a6e3a7"/></svg>FX<span class="knob"></span></button>
     <button class="sw" id="acc" data-tip="Highlights app-marked text.">SPARK Accents<span class="knob"></span></button>
    </div>
+   <!-- apart from the switches Apply sends: it applies at once -->
+   <button class="sw" id="ver" hidden><svg width="11" height="11" viewBox="0 0 12 12" aria-hidden="true"><path d="M8.2 1.4l2.4 2.4-6.5 6.5-3 .6.6-3z" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/></svg><span class="vh">Edited version</span><span class="knob"></span></button>
    <button class="apply idle" id="apply" disabled>Apply</button>
   </div>
   <div id="rows" role="group" aria-label="Preview a preset"></div>
@@ -261,40 +378,61 @@ const $ = id => document.getElementById(id);
 // ---------- numbers ----------
 const OFF = "off";
 const fx = Object.fromEntries(DATA.effects.map(e => [e.key, e]));
-// One run per display: with the two external monitors, and on the built-in
-// display alone, which at 120 Hz keeps the GPU far busier (on AC as on
-// battery). The list shows both, the chosen one in full.
-const RUNS = DATA.runs, SOURCE = { external: "External 1440p · 60 Hz", builtin: "Built-in · 120 Hz" };
+// Per machine (Mac), one run per display: with the two external monitors,
+// and on the built-in display alone, which at 120 Hz keeps the GPU far busier
+// (on AC as on battery); a machine may lack one. The list and the gauge are
+// this Mac's (the page's builder's), or where it has no runs the first
+// machine's; the Measurements tab shows any of them.
+const MACHINES = DATA.machines, MNAMES = Object.keys(MACHINES);
+const SOURCE = { external: "External 1440p · 60 Hz", builtin: "Built-in · 120 Hz" };
 const RATE = { external: "60 Hz", builtin: "120 Hz" };
+const machine = MACHINES[DATA.this_machine] ? DATA.this_machine : MNAMES[0];
+const RUNS = MACHINES[machine].runs;
 let run = RUNS.find(r => r.display === localStorage.getItem("ghostty-fx-display")) || RUNS[RUNS.length - 1];
+const batteryWh = () => MACHINES[machine].battery_wh;
 // What runs: a preset's key, with its accents where it has them, or the
 // key and "~" for it without (its own chain). The Accents switch picks
 // for every row that has them, and each such row's bar shows what they add,
 // hatched while the switch is off.
 const plainOf = k => k + "~";
-const keyOf = ck => ck.endsWith("~") ? ck.slice(0, -1) : ck;
+// an edited preset as pushed: its key and "@" ("@~" without accents)
+const keyOf = ck => ck.replace(/@?~?$/, "");
 const name = ck => ck === OFF ? "Effects off" : fx[keyOf(ck)].name;
-const order = DATA.effects.map(e => e.key);
-let acc = localStorage.getItem("ghostty-fx-accents") !== "0";
+// new presets first, then edited ones, then the others (each kept in its order)
+const KIND_RANK = { new: 0, modified: 1 };
+const order = DATA.effects.map((e, i) => [KIND_RANK[e.kind] ?? 2, i, e.key]).sort((a, b) => a[0] - b[0] || a[1] - b[1]).map(r => r[2]);
+let acc = true;
 // Only a deliberate change to the switch should override the target preset's policy.
 let accentChoice = null;
-const effective = k => k !== OFF && fx[k].accents && !acc ? plainOf(k) : k;
+// The version of an edited preset to preview: edited, or as pushed
+// (the Edited switch); as with accents, a choice lasts for the preset at hand.
+let ver = "edited", verChoice = null;
+const targetVer = k => (live?.preset === k && live.version) || "edited";
+const effective = k => k === OFF ? k
+  : (fx[k].kind === "modified" && ver === "pushed" ? k + "@" : k) + (fx[k].accents && !acc ? "~" : "");
 // the extra power of what runs, in a run; null where the run did not measure it
+// (an edited preset as pushed, "@": the pushed side of the run that measured
+// the edit; until one did, the figure from before the edit is the pushed one)
+const partOf = ck => fx[keyOf(ck)].accents && !ck.endsWith("~") ? "acc" : "plain";
 const val = (ck, r = run) => {
-  const e = r.extra[keyOf(ck)];
-  return e ? (fx[keyOf(ck)].accents && !ck.endsWith("~") ? e.acc : e.plain) ?? null : null;
+  const key = keyOf(ck), part = partOf(ck);
+  if (ck.includes("@") && !outdated(key, r) && r.pushed?.[key]?.[part]) return r.pushed[key][part].gpu ?? null;
+  const e = r.extra[key];
+  return e ? e[part] ?? null : null;
 };
 // how much of the time the GPU was busy with it, in % (100: it never rests,
 // at its full clock; frames take longer than the display allows)
 const busy = (ck, r = run) => {
   if (ck === OFF) return r.off_active ?? null;
-  const e = r.active && r.active[keyOf(ck)];
-  return e ? (fx[keyOf(ck)].accents && !ck.endsWith("~") ? e.acc : e.plain) ?? null : null;
+  const key = keyOf(ck), part = partOf(ck);
+  if (ck.includes("@") && !outdated(key, r) && r.pushed?.[key]?.[part]) return r.pushed[key][part].active ?? null;
+  const e = r.active && r.active[key];
+  return e ? e[part] ?? null : null;
 };
 // A preset the run did not measure counts as nothing until it is, but one
 // with accents counts as without them: an estimate, as it does at least that work.
 const measured = ck => ck === OFF || val(ck) !== null;
-const estimated = ck => !measured(ck) && !ck.endsWith("~") && ck !== OFF && fx[ck].accents && val(plainOf(ck)) !== null;
+const estimated = ck => !measured(ck) && !ck.endsWith("~") && ck !== OFF && fx[keyOf(ck)].accents && val(plainOf(ck)) !== null;
 const extra = ck => ck === OFF ? 0 : measured(ck) ? val(ck) / 1000 : estimated(ck) ? val(plainOf(ck)) / 1000 : 0;
 // 3:24 h, or 45 min under an hour
 const fmtM = m => { m = Math.round(m); return m < 60 ? `${m} min` : `${Math.floor(m / 60)}:${String(m % 60).padStart(2, "0")} h`; };
@@ -324,42 +462,36 @@ document.querySelectorAll(".units button").forEach(b => {
 });
 if (fx[DATA.current]) sel = DATA.current;
 // what a run was, for the tooltips of the gauge and of its display's button
-const measuredOn = r => `Measured ${r.date} on ${r.source === "battery" ? "battery" : "AC"} · ${DATA.machine}, ${DATA.battery_wh.toFixed(0)} Wh`;
+const measuredOn = r => `Measured ${r.date} on ${r.source === "battery" ? "battery" : "AC"} · ${r.machine}, ${MACHINES[r.machine].battery_wh.toFixed(0)} Wh`;
 const MONITOR = `<svg width="15" height="13" viewBox="0 0 15 13" aria-hidden="true"><rect x="1" y="1" width="13" height="8.5" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M5 12.2h5M7.5 9.5v2.7" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>`;
 // the page's icon, in the tab and the header: a ghost on a terminal's tile,
 // with scanlines and a spark for the effects
 const ICON = "data:image/svg+xml," + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><defs><linearGradient id="t" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2a2b40"/><stop offset="1" stop-color="#11111b"/></linearGradient><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f2f4ff"/><stop offset="1" stop-color="#a9b4e8"/></linearGradient><pattern id="s" width="4" height="4" patternUnits="userSpaceOnUse"><rect width="4" height="1.3" fill="#000" opacity=".16"/></pattern><filter id="b" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="2.2"/></filter><path id="h" d="M7 1C3.7 1 1.5 3.4 1.5 6.6V14l1.8-1.3L5 14l2-1.4L9 14l1.7-1.3 1.8 1.3V6.6C12.5 3.4 10.3 1 7 1z"/><path id="k" d="M6 0c.5 3.2 2.8 5.5 6 6-3.2.5-5.5 2.8-6 6-.5-3.2-2.8-5.5-6-6 3.2-.5 5.5-2.8 6-6z"/></defs><rect x="2" y="2" width="60" height="60" rx="14" fill="url(#t)"/><g transform="translate(13 7) scale(2.7)"><use href="#h" fill="#a6e3a7" opacity=".55" filter="url(#b)"/><use href="#h" fill="url(#g)"/><ellipse cx="5" cy="6.4" rx="1" ry="1.45" fill="#1e1e2e"/><ellipse cx="9" cy="6.4" rx="1" ry="1.45" fill="#1e1e2e"/><ellipse cx="5" cy="6.4" rx=".55" ry=".9" fill="#a6e3a7"/><ellipse cx="9" cy="6.4" rx=".55" ry=".9" fill="#a6e3a7"/></g><rect x="2" y="2" width="60" height="60" rx="14" fill="url(#s)"/><g transform="translate(42 4) scale(1.5)"><use href="#k" fill="#f9e2af" opacity=".7" filter="url(#b)"/><use href="#k" fill="#f9e2af"/></g><rect x="2.5" y="2.5" width="59" height="59" rx="13.5" fill="none" stroke="#fff" stroke-opacity=".12"/></svg>`);
 $("icon").href = $("logo").src = ICON;
 const LAPTOP = `<svg width="17" height="12" viewBox="0 0 17 12" aria-hidden="true"><rect x="3" y="1" width="11" height="7.5" rx="1.2" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M1 10.8h15" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>`;
-$("src").innerHTML = RUNS.length > 1 ? RUNS.map(r =>
-  `<button data-s="${r.display}" aria-label="${SOURCE[r.display]}" data-tip="${SOURCE[r.display]} · ${r.source === "battery" ? "battery" : "AC"} measurement">${r.display === "external" ? MONITOR : LAPTOP}${RATE[r.display]}</button>`).join("") : "";
-$("src").hidden = RUNS.length < 2;
+// the picked machine's displays
+function buildSrc() {
+  $("src").innerHTML = RUNS.length > 1 ? RUNS.map(r =>
+    `<button data-s="${r.display}" aria-label="${SOURCE[r.display]}">${r.display === "external" ? MONITOR : LAPTOP}${RATE[r.display]}</button>`).join("") : "";
+  $("src").hidden = RUNS.length < 2;
+  document.querySelectorAll("#src button").forEach(b => b.onclick = () => pickRun(b.dataset.s));
+}
+buildSrc();
 // the display Ghostty is on (from its state; null until known)
 let liveDisplay = null;
+// a display: where this machine lacks it, the display it has
 const pickRun = display => {
-  run = RUNS.find(r => r.display === display);
+  run = RUNS.find(r => r.display === display) || RUNS[0];
   localStorage.setItem("ghostty-fx-display", run.display);
   update(); refit();
 };
-document.querySelectorAll("#src button").forEach(b => b.onclick = () => pickRun(b.dataset.s));
 
 // ---------- effects list ----------
-// each preset with a bar per display, both on one scale (the most any preset
-// costs on either), so the two compare at a glance; the display picked above
-// in full, the other quieter
-// One display alone gets its own scale, at least cheap_w (yellow from there),
-// so its small costs show without looking large; compared, both share one.
-const runMax = r => Math.max(...Object.values(r.extra).flatMap(e => [e.plain, e.acc]).filter(v => v != null)) / 1000;
+// each preset with its bar for this machine and the display picked, on one
+// scale, the most this run's presets cost, so the largest bar reaches the right
+const runMax = r => Math.max(0, ...Object.values(r.extra).flatMap(e => [e.plain, e.acc]).filter(v => v != null)) / 1000;
 let maxW = 1;
-const scaleW = () => Math.max(...RUNS.map(runMax));
 const pct = v => Math.min(100, Math.max(0, v) / 1000 / maxW * 100);
-// in W, always three digits (0.26 W, 1.70 W, 22.7 W), so the column keeps its width
-// under 0.5 W the readings cannot tell a cost from nothing
-// ("<0.5 W" as wide as the others, so the column stays aligned)
-const FLOOR_W = 0.5;
-const fmtP = mW => mW < 500 ? "<0.5 W" : `${(mW / 1000).toFixed(mW < 9995 ? 2 : 1)} W`;
-// what something adds: "+7.29 W", but "<0.5 W" rather than "+<0.5 W"
-const fmtAdd = mW => mW < 500 ? fmtP(mW) : "+" + fmtP(mW);
 const tierOf = mW => mW === null ? "" : mW >= COSTLY_TIER ? "hi" : mW >= DATA.cheap_w * 1000 ? "mid" : "";
 // what gets expensive (yellow): from what keeps accents off on battery
 // (CHEAP_W, 3 W: about 30% of battery time at a light load); and what is
@@ -375,54 +507,225 @@ const costIn = (k, r) => {
   return p !== null ? { mW: p, est: true } : null;
 };
 // a bar: the effect, and what its accents add (hatched while off); a
-// sliver at least, so a cost too small to see still shows
+// sliver at least, so a cost too small to see still shows (hatched under
+// what the readings can tell from effects off)
+// whether the run measured the preset before its code changed: then its bar
+// and figure are dimmed, as in the Measurements tab
+const outdated = (k, r) => Object.values(MACHINES[r.machine]?.states?.[r.display]?.[k] ?? {})
+  .some(st => st === "changed" || st === "maybe changed");
 const segs = (k, r) => {
   const b = fx[k].accents ? val(plainOf(k), r) : val(k, r), v = fx[k].accents ? val(k, r) : null;
   if (b === null) return "";
-  const w = Math.max(pct(b), 1.5), more = v !== null && v > b;
-  return `<div class="seg a${more ? "" : " end"}" style="width:${w}%"></div>` +
-    (more ? `<div class="seg b end${acc ? "" : " preview"}" style="left:${w}%;width:${Math.max(pct(v) - pct(b), 1)}%"></div>` : "");
+  const low = b < floorOf(r), w = Math.max(low ? floorOf(r) / 10 / maxW : pct(b), 1.5), more = v !== null && v > b;
+  const old = outdated(k, r) ? " old" : "";
+  return `<div class="seg a${more ? "" : " end"}${low ? " low" : ""}${old}" style="width:${w}%"></div>` +
+    (more ? `<div class="seg b end${acc ? "" : " preview"}${old}" style="left:${w}%;width:${Math.max(pct(v) - w, 1)}%"></div>` : "");
 };
-// each bar marked as the switch marks its display; clicking the mark picks it
-const TAG = { external: MONITOR, builtin: LAPTOP };
 const SPARK = `<svg width="11" height="11" viewBox="0 0 12 12" aria-hidden="true"><path d="M6 0c.5 3.2 2.8 5.5 6 6-3.2.5-5.5 2.8-6 6-.5-3.2-2.8-5.5-6-6 3.2-.5 5.5-2.8 6-6z" fill="currentColor"/></svg>`;
 $("acc").innerHTML = $("acc").innerHTML.replace("SPARK", SPARK);
 const esc = s => String(s).replace(/[&<>"]/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[ch]);
-$("rows").innerHTML = order.map(k =>
-  `<div class="row" data-k="${k}"><button class="name" aria-label="Preview ${esc(name(k))}"><span>${esc(name(k))}</span></button>` +
-  RUNS.map((r, i) => `<button class="tag ln${i}" data-s="${r.display}" aria-label="Show ${SOURCE[r.display]}" data-tip="${SOURCE[r.display]}">${TAG[r.display]}</button>` +
-    `<div class="track ln${i}" data-s="${r.display}" id="t${i}-${k}"></div><div class="v ln${i}" data-s="${r.display}" id="v${i}-${k}"></div>`).join("") +
-  `</div>`).join("");
+
+/* meas:begin — pure: DATA and a view in, HTML out (no DOM, no page state) */
+// Readings under a run's floor cannot be told from effects off (mW): the
+// highest round of any preset whose rounds reached effects off (a floor, not a
+// figure); shader.py sets it per run, 0.3 W and 0.1 W for older profiles.
+const floorOf = r => r?.floor_mw ?? (r?.display === "builtin" ? 100 : 300);
+const fmtFloor = f => `<${f < 95 ? (f / 1000).toFixed(2) : (f / 1000).toFixed(1)} W`;
+const fmtWatt = (mW, r) => mW < floorOf(r) ? fmtFloor(floorOf(r)) : `${(mW / 1000).toFixed(mW < 9995 ? 2 : 1)} W`;
+const runOf = (D, m, d) => D.machines[m]?.runs.find(r => r.display === d);
+const KIND = { new: "new", modified: "edited" };
+// a new preset (not pushed yet) or an edited one (changed since pushed): an
+// icon, its hint on hover
+const KIND_ICON = {
+  // as a new file: a page, its corner folded, with a plus
+  new: `<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2.2 1h4.6l3 3v7H2.2z" fill="none" stroke="currentColor" stroke-width="1.1" stroke-linejoin="round"/><path d="M6.6 1.1V4.2h3.1" fill="none" stroke="currentColor" stroke-width="1.1" stroke-linejoin="round"/><path d="M6 5.9v3.4M4.3 7.6h3.4" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/></svg>`,
+  modified: `<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M8.2 1.4l2.4 2.4-6.5 6.5-3 .6.6-3z" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/></svg>`,
+};
+const CLOCK_ICON = `<svg viewBox="0 0 12 12" aria-hidden="true"><circle cx="6" cy="6" r="4.6" fill="none" stroke="currentColor" stroke-width="1.2"/><path d="M6 3.4V6l1.8 1.2" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/></svg>`;
+const KIND_TIP = { new: "New", modified: "Edited" };
+// its slot is there while any preset is marked, so the names align
+const MARKED = DATA.effects.some(e => KIND_ICON[e.kind]);
+const kindBadge = kind => KIND_ICON[kind] ? `<span class="kind ${kind}" data-tip="${KIND_TIP[kind]}"><span class="vh">${KIND_TIP[kind]}</span>${KIND_ICON[kind]}</span>`
+  : MARKED ? `<span class="kind" aria-hidden="true"></span>` : "";
+const M_METRIC = {
+  W: { field: "extra", label: "Watt", cap: "Power each preset adds over effects off" },
+  busy: { field: "active", label: "GPU %", cap: "How much of the time the GPU is busy with it (absolute: effects off included)" },
+  cycles: { field: "cycles", label: "GPU cycles", cap: "GPU work each preset adds over effects off, in millions of cycles a second (busy share × clock)" },
+};
+// One figure: its value in the metric, and whether the profiles measured the
+// preset as its code is now (measured, changed, maybe changed), not at all
+// (missing), or measured it without this metric (na: no GPU reading).
+// An edited preset has a figure per version: edited, what the profiles
+// measured of the code as it is now; pushed, the same run's other side
+// (its baseline), or, until the edit is measured, the figure from before it.
+function measCell(D, m, display, key, part, metric, version) {
+  const run = D.machines[m]?.runs.find(r => r.display === display);
+  const st = D.machines[m]?.states?.[display]?.[key]?.[part];
+  const old = st === "changed" || st === "maybe changed";
+  const field = M_METRIC[metric].field;
+  if (version === "edited" && old) return { v: null, state: "missing" };
+  if (version === "pushed" && !old) {
+    const c = run?.pushed?.[key]?.[part];
+    const v = c?.[field === "extra" ? "gpu" : field] ?? null;
+    return { v, state: v !== null ? "measured" : c ? "na" : "missing" };
+  }
+  const v = run?.[field]?.[key]?.[part] ?? null;
+  if (v === null) return { v, state: run?.extra?.[key]?.[part] != null ? "na" : "missing" };
+  // an outdated figure: from the profile that measured it, not the newest run
+  const date = D.machines[m]?.dates?.[display]?.[key]?.[part];
+  return { v, state: old && !version ? st : "measured", date };
+}
+// The table: a body per preset (its name across its lines), a line per
+// machine and display shown, each with a bar per part and their figures. view:
+// { metric, machines, displays, sel, live, icons, short, source, tier }
+function measTable(D, view) {
+  const { metric, machines, displays, sel, live } = view;
+  const effects = D.effects;
+  // the new presets on top, then the edited ones, then the others; else all as one
+  const of = kind => effects.filter(e => e.kind === kind);
+  const groups = effects.some(e => KIND_ICON[e.kind])
+    ? [["new", "New", of("new")], ["modified", "Edited", of("modified")],
+       ["unchanged", "Unchanged", effects.filter(e => !KIND_ICON[e.kind])]].filter(g => g[2].length)
+    : [[null, null, effects]];
+  // an edited preset: a line per version
+  const versions = e => e.kind === "modified" ? ["edited", "pushed"] : [null];
+  const verCol = effects.some(e => e.kind === "modified");
+  const series = machines.flatMap(m => displays.map(d => ({ m, d })));
+  const multi = series.length > 1, cmp = machines.length > 1, W = metric === "W";
+  const parts = e => e.accents ? ["plain", "acc"] : ["plain"];
+  const fl = s => floorOf(runOf(D, s.m, s.d));
+  const low = (c, s) => W && c.v !== null && c.v < fl(s);
+  // one scale: the largest figure shown reaches the right edge
+  let max = 0;
+  for (const e of effects) for (const s of series) for (const p of parts(e)) for (const ver of versions(e)) {
+    const c = measCell(D, s.m, s.d, e.key, p, metric, ver);
+    if (c.v !== null) max = Math.max(max, low(c, s) ? fl(s) : c.v);
+  }
+  max ||= 1;
+  const fmt = (v, s) => W ? fmtWatt(v, runOf(D, s.m, s.d)) : metric === "busy" ? `${v} %` : `${v} M`;
+  const ST = { changed: "ch", "maybe changed": "ch" };
+  const CLOCK = CLOCK_ICON;
+  const width = (c, d) => Math.max((low(c, d) ? fl(d) : Math.max(0, c.v)) / max * 100, 0.8);
+  const bar = (c, d, p, was) => {
+    if (c.v === null) return `<i class="${p} void"></i>`;
+    const w = width(c, d);
+    const own = `<i class="${p}${low(c, d) ? " low" : ""} ${ST[c.state] ?? ""}" style="width:${w.toFixed(1)}%"></i>`;
+    if (was?.v == null) return own;
+    // the edited bar against the pushed one
+    const v = width(was, d), lo = Math.min(v, w), hi = Math.max(v, w);
+    const seg = hi - lo < 0.3 ? "" : `<b class="${w > v ? "up" : "down"}" style="left:${lo.toFixed(1)}%;width:${(hi - lo).toFixed(1)}%"></b>`;
+    return `<span class="dt">${own}${seg}<u style="left:${v.toFixed(1)}%"></u></span>`;
+  };
+  // the edit's change, under the edited figure: less is green, more is red
+  const change = (c, was) => {
+    if (c.v === null || was?.v == null) return "";
+    const dv = c.v - was.v, a = Math.abs(dv);
+    const txt = W ? `${(a / 1000).toFixed(a < 9995 ? 2 : 1)} W` : metric === "busy" ? `${a} pts` : `${a} M`;
+    // the share hangs right of the column, so the change's unit lines up with the figure's
+    const share = was.v > 0 ? `<span class="sh">&nbsp;· ${dv < 0 ? "−" : "+"}${Math.round(a / was.v * 100)}%</span>` : "";
+    return `<small class="dl ${dv < 0 ? "down" : dv > 0 ? "up" : ""}">${dv < 0 ? "▼ −" : dv > 0 ? "▲ +" : "± "}${txt}${dv ? share : ""}<span class="vh"> against pushed</span></small>`;
+  };
+  const num = (c, d, was) => {
+    if (c.state === "missing") return `<td class="n miss"><span class="val">—<span class="vh">not measured</span></span><span class="st"></span></td>`;
+    if (c.state === "na") return `<td class="n na" data-tip="This run kept no GPU reading"><span class="val">n/a</span><span class="st"></span></td>`;
+    const when = c.date ?? runOf(D, d.m, d.d)?.date;
+    const tip = c.state === "measured" ? (low(c, d) ? "Too small to tell from effects off in this run" : "")
+      : `Outdated: measured ${when}, the preset has changed since`;
+    const mark = c.state === "measured" ? `<span class="st"></span>` : `<span class="st ch" aria-hidden="true">${CLOCK}</span>`;
+    const cls = [ST[c.state], low(c, d) ? "low" : W ? view.tier?.(c.v) : ""].filter(Boolean).join(" ");
+    return `<td class="n ${cls}"${tip ? ` data-tip="${esc(tip)}"` : ""}><span class="val">${esc(fmt(c.v, d))}${tip && c.state !== "measured" ? `<span class="vh"> (${esc(tip)})</span>` : ""}${change(c, was)}</span>${mark}</td>`;
+  };
+  const cols = 4 + multi + verCol;
+  const head = `<thead><tr><th scope="col">Preset</th>${multi ? `<th scope="col"><span class="vh">Machine and display</span></th>` : ""}` +
+    (verCol ? `<th scope="col"><span class="vh">Version</span></th>` : "") +
+    `<th scope="col" class="n plain">plain</th><th scope="col" class="n acc">accents</th><th scope="col"><span class="vh">Bars</span></th></tr></thead>`;
+  const preset = e => {
+    const k = e.key, cls = [k === sel ? "sel" : "", k === live ? "live" : ""].filter(Boolean).join(" ");
+    const vs = versions(e);
+    const lines = series.flatMap(s => vs.map(ver => ({ s, ver }))).map(({ s, ver }, i) => {
+      const cs = Object.fromEntries(parts(e).map(p => [p, measCell(D, s.m, s.d, k, p, metric, ver)]));
+      const was = ver === "edited" ? Object.fromEntries(parts(e).map(p => [p, measCell(D, s.m, s.d, k, p, metric, "pushed")])) : {};
+      const vcell = !verCol ? "" : ver === "edited" ? `<td class="ver ed">${KIND_ICON.modified}edited</td>` : ver ? `<td class="ver">pushed</td>` : `<td class="ver"></td>`;
+      const tr = ver ? `<tr class="${ver}">` : "<tr>";
+      const nameCell = i ? "" : `<th scope="rowgroup" rowspan="${series.length * vs.length}"><button type="button" class="pname" data-k="${esc(k)}">` +
+        `${kindBadge(e.kind)}<span>${esc(e.name)}</span>${k === sel ? `<span class="vh"> (previewed)</span>` : ""}${k === live ? `<span class="vh"> (running in Ghostty)</span>` : ""}</button></th>`;
+      const ser = multi ? `<td class="ser${cmp && s.m !== machines[0] ? " other" : ""}">${cmp ? `<small><span class="apple" aria-hidden="true"></span>${esc(view.short(s.m))}</small>` : ""}${view.icons[s.d]}<span class="vh">${esc(s.m)}, ${esc(view.source[s.d])}</span></td>` : "";
+      if (parts(e).every(p => cs[p].state === "missing"))
+        return `${tr}${nameCell}${ser}${vcell}${num(cs.plain, s)}${cs.acc ? num(cs.acc, s) : `<td class="n"></td>`}<td class="bars"><span class="nm" aria-hidden="true">not measured yet</span></td></tr>`;
+      return `${tr}${nameCell}${ser}${vcell}${num(cs.plain, s, was.plain)}${cs.acc ? num(cs.acc, s, was.acc) : `<td class="n"></td>`}` +
+        `<td class="bars"><div class="mbars">${parts(e).map(p => bar(cs[p], s, p, was[p])).join("")}</div></td></tr>`;
+    }).join("");
+    return `<tbody${cls ? ` class="${cls}"` : ""}>${lines}</tbody>`;
+  };
+  // each group folds (view.open: whether a group shows its presets)
+  const CHEVRON = `<svg viewBox="0 0 10 10" aria-hidden="true"><path d="M3.5 1.5 7 5l-3.5 3.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+  const body = groups.map(([g, title, list]) => {
+    const open = !g || view.open(g);
+    return (g ? `<tbody class="gh"><tr><th colspan="${cols}" scope="rowgroup"><button type="button" class="gtog" data-g="${g}" aria-expanded="${open}">${CHEVRON}${title}<span class="cnt">${list.length}</span></button></th></tr></tbody>` : "") +
+      (open ? list.map(preset).join("") : "");
+  }).join("");
+  return `<table class="mt">${head}${body}</table>`;
+}
+/* meas:end */
+
+$("rows").innerHTML = order.map((k, i) =>
+  // a little room between the groups
+  (i && (KIND_RANK[fx[k].kind] ?? 2) !== (KIND_RANK[fx[order[i - 1]].kind] ?? 2) ? `<hr class="rsep">` : "") +
+  `<div class="row" data-k="${esc(k)}"><button class="name" aria-label="Preview ${esc(name(k))}">${kindBadge(fx[k].kind)}<span>${esc(name(k))}</span></button>` +
+  `<div class="track" id="t-${k}"></div><div class="v" id="v-${k}"></div>` +
+  (fx[k].accents ? `<span class="ad" id="a-${k}">${SPARK}</span>` : "") + `</div>`).join("");
 // the effect to run while effects are on: picking a row turns them on
 let fxPick = sel !== OFF ? sel : order[0];
-const targetAccents = k => live?.accentsByPreset?.[k] ?? live?.acc ?? acc;
+// Accents start on, but on battery or the built-in display (dense, see
+// ghostty-fx) only where they add less than cheap_w there; a choice made with
+// Down or Apply lasts for the preset at hand only.
+const power = () => live?.power ?? "ac";
+// a new or edited preset: always on, to test it all; as one not measured
+const testing = k => fx[k].kind === "new" || fx[k].kind === "modified";
+const defaultOn = (k, r) => fx[k].accents && ((r.display === "external" && power() === "ac") || cheap(k, r) || testing(k) || val(k, r) === null);
+// what ghostty-fx says, or, until it does, what the page makes of the runs
+const defaultFor = k => live?.defaults?.[k] ?? defaultOn(k, run);
+const targetAccents = k => live?.accentsByPreset?.[k] ?? defaultFor(k);
 const choose = k => {
   sel = k;
   if (k !== OFF) fxPick = k;
   if (!fx[k]?.accents || accentChoice === targetAccents(k)) accentChoice = null;
   acc = accentChoice ?? targetAccents(k);
+  if (fx[k]?.kind !== "modified" || verChoice === targetVer(k)) verChoice = null;
+  ver = verChoice ?? targetVer(k);
   update(); setEffect(effective(k));
 };
 $("fxsw").onclick = () => choose(sel === OFF ? fxPick : OFF);
 $("rows").onclick = e => {
   const row = e.target.closest(".row");
-  if (!row) return;
-  // a display's icon picks it; its bar or figure picks it and the preset
-  const display = e.target.closest("[data-s]");
-  if (display && display.dataset.s !== run.display) pickRun(display.dataset.s);
-  if (!display?.matches(".tag")) choose(row.dataset.k);
+  if (row) choose(row.dataset.k);
 };
 // Ghostty's state as ghostty-fx last left it: on opening, and whenever it
 // changes (it writes fx-state.js, a script, as a page from a file can load
 // scripts from files but not read them)
 let applied = "", paused = false, refit = () => {}; // refit: the preview, laid out anew (once WebGL runs)
+// Measuring: while ghostty-fx says so (measure switching presets), or while
+// a run's progress (fx-measure.js) says it runs, also paused between its
+// stretches; it refreshes that at least every minute or so, else it is over.
+// Meanwhile a third tab shows the run, opened as it starts and closed after;
+// the preview is held, its play button gone.
+let stateMeasuring = false, runMeasuring = false, beforeRun = null;
+function setMeasuring() {
+  const on = stateMeasuring || runMeasuring;
+  if (on === paused) return;
+  paused = on; animate();
+  $("tab-run").hidden = !on; $("m-hold").hidden = !on;
+  $("preview-motion").disabled = on || unavailable;
+  if (on) { if (tab !== "run") beforeRun = tab; showTab("run"); }
+  else if (tab === "run") showTab(beforeRun || "preview");
+  update();
+}
 window.ghosttyFxState = s => {
   const now = JSON.stringify(s);
   if (now === applied) return;
   applied = now;
   // while measure runs, the preview stops: it would use the GPU and spoil what is measured
-  const stop = !!s.measuring;
-  if (stop !== paused) { paused = stop; $("paused").hidden = !paused; animate(); }
+  stateMeasuring = !!s.measuring; setMeasuring();
   // a dense display (see ghostty-fx) is what the built-in run measured
   const was = run;
   liveDisplay = s.display === "dense" ? "builtin" : "external";
@@ -430,8 +733,8 @@ window.ghosttyFxState = s => {
   if (run !== was) refit();
   acc = s.accents === true;
   sel = s.preset && fx[s.preset] ? s.preset : OFF;
-  live = { preset: sel, acc, accentsByPreset: s.accentsByPreset };
-  accentChoice = null;
+  live = { preset: sel, acc, accentsByPreset: s.accentsByPreset, defaults: s.defaults, power: s.power, override: s.override, version: s.version };
+  accentChoice = null; verChoice = null;
   applying = false;
   choose(sel);
 };
@@ -440,95 +743,250 @@ window.ghosttyFxState = s => {
 // ghostty-fx, and the state that follows makes it live here too.
 let live = null, applying = false;
 const ACC_HINT = $("acc").dataset.tip;
-const previewing = () => live !== null && (sel !== live.preset || accentChoice !== null);
-$("apply").onclick = () => {
+const previewing = () => live !== null && (sel !== live.preset || accentChoice !== null || verChoice !== null);
+const apply = () => {
   // until Ghostty's state follows (or, if it never does, a few seconds)
   applying = true; update();
   setTimeout(() => { applying = false; update(); }, 5000);
   const params = new URLSearchParams({ preset: sel });
+  if (verChoice !== null) params.set("version", verChoice);
   if (accentChoice !== null) params.set("accents", accentChoice ? "on" : "off");
   location.href = `hammerspoon://ghostty-fx?${params}`;
 };
+$("apply").onclick = apply;
 const loadScript = url => {
   const tag = document.createElement("script");
   tag.src = url + "?" + Date.now();
   tag.onload = tag.onerror = () => tag.remove();
   document.head.appendChild(tag);
 };
-// while paused, also what measure has done so far (it writes fx-measure.js)
-const poll = () => { loadScript(DATA.state_url); if (paused) loadScript(DATA.measure_url); };
+// and whether a run measures, and how far it is (it writes fx-measure.js)
+const poll = () => { loadScript(DATA.state_url); loadScript(DATA.measure_url); };
 // The run as a terminal shows it: its lines, the step under way, and how
 // far along it is (the steps done, plus the time into the current one).
 window.ghosttyFxMeasure = m => {
-  if (!paused || !m.running) return;
-  const now = Date.now() / 1000, into = m.step ? Math.min(now - m.step_started, m.per) : 0;
+  runMeasuring = !!m.running && Date.now() / 1000 - (m.updated ?? 0) < 90;
+  setMeasuring();
+  if (!paused) return;
+  // waiting for Ghostty and its fx-measure window to be in front again
+  // icon glyphs (a Nerd Font's, in a tmux window's name) are private-use
+  // characters the page's fonts lack: left out
+  const plain = t => t.replace(/[\u{E000}-\u{F8FF}\u{F0000}-\u{10FFFF}]/gu, "").replace(/  +/g, " ");
+  const away = m.paused ? plain(m.paused) : null;
+  $("tab-run-t").textContent = away ? "Paused" : "Measuring";
+  $("tab-run").classList.toggle("away", !!away);
+  $("m-pause").hidden = !away;
+  $("m-pause").textContent = away ? `Paused: ${away}. Back in Ghostty’s fx-measure window, it continues.` : "";
+  const now = Date.now() / 1000, into = m.step && !away ? Math.min(now - m.step_started, m.per) : 0;
   const share = m.total ? Math.min(1, (m.done + into / m.per) / m.total) : 0;
-  const left = m.total ? (m.total - m.done) * m.per - into : 0;
+  // each step also takes a moment to switch, as the terminal's status line counts
+  const left = m.total ? (m.total - m.done) * (m.per + 1.5) - into : 0;
   $("m-step").textContent = m.step ? `round ${m.round}/${m.rounds} · ${m.step} · ${m.done + 1} of ${m.total}` : "";
-  $("m-left").textContent = m.total ? `about ${fmtM(Math.max(1, left / 60))} left` : "";
+  // and when it ends, at this pace (not while paused: that moves it)
+  const end = new Date((now + left) * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+  $("m-left").textContent = m.total ? `about ${fmtM(Math.max(1, left / 60))} left` + (away ? "" : ` · done around ${end}`) : "";
   $("m-bar").style.width = (share * 100).toFixed(1) + "%";
   const esc = t => t.replace(/[&<>]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[c]);
-  $("m-log").innerHTML = m.lines.slice(-60).map(esc).join("\n")
+  $("m-log").innerHTML = m.lines.slice(-60).map(l => esc(plain(l))).join("\n")
     + (m.step ? `\n<span class="now">${m.round}  ${esc(m.step.padEnd(28))} measuring…</span>` : "");
+};
+$("ver").hidden = !DATA.effects.some(e => e.kind === "modified");
+// the version switch applies at once (with the preset previewed, if another),
+// to compare the two in Ghostty; while measuring it only previews
+$("ver").onclick = () => {
+  const next = ver === "edited" ? "pushed" : "edited";
+  if (paused || live === null || applying) {
+    verChoice = next === targetVer(sel) ? null : next;
+    choose(sel);
+    return;
+  }
+  // as if Ghostty ran it already, so neither the switch nor Apply flickers
+  // while its state follows
+  const params = new URLSearchParams({ preset: sel, version: next });
+  if (accentChoice !== null) params.set("accents", accentChoice ? "on" : "off");
+  live = { ...live, preset: sel, version: next };
+  if (accentChoice !== null) live.accentsByPreset = { ...live.accentsByPreset, [sel]: accentChoice };
+  verChoice = accentChoice = null;
+  choose(sel);
+  location.href = `hammerspoon://ghostty-fx?${params}`;
 };
 $("acc").onclick = () => {
   const next = !acc;
   accentChoice = next === targetAccents(sel) ? null : next;
-  localStorage.setItem("ghostty-fx-accents", next ? "1" : "0");
   choose(sel);
 };
 // accents ghostty-fx keeps on where it would turn them off (on battery or a
-// dense display): where the effect costs less than cheap_w with them, in this run
-const cheap = (k, r = run) => k !== OFF && fx[k].accents && val(k, r) !== null && val(k, r) / 1000 < DATA.cheap_w;
-// a row's tooltip: per display what the effect adds and what its accents
-// add on top, and how busy the GPU was; the display shown marked, live and
-// accents that stay on said
-const rowTip = k => {
-  const has = fx[k].accents, W = v => v === null ? "—" : fmtP(v);
-  // what each adds, its power and how much busier it keeps the GPU, side by side
-  const P = (x, y) => x === null || y === null ? "—" : `+${Math.max(0, x - y)}%`;
-  const head = `<div class="t-head"><b>${esc(fx[k].name)}</b>${live?.preset === k ? '<span class="t-live">● live</span>' : ""}</div>`;
-  const cols = `<tr><th scope="col">Display</th><th colspan="2"><i class="sw-fx"></i>effect</th>${has ? '<th colspan="3"><i class="sw-acc"></i>accents</th>' : ""}</tr>`;
-  const rows = RUNS.map(r => {
-    const a = val(has ? plainOf(k) : k, r), b = has ? val(k, r) : null;
-    const ba = busy(has ? plainOf(k) : k, r), bb = has ? busy(k, r) : null;
-    const add = b === null || a === null ? "—" : fmtAdd(Math.max(0, b - a));
-    const stays = has && cheap(k, r) ? '<span aria-label="stays on">✦</span>' : "";
-    const acc = has ? `<td class="${tierOf(b)}">${add}</td><td class="pc">${P(bb, ba)}</td><td class="st">${stays}</td>` : "";
-    return `<tr${r === run ? ' class="here"' : ""}><th scope="row">${esc(SOURCE[r.display])}</th><td class="${tierOf(a)}">${W(a)}</td><td class="pc">${P(ba, r.off_active)}</td>${acc}</tr>`;
-  }).join("");
-  const note = `<div class="t-note">%: added GPU busy time (percentage points)` + (has && RUNS.some(r => cheap(k, r))
-    ? `<br><span class="t-on">✦</span> stays on, on battery: under ${DATA.cheap_w} W with accents` : "") + "</div>";
-  return head + `<table>${cols}${rows}</table>` + note;
+// dense display): where they add less than cheap_w to the effect, in this run
+const cheap = (k, r = run) => k !== OFF && fx[k].accents && val(k, r) !== null && val(plainOf(k), r) !== null
+  && (val(k, r) - val(plainOf(k), r)) / 1000 < DATA.cheap_w;
+// ---------- tabs and measurements ----------
+// what Ghostty runs: from its state, or, until that comes, the preset its config sets
+const livePreset = () => live ? live.preset : DATA.current;
+const TABS = [...document.querySelectorAll("#tabs [role=tab]")];
+let tab = localStorage.getItem("ghostty-fx-tab") === "meas" ? "meas" : "preview";
+function showTab(t, focus = false) {
+  tab = t;
+  if (t !== "run") localStorage.setItem("ghostty-fx-tab", t);  // the run's tab goes with it
+  for (const b of TABS) {
+    const on = b.dataset.tab === t;
+    b.setAttribute("aria-selected", on); b.tabIndex = on ? 0 : -1;
+    if (on && focus) b.focus();
+  }
+  $("view-preview").hidden = t !== "preview"; $("meas").hidden = t !== "meas"; $("view-run").hidden = t !== "run";
+  // the preview stops while hidden (it is out of view), and lays out anew when back
+  if (t === "preview") refit(); else renderMeas();
+}
+TABS.forEach(b => b.onclick = () => showTab(b.dataset.tab));
+// ⌘1, ⌘2 (⌘3 while measuring) as in Ghostty, where the browser leaves them to the page
+addEventListener("keydown", e => {
+  const t = e.metaKey && !e.altKey && !e.ctrlKey && TABS[+e.key - 1];
+  if (t && !t.hidden) { e.preventDefault(); showTab(t.dataset.tab, true); }
+});
+$("tabs").onkeydown = e => {
+  const shown = TABS.filter(b => !b.hidden), i = shown.findIndex(b => b.dataset.tab === tab);
+  const to = { ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: shown.length - 1 }[e.key];
+  if (to === undefined) return;
+  e.preventDefault();
+  showTab(shown[(to + shown.length) % shown.length].dataset.tab, true);
 };
+// The view's own picks, kept apart from the list's: the metric, one machine or
+// both (compare), one display or both. The picked machine's lines come first.
+const DISPLAYS = ["external", "builtin"].filter(d => MNAMES.some(m => MACHINES[m].runs.some(r => r.display === d)));
+const stored = k => localStorage.getItem("ghostty-fx-m-" + k);
+let metric = M_METRIC[stored("metric")] ? stored("metric") : "W";
+let mMachine = MACHINES[stored("machine")] ? stored("machine") : machine;
+let mDisplay = DISPLAYS.includes(stored("display")) ? stored("display") : run.display;
+let mCompare = stored("compare") === "1", mBoth = stored("both") === "1";
+// a machine's short name for its lines (M4), whole where two share it
+const shortOf = m => MNAMES.filter(x => x.split(" ")[0] === m.split(" ")[0]).length > 1 ? m : m.split(" ")[0];
+const mSet = (k, v) => localStorage.setItem("ghostty-fx-m-" + k, v);
+// one machine, one display, or both: a choice of three that keeps its place
+$("m-mach").innerHTML = MNAMES.map(m => `<button data-m="${esc(m)}"><span class="apple" aria-hidden="true"></span>${esc(m)}</button>`).join("") + `<button data-m="*">Both</button>`;
+$("m-disp").innerHTML = DISPLAYS.map(d => `<button data-d="${d}" aria-label="${SOURCE[d]}">${d === "external" ? MONITOR : LAPTOP}${RATE[d]}</button>`).join("") + `<button data-d="*">Both</button>`;
+document.querySelectorAll("#m-metric button").forEach(b => b.onclick = () => { metric = b.dataset.v; mSet("metric", metric); renderMeas(); });
+// what each metric is: on its button
+document.querySelectorAll("#m-metric button").forEach(b => b.dataset.tip = M_METRIC[b.dataset.v].cap);
+// what is left to do on this Mac: the presets not measured as they are now,
+// and the run that measures only those, to copy into a terminal
+if (DATA.todo) {
+  const T = DATA.todo, names = Object.keys(T.presets).map(k => fx[k]?.name ?? k);
+  const where = [...new Set(Object.values(T.presets).flat())];
+  const list = names.length > 1 ? names.slice(0, -1).join(", ") + " and " + names.at(-1) : names[0];
+  // short: how many, and how long; the presets on hover
+  $("m-todo-t").innerHTML = `<b>${names.length} preset${names.length > 1 ? "s" : ""}</b> need${names.length > 1 ? "" : "s"} measuring` +
+    (where.length === 1 ? ` (${where[0] === "builtin" ? "built-in display" : "monitors"} only)` : "") +
+    (T.minutes ? ` · about ${esc(fmtM(T.minutes))}` : "");
+  $("m-todo-t").dataset.tip = list;
+  const copy = $("m-todo-copy");
+  copy.dataset.tip = T.command;
+  copy.onclick = async () => {
+    try { await navigator.clipboard.writeText(T.command); }
+    catch {  // older browsers, or a page the clipboard API refuses
+      const t = Object.assign(document.createElement("textarea"), { value: T.command });
+      document.body.append(t); t.select(); document.execCommand("copy"); t.remove();
+    }
+    copy.textContent = "Copied"; copy.classList.add("done");
+    setTimeout(() => { copy.textContent = "Copy command"; copy.classList.remove("done"); }, 1600);
+  };
+  $("m-todo").hidden = false;
+}
+document.querySelectorAll("#m-mach button").forEach(b => b.onclick = () => {
+  mCompare = b.dataset.m === "*"; mSet("compare", mCompare ? "1" : "0");
+  if (!mCompare) { mMachine = b.dataset.m; mSet("machine", mMachine); }
+  renderMeas();
+});
+document.querySelectorAll("#m-disp button").forEach(b => b.onclick = () => {
+  mBoth = b.dataset.d === "*"; mSet("both", mBoth ? "1" : "0");
+  if (!mBoth) { mDisplay = b.dataset.d; mSet("display", mDisplay); }
+  renderMeas();
+});
+// a click on a preset's name previews it; on a group's head, folds or opens it
+// (kept; by default Unchanged is folded while there are new or edited presets)
+let mOpen = null; // read on first use: the stored picks come below
+const folds = () => { if (!mOpen) { try { mOpen = JSON.parse(stored("open") || "{}"); } catch { mOpen = {}; } } return mOpen; };
+const groupOpen = g => folds()[g] ?? (g !== "unchanged" || !DATA.effects.some(e => KIND_ICON[e.kind]));
+$("m-scroll").onclick = e => {
+  const t = e.target.closest(".gtog");
+  // the table is drawn anew: give the focus back to what was pressed
+  const refocus = sel => $("m-scroll").querySelector(sel)?.focus();
+  if (t) {
+    const g = t.dataset.g;
+    folds()[g] = !groupOpen(g); mSet("open", JSON.stringify(mOpen)); renderMeas();
+    refocus(`.gtog[data-g="${CSS.escape(g)}"]`);
+    return;
+  }
+  const b = e.target.closest(".pname");
+  if (b) { const k = b.dataset.k; choose(k); refocus(`.pname[data-k="${CSS.escape(k)}"]`); }
+};
+function renderMeas() {
+  if (tab !== "meas") return;
+  const many = MNAMES.length > 1, cmp = many && mCompare, both = DISPLAYS.length > 1 && mBoth;
+  $("m-mach").hidden = !many; $("m-disp").hidden = DISPLAYS.length < 2;
+  document.querySelectorAll("#m-metric button").forEach(b => pressed(b, b.dataset.v === metric));
+  document.querySelectorAll("#m-mach button").forEach(b => {
+    pressed(b, cmp ? b.dataset.m === "*" : b.dataset.m === mMachine);
+    b.classList.toggle("here", b.dataset.m === DATA.this_machine);
+    b.dataset.tip = b.dataset.m === "*" ? `Both machines, ${mMachine} first` : `${b.dataset.m}${b.dataset.m === DATA.this_machine ? " (this Mac)" : ""}`;
+  });
+  const liveHere = mMachine === DATA.this_machine ? liveDisplay : null;
+  document.querySelectorAll("#m-disp button").forEach(b => {
+    pressed(b, both ? b.dataset.d === "*" : b.dataset.d === mDisplay);
+    b.classList.toggle("here", b.dataset.d === liveHere);
+    b.dataset.tip = b.dataset.d === "*" ? "Both displays" : SOURCE[b.dataset.d] + (b.dataset.d === liveHere ? " · Ghostty is on this display now" : "");
+  });
+  const displays = both ? DISPLAYS : [mDisplay];
+  $("m-scroll").innerHTML = measTable(DATA, {
+    metric, displays, machines: cmp ? [mMachine, ...MNAMES.filter(m => m !== mMachine)] : [mMachine],
+    sel: sel === OFF ? null : fxPick, live: livePreset(), open: groupOpen,
+    icons: { external: MONITOR, builtin: LAPTOP }, short: shortOf, source: SOURCE, tier: tierOf,
+  });
+}
+showTab(tab);
 // ---------- load ----------
 const slider = $("load"), lo = +slider.min, hi = +slider.max;
 slider.value = load;
-const loadHints = { idle: "Shell prompt", light: "Editing code", medium: "Editor and dev server", busy: "Compiling a project", heavy: "Build, tests, CPU monitor and logs" };
+const loadHints = { idle: "A README open, a shell beside it", light: "Editing code, a linter watching", medium: "Editing beside a dev server and tests", busy: "Compiling beside the editor and htop", heavy: "Editor, btop, a build and service logs" };
+// the controls' icons, drawn as the others (thin strokes, currentColor): type
+// sizes for the font, a gauge for the load
+const FONT_ICON = `<svg width="16" height="12" viewBox="0 0 16 12" aria-hidden="true"><path d="M1 11 4.8 1.2 8.6 11M2.4 7.6h4.8M10 11l2.3-5.6 2.3 5.6M10.8 9.2h3" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+const LOAD_ICON = `<svg width="16" height="12" viewBox="0 0 16 12" aria-hidden="true"><path d="M1.8 10.5a6.2 6.2 0 0 1 12.4 0" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><path d="M8 10.5 11 5.6" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><circle cx="8" cy="10.5" r="1.2" fill="currentColor"/></svg>`;
+for (const [el, word, icon] of [[document.querySelector(".font .ico"), "FONT", FONT_ICON], [document.querySelector(".load .lbl"), "LOAD", LOAD_ICON]]) el.innerHTML = el.innerHTML.replace(word, icon);
 $("marks").innerHTML = SITUATIONS.map(([v, n, sc]) =>
-  `<button class="mark" data-v="${v}" data-sc="${sc}" data-tip="${loadHints[sc]}" style="left:calc(${(v - lo) / (hi - lo)} * (100% - 16px) + 8px)"><b>${n}</b>${(+v).toFixed(1).replace(/\.0$/, "")} W</button>`).join("");
+  `<button class="mark" data-v="${v}" data-sc="${sc}" data-tip="${loadHints[sc]}" style="left:calc(${(v - lo) / (hi - lo)} * (100% - 16px) + 8px)"><b>${n}</b><small> ${(+v).toFixed(1).replace(/\.0$/, "")} W</small></button>`).join("");
 document.querySelectorAll(".mark").forEach(m => m.onclick = () => { slider.value = m.dataset.v; updateGauge(); });
 slider.oninput = updateGauge;
 addEventListener("resize", updateGauge);
 
 let lastPick = null;
 function update() {
-  maxW = scaleW();
-  for (const row of $("rows").children) {
-    const k = row.dataset.k, isLive = live?.preset === k;
+  maxW = Math.max(0.001, runMax(run));
+  for (const row of $("rows").querySelectorAll(".row")) {
+    const k = row.dataset.k, isLive = livePreset() === k;
     row.classList.toggle("sel", k === fxPick);
     row.classList.toggle("live", isLive);
     const button = row.querySelector(".name");
     button.setAttribute("aria-pressed", k === sel);
     button.setAttribute("aria-current", isLive ? "true" : "false");
     button.setAttribute("aria-label", `Preview ${name(k)}${isLive ? ", running in Ghostty" : ""}`);
-    RUNS.forEach((r, i) => {
-      const c = costIn(k, r);
-      $(`v${i}-${k}`).innerHTML = c ? `<span class="tot ${tierOf(c.mW)}">${c.est ? "≈" : ""}${fmtP(c.mW)}</span>` : "—";
-      $(`t${i}-${k}`).innerHTML = segs(k, r);
-      row.querySelectorAll(".ln" + i).forEach(x => x.classList.toggle("dim", r !== run));
-      pressed(row.querySelector(".tag.ln" + i), r === run);
-    });
+    const c = costIn(k, run);
+    const old = c && outdated(k, run);
+    $(`v-${k}`).innerHTML = c ? `<span class="tot ${c.mW < floorOf(run) ? "" : tierOf(c.mW)}${old ? " old" : ""}">${c.est ? "≈" : ""}${esc(fmtWatt(c.mW, run))}${old ? CLOCK_ICON : ""}</span>` : "—";
+    const when = Object.values(MACHINES[run.machine]?.dates?.[run.display]?.[k] ?? {}).filter(Boolean).sort()[0] ?? run.date;
+    $(`v-${k}`).dataset.tip = old ? `Outdated: measured ${when}, the preset has changed since` : "";
+    $(`t-${k}`).innerHTML = segs(k, run);
+    // where Ghostty is, what ghostty-fx itself starts with; elsewhere the page's reading of the runs
+    const start = run.display === liveDisplay ? defaultFor(k) : defaultOn(k, run), ad = $(`a-${k}`);
+    if (ad) {
+      ad.classList.toggle("off", !start);
+      // new or edited: in its badge's color, always on for testing
+      const test = testing(k) ? fx[k].kind : "";
+      ad.classList.toggle("new", test === "new");
+      ad.classList.toggle("modified", test === "modified");
+      const more = val(k, run) !== null && val(plainOf(k), run) !== null ? val(k, run) - val(plainOf(k), run) : null;
+      ad.dataset.tip = test ? `Accents always start on while ${test === "new" ? "new" : "edited"}, for testing`
+        : (start ? "Accents start on here" : "Accents start off here")
+          + (more !== null ? (start ? "" : `: they add ${(more / 1000).toFixed(more < 9950 ? 1 : 0)} W`) : ": not measured yet");
+    }
   }
   const prev = previewing(), fxOff = sel === OFF;
   $("rows").classList.toggle("off", fxOff);
@@ -545,11 +1003,18 @@ function update() {
   pressed($("acc"), !$("acc").disabled && acc);
   $("acc").classList.toggle("prev", accentChoice !== null);
   $("acc").dataset.tip = fxOff ? "Effects are off" : !fx[sel].accents ? "No accents in this preset" : ACC_HINT;
+  const edited = !fxOff && fx[sel].kind === "modified";
+  $("ver").disabled = !edited;
+  pressed($("ver"), edited && ver === "edited");
+  $("ver").classList.toggle("prev", verChoice !== null);
+  $("ver").dataset.tip = edited ? (ver === "edited" ? "The edited file · off: as pushed" : "As pushed · on: the edited file") + " (⌃⇧⌘E)" : "Only for an edited preset";
+  // Ghostty's display is this Mac's: its dot only on this machine's figures
+  const liveHere = machine === DATA.this_machine ? liveDisplay : null;
   document.querySelectorAll("#src button").forEach(b => {
     pressed(b, b.dataset.s === run.display);
-    b.classList.toggle("here", b.dataset.s === liveDisplay);
+    b.classList.toggle("here", b.dataset.s === liveHere);
     const r = RUNS.find(x => x.display === b.dataset.s);
-    b.dataset.tip = `${SOURCE[r.display]}${b.dataset.s === liveDisplay ? " · Ghostty is on this display now" : ""}\n${measuredOn(r)}`;
+    b.dataset.tip = `${SOURCE[r.display]}${b.dataset.s === liveHere ? " · Ghostty is on this display now" : ""}\n${measuredOn(r)}`;
   });
   // keep the chosen effect in view when the list scrolls
   const list = $("rows"), chosen = list.querySelector(".row.sel");
@@ -560,6 +1025,7 @@ function update() {
     else if (bottom > list.scrollTop + list.clientHeight) list.scrollTop = bottom - list.clientHeight;
   }
   updateGauge();
+  renderMeas();
 }
 
 function updateGauge() {
@@ -572,22 +1038,23 @@ function updateGauge() {
   if (scene !== near[2]) { scene = near[2]; sceneChanged(); }
   // the battery: what runs (tNow), and where the charge would end without
   // the effect (t0) and without its accents (t1)
-  const k = sel, has = k !== OFF && fx[k].accents;
+  // the version that previews: an edited preset as pushed has its own figures
+  const k = sel === OFF ? OFF : effective(sel).replace(/~$/, ""), has = k !== OFF && fx[keyOf(k)].accents;
   // a reading under effects off is noise, not a saving
   const wFx = k === OFF ? 0 : Math.max(0, extra(has ? plainOf(k) : k));
   const wAcc = has && measured(k) ? Math.max(0, extra(k) - wFx) : 0;
-  const t0 = DATA.battery_wh / load, t1 = DATA.battery_wh / (load + wFx), t2 = DATA.battery_wh / (load + wFx + wAcc);
+  const t0 = batteryWh() / load, t1 = batteryWh() / (load + wFx), t2 = batteryWh() / (load + wFx + wAcc);
   const on = has && acc, tNow = on ? t2 : t1, wNow = on ? wFx + wAcc : wFx;
   // full at this load's time with effects off: what an effect drains shows as
   // its share of that time, as large at a light load as at a heavy one
   // Each drained part at least MIN_PART px wide, so a small drain reads as
-  // a block with a round end rather than a curved sliver (under 0.5 W the
+  // a block with a round end rather than a curved sliver (under the floor the
   // label says "<", so its exact width means little); the rest scales down.
   const MIN_PART = 20, m = MIN_PART / Math.max(1, $("g-fill").clientWidth) * 100;
   const grow = v => v > 0.01 ? Math.max(v, m) : v;
   let fxPart = 100 - t1 / t0 * 100;
   const accPart = (t1 - t2) / t0 * 100;
-  // a preset that read as nothing still shows a block: it costs "<0.5 W", not 0
+  // a preset that read as nothing still shows a block: it costs "<0.3 W", not 0
   if (k !== OFF && fxPart <= 0.01 && accPart <= 0.01) fxPart = m;
   const accW = on ? grow(accPart) : 0, fxW = grow(fxPart);
   // left to right as the list's bars: the charge, what the effect drains,
@@ -626,10 +1093,12 @@ function updateGauge() {
   const time = $("g-time"), inside = pNow / 100 * area > time.offsetWidth + 24;
   time.style.left = inside ? "12px" : "calc(100% + 10px)";
   // the loss, under the drain; while accents are off, what they would add
-  // under FLOOR_W the readings cannot tell the cost from none (as "<0.5 W" in
-  // the list): say at most what that much would take, not a precise loss
-  const under = k !== OFF && wNow < FLOOR_W, tFloor = DATA.battery_wh / (load + FLOOR_W);
-  $("g-loss").innerHTML = under ? big(W ? `&lt;+${FLOOR_W} W` : `&lt;${fmtM((t0 - tFloor) * 60)}`)
+  // under FLOOR_W the readings cannot tell the cost from none (as "<0.3 W" in
+  // the list, on the external display): say at most what that much would take,
+  // not a precise loss
+  const FLOOR_W = floorOf(run) / 1000;
+  const under = k !== OFF && wNow < FLOOR_W, tFloor = batteryWh() / (load + FLOOR_W);
+  $("g-loss").innerHTML = under ? big(W ? `&lt;+${fmtFloor(floorOf(run)).slice(1)}` : `&lt;${fmtM((t0 - tFloor) * 60)}`)
     : big(W ? "+" + fmtW(wNow) : "−" + fmtM((t0 - tNow) * 60));
   // tooltips: what each part is
   const nm = k === OFF ? "" : fx[k].name, dt = (a, b) => fmtM((a - b) * 60);
@@ -640,8 +1109,8 @@ function updateGauge() {
   $("g-tick").dataset.tip = `Effects off: ${baseline}`;
   // the time with effects off, at the load set and at each named one
   slider.dataset.tip = `${watts} → ${fmtH(t0)} with effects off`;
-  document.querySelectorAll(".mark").forEach(m => m.dataset.tip = `${loadHints[m.dataset.sc]} · ${fmtH(DATA.battery_wh / +m.dataset.v)} with effects off`);
-  $("g-call").dataset.tip = under ? `Under ${FLOOR_W} W, too little for the measurement to tell from effects off: at most ${W ? FLOOR_W + " W" : dt(t0, tFloor)}`
+  document.querySelectorAll(".mark").forEach(m => m.dataset.tip = `${loadHints[m.dataset.sc]} · ${fmtH(batteryWh() / +m.dataset.v)} with effects off`);
+  $("g-call").dataset.tip = under ? `Under ${fmtFloor(floorOf(run)).slice(1)}, too little for the measurement to tell from effects off: at most ${W ? fmtFloor(floorOf(run)).slice(1) : dt(t0, tFloor)}`
     : `Total effect cost: ${W ? fmtW(wNow) : dt(t0, tNow)}` + (!on && wAcc > 0 ? `\n${$("g-pre").dataset.tip}` : "");
   $("g-prev").innerHTML = !on && wAcc > 0 ? big(W ? `+${fmtW(wAcc)}` : `−${fmtM((t1 - t2) * 60)}`) : "";
   $("g-prev").dataset.tip = $("g-pre").dataset.tip;
@@ -720,15 +1189,40 @@ function layout(cssW, cssH) {
 }
 
 function grid() { return Array.from({ length: ROWS }, () => Array.from({ length: COLS }, () => ({ ch: " ", fg: C.text, bg: null, b: false }))); }
-function put(g, r, c, s, fg = C.text, bg = null, b = false) {
-  if (r < 0 || r >= ROWS) return c;
-  for (const ch of s) { if (c >= 0 && c < COLS) g[r][c] = { ch, fg, bg, b }; c++; }
+// end: the column a pane stops at, so what it draws stays inside
+function put(g, r, c, s, fg = C.text, bg = null, b = false, end = COLS) {
+  if (r < 0 || r >= ROWS) return c + [...s].length;
+  end = Math.min(end, COLS);
+  for (const ch of s) { if (c >= 0 && c < end) g[r][c] = { ch, fg, bg, b }; c++; }
   return c;
 }
 function line(g, r, spans, c = 0) { for (const [s, fg, bg, b] of spans) c = put(g, r, c, s, fg, bg, b); return c; }
 function fillBg(g, r, bg, c0 = 0, c1 = COLS) { for (let c = c0; c < c1; c++) g[r][c].bg = bg; }
 const rnd = n => { const x = Math.sin(n * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };
 const pick = (list, n) => list[Math.floor(rnd(n) * list.length)];
+const cellsOf = spans => spans.flatMap(([s = "", fg = C.text, bg = null, b = false]) => [...s].map(ch => ({ ch, fg, bg, b })));
+// a line as the terminal wraps it at w columns: its rows of cells
+const wrapRows = (spans, w) => {
+  const cells = cellsOf(spans), rows = []; w = Math.max(1, w);
+  let i = 0; do rows.push(cells.slice(i, i + w)); while ((i += w) < cells.length);
+  return rows;
+};
+// a tmux pane: h rows from row r, w columns from column c; it draws in its
+// own coordinates, clipped to its edges
+function pane(g, r, c, h, w) {
+  const P = {
+    r, c, h, w,
+    put: (y, x, s, fg, bg, b) => y >= 0 && y < h ? put(g, r + y, c + x, s, fg, bg, b, c + w) - c : x + [...s].length,
+    line: (y, spans, x = 0) => { for (const [s, fg, bg, b] of spans) x = P.put(y, x, s, fg, bg, b); return x; },
+    cells: (y, cells, x = 0, bg = null) => { for (const k of cells) x = P.put(y, x, k.ch, k.fg, bg ?? k.bg, k.b); return x; },
+    fill: (y, bg) => { if (y >= 0 && y < h) fillBg(g, r + y, bg, c, Math.min(c + w, COLS)); },
+  };
+  return P;
+}
+// tmux's borders between panes, those around the focused one lighter
+const border = on => on ? C.lavender : C.surface1;
+function splitV(g, x, r0, r1, on) { for (let r = r0; r < r1; r++) put(g, r, x, "│", border(on)); }
+function splitH(g, y, c0, c1, on) { put(g, y, c0, "─".repeat(Math.max(0, c1 - c0)), border(on), null, false, c1); }
 
 function tmuxBar(g, tabs, active) {
   fillBg(g, 0, C.mantle);
@@ -739,159 +1233,573 @@ function tmuxBar(g, tabs, active) {
   });
   line(g, 0, [[" 14:32 ", C.subtext, C.mantle]], COLS - 8);
 }
-function prompt(g, r, cmd) {
-  return line(g, r, [[" ~/env", C.sky], ["  main", C.mauve], [" ❯ ", C.green], [cmd.split(" ")[0], C.gText], [cmd.slice(cmd.split(" ")[0].length), C.text]]);
+// the scenes' wall clock, from 14:31 as the tmux bar shows, in seconds
+const clock = s => { const t = 52260 + Math.floor(s); return [t / 3600 % 24, t / 60 % 60, t % 60].map(v => String(Math.floor(v)).padStart(2, "0")).join(":"); };
+
+// ---------- the editor ----------
+// Code highlighted as nvim does with treesitter, roughly: function names and
+// types in the theme's glow markers (they glow with accents on), keywords,
+// strings, numbers and comments in theme colors. Lines are highlighted once
+// each (typed lines included) and kept.
+const LANG = {
+  py: { name: "python", cm: "#", kw: "import from def return class for in if not with as None True False and or raise lambda yield else elif pass", ty: "str float int list dict bool" },
+  ts: { name: "typescript", cm: "//", kw: "import from export function async await return const let interface type new throw if else", ty: "string number boolean void" },
+  rs: { name: "rust", cm: "//", kw: "use pub struct impl fn let mut loop async await return Self for in if match as crate", ty: "f64 f32 usize u64 i64 u32 bool str" },
+  md: { name: "markdown" },
+};
+for (const L of Object.values(LANG)) if (L.kw) {
+  L.kw = new Set(L.kw.split(" ")); L.ty = new Set(L.ty.split(" "));
+  L.re = new RegExp(`(${L.cm === "#" ? "#" : "//"}.*)|("(?:[^"\\\\]|\\\\.)*"?)|(\\b\\d[\\d_.]*)|([A-Za-z_]\\w*)|(\\s+|.)`, "g");
+}
+function highlight(kind, s) {
+  if (kind === "fence") return [[s, C.overlay0]];
+  if (kind === "code") return [[s, C.text]];
+  if (kind === "md") {
+    const h = /^(#+) /.exec(s);
+    if (h) return [[s, [C.red, C.peach, C.yellow][Math.min(3, h[1].length) - 1], null, true]];
+    const list = /^(\s*)- /.exec(s), spans = list ? [[list[1]], ["- ", C.sky]] : [];
+    (list ? s.slice(list[0].length) : s).split(/(`[^`]*`)/).forEach((part, i) => spans.push([part, i % 2 ? C.green : C.text]));
+    return spans;
+  }
+  const L = LANG[kind], spans = [];
+  L.re.lastIndex = 0;
+  for (let m; (m = L.re.exec(s));) {
+    const [tok, cm, str, num, id] = m;
+    let fg = C.text;
+    if (cm) fg = C.overlay0;
+    else if (str) fg = C.green;
+    else if (num) fg = C.peach;
+    else if (id) {
+      const after = s.slice(L.re.lastIndex), before = s.slice(0, m.index);
+      fg = L.kw.has(id) ? C.mauve : id === "self" ? C.red
+        : /^[A-Z]/.test(id) || L.ty.has(id) ? C.gYellow
+        : /^\s*\(/.test(after) || /\b(def|fn|function)\s+$/.test(before) ? C.gBlue
+        : /^\s*:(?!:)/.test(after) ? C.lavender
+        : before.endsWith("@") ? C.peach : C.text;
+    }
+    spans.push([tok, fg]);
+  }
+  return spans;
+}
+const HL = new Map();
+function codeCells(kind, s) {
+  const key = kind + "\n" + s;
+  let cells = HL.get(key);
+  if (!cells) HL.set(key, cells = cellsOf(highlight(kind, s)));
+  return cells;
+}
+// Editing as a looping script of steps (a key per step while typing), each
+// op ending in how many steps it holds:
+//   go row col: the cursor jumps there (normal mode)
+//   ins row col text: typed in at col (-1: the line's end)
+//   open row text: a new line under row, its indent at once, the rest typed
+//   save: :w, which the tools watching the file react to
+//   undo: back to the file as it was, as the loop starts over from it
+// The state at a step, and q: the first step that looks the same (while an
+// op holds, nothing changes; after a save, opt.live steps still do, as tests
+// rerun), so a hold rasterizes once.
+function editAt(text, script, step, opt) {
+  const keys = op => op[0] === "ins" ? op[3].length : op[0] === "open" ? op[2].trimStart().length : 0;
+  let total = 0; const saveAt = [];
+  for (const op of script) { if (op[0] === "save") saveAt.push(total); total += keys(op) + op.at(-1); }
+  const base = step - step % total;
+  const st = { lines: text.slice(), cur: [0, 0], mode: "NORMAL", msg: "", dirty: false, saves: 0, savedAt: null, saved: text,
+    base, total, saveAt, q: step, changes: 0, edited: null, editEnd: 0 };
+  let s = step % total, at = 0;
+  for (const op of script) {
+    const n = keys(op), hold = op.at(-1), k = Math.min(n, s);
+    if (op[0] === "go") st.cur = [op[1], op[2]];
+    else if (op[0] === "ins" || op[0] === "open") {
+      const ins = op[0] === "ins", r = ins ? op[1] : op[1] + 1, typed = ins ? op[3] : op[2];
+      const line = ins ? st.lines[r] : "", c = ins ? (op[2] < 0 ? line.length : op[2]) : typed.length - typed.trimStart().length;
+      if (ins) st.lines[r] = line.slice(0, c) + typed.slice(0, k) + line.slice(c);
+      else st.lines.splice(r, 0, typed.slice(0, c + k));
+      // Esc steps back onto the last character typed
+      st.mode = k < n ? "INSERT" : "NORMAL"; st.cur = [r, k < n ? c + k : Math.max(0, c + k - 1)];
+      st.msg = ""; st.dirty = true; st.changes++; st.edited ??= r; st.editEnd = at + n;
+    } else if (op[0] === "save") {
+      st.saves++; st.savedAt = base + at; st.saved = st.lines.slice(); st.dirty = false;
+      st.msg = `"${opt.file}" ${st.lines.length}L, ${st.lines.reduce((b, l) => b + l.length + 1, 0)}B written`;
+    } else if (op[0] === "undo") {
+      const less = st.lines.length - text.length;
+      st.msg = `${less === 1 ? "1 line less" : less > 1 ? `${less} fewer lines` : `${st.changes} change${st.changes === 1 ? "" : "s"}`}; before #${st.changes}  ${Math.max(1, Math.round((at - st.editEnd) * opt.tick))} seconds ago`;
+      st.lines = text.slice(); st.dirty = true; st.cur = [st.edited ?? 0, 0]; st.changes = 0;
+    }
+    if (s < n) { st.q = base + at + s; return st; }
+    if (s < n + hold) { st.q = base + at + n + (op[0] === "save" ? Math.min(s - n, opt.live || 0) : 0); return st; }
+    s -= n + hold; at += n + hold;
+  }
+}
+// the steps the last k saves happened at, up to the state's
+function pastSaves(st, k) {
+  const out = [];
+  for (let base = st.base; out.length < k && base >= 0; base -= st.total)
+    for (let i = st.saveAt.length - 1; i >= 0 && out.length < k; i--) if (base + st.saveAt[i] <= st.q) out.push(base + st.saveAt[i]);
+  return out.reverse();
+}
+// nvim in a pane: relative numbers, the cursor's line lit, lualine and the
+// command line under it; scrolled as little as keeps the cursor 3 lines from
+// the bottom, and sideways (lines don't wrap) as little as keeps it in the
+// pane. Returns the cursor's cell while its pane has the focus.
+function nvim(P, file, lang, st, focused) {
+  const h = P.h - 2, n = st.lines.length, [cr, cc] = st.cur;
+  if (h < 1) return null;
+  const top = Math.max(0, Math.min(cr - h + 4, n - h)), left = Math.max(0, cc + 5 - P.w + 2);
+  let fence = false;
+  const kinds = st.lines.map(l => lang !== "md" ? lang : l.startsWith("```") ? (fence = !fence, "fence") : fence ? "code" : "md");
+  for (let y = 0; y < h; y++) {
+    const i = top + y, on = i === cr, bg = on ? C.surface0 : null;
+    if (on) P.fill(y, C.surface0);
+    if (i >= n) { P.put(y, 0, "~", C.surface1); continue; }
+    P.put(y, 0, String(on ? i + 1 : Math.abs(i - cr)).padStart(3) + " ", on ? C.lavender : C.surface1, bg);
+    P.cells(y, left ? codeCells(kinds[i], st.lines[i]).slice(left) : codeCells(kinds[i], st.lines[i]), 5, bg);
+  }
+  const mode = st.mode === "INSERT" ? C.green : C.blue;
+  P.fill(h, C.mantle);
+  P.line(h, [[` ${st.mode} `, C.crust, mode, true], ["  main ", C.text, C.surface0], [` ${file}${st.dirty ? " ●" : ""} `, C.text, C.mantle]]);
+  const right = [[` ${LANG[lang].name} `, C.subtext, C.mantle], [` ${cr + 1}:${cc + 1} `, C.crust, mode, true]];
+  P.line(h, right, P.w - right.reduce((a, [s]) => a + s.length, 0));
+  P.put(h + 1, 0, st.msg);
+  return focused ? [P.r + cr - top, P.c + 5 + cc - left] : null;
 }
 
-const idleCommand = "nvim notes/todo.md";
-const editorStops = [[8, 16], [9, 9], [13, 14], [14, 10], [15, 22], [19, 6], [12, 20], [4, 2]];
-// Only these discrete values change the terminal pixels. The shaders have their own frame clock.
-function sceneTick(t) {
-  switch (scene) {
-    case "idle": return [Math.min(idleCommand.length, Math.floor(t / 0.35) % (idleCommand.length + 12))];
-    case "light": return [Math.floor(t / 1.1) % editorStops.length];
-    case "medium": {
-      const run = Math.floor(t / 3.2), age = t - run * 3.2;
-      return [Math.floor(t / 1.1) % editorStops.length, run, Math.min(4, Math.floor(age * 8))];
+// ---------- the shell ----------
+// fish: the command red while it is no command yet, as fish colors it, in
+// the glow marker once it is
+const KNOWN = new Set(["ls", "git", "clear"]);
+function promptSpans(cmd) {
+  const word = cmd.split(" ")[0], ok = KNOWN.has(word) || cmd.length > word.length;
+  return [[" ~/env", C.sky], ["  main", C.mauve], [" ❯ ", C.green], [word, ok ? C.gText : C.red], [cmd.slice(word.length), C.text]];
+}
+// A shell typing a looping script of [command, its output (for a width),
+// steps it then waits]: a key per step, then Enter. The state at a step, and
+// q as for editAt.
+function shellAt(script, step) {
+  const total = script.reduce((n, [cmd, , wait]) => n + cmd.length + 1 + wait, 0), base = step - step % total;
+  let s = step % total, at = 0, done = [];
+  for (const entry of script) {
+    const [cmd, , wait] = entry, n = cmd.length + 1;
+    if (s < n) return { done, typing: cmd.slice(0, s), q: base + at + s };
+    if (cmd === "clear") done = []; else done.push(entry);
+    if (s < n + wait) return { done, typing: "", q: base + at + n };
+    s -= n + wait; at += n + wait;
+  }
+}
+function shell(P, script, step) {
+  const { done, typing } = shellAt(script, step), rows = [];
+  for (const [cmd, out] of done) { rows.push(...wrapRows(promptSpans(cmd), P.w)); for (const l of out(P.w)) rows.push(...wrapRows(l, P.w)); }
+  const start = rows.length, n = cellsOf(promptSpans(typing)).length;
+  rows.push(...wrapRows(promptSpans(typing), P.w));
+  const cr = start + Math.floor(n / P.w), cc = n % P.w;
+  if (cr >= rows.length) rows.push([]);
+  const top = Math.max(0, rows.length - P.h);
+  rows.slice(top).forEach((cells, y) => P.cells(y, cells));
+  return [P.r + cr - top, P.c + cc];
+}
+// ls's columns, filled down first
+function columns(items, w) {
+  const cw = Math.max(...items.map(([s]) => s.length)) + 2, rows = Math.ceil(items.length / Math.max(1, Math.floor(w / cw)));
+  return Array.from({ length: rows }, (_, r) => items.filter((_, i) => i % rows === r).map(([s, fg, b]) => [s.padEnd(cw), fg, null, b]));
+}
+const LS = [["bin", C.blue, true], ["docs", C.blue, true], ["notes", C.blue, true], ["Brewfile"], ["install.sh", C.green], ["README.md"]];
+const IDLE_SHELL = [
+  ["ls", w => columns(LS, w), 14],
+  ["git status", () => [[["On branch main"]], [["Your branch is up to date with 'origin/main'."]], [], [["nothing to commit, working tree clean"]]], 24],
+  ["clear", null, 14],
+];
+
+// ---------- what the scenes show ----------
+const README = `# env
+
+Dotfiles for fish, Neovim, tmux and Ghostty, kept
+in one repo and linked into place by \`install.sh\`.
+
+## Install
+
+\`\`\`sh
+cd ~/env
+./install.sh
+brew bundle --file Brewfile
+\`\`\`
+
+## Layout
+
+- \`.config/fish/\` shell, prompt and abbreviations
+- \`.config/nvim/\` Neovim and its plugins
+- \`.config/ghostty/\` terminal and shader effects
+- \`bin/\` small scripts on \`$PATH\`
+
+## Ghostty FX
+
+Shader effects with their measured power cost:
+run \`ghostty-fx\` to pick one.
+
+## Updating
+
+Run \`./install.sh\` again after a pull; it links
+only what is missing.`.split("\n");
+const README_ST = { lines: README, cur: [2, 0], mode: "NORMAL", msg: "", dirty: false };
+// The code is formatted as black, prettier and rustfmt would at a short line
+// length, so it fits the editor's pane down to some 90 columns: past that,
+// nvim scrolls sideways.
+const PY = `"""Battery time an effect costs."""
+import json
+from dataclasses import dataclass
+from pathlib import Path
+
+
+@dataclass
+class Effect:
+    name: str
+    extra_mw: float
+
+
+def battery_time(
+    watt_hours: float, load: float
+) -> float:
+    return watt_hours / load
+
+
+def load_effects(path: Path) -> list[Effect]:
+    raw = json.loads(path.read_text())
+    off = raw["median"]["off"]["gpu"]
+    return [
+        Effect(name, m["gpu"] - off)
+        for name, m in raw["median"].items()
+    ]
+
+
+def minutes_lost(
+    effect: Effect, load: float = 7.2
+) -> float:
+    extra_w = effect.extra_mw / 1000
+    before = battery_time(70, load)
+    after = battery_time(70, load + extra_w)
+    return (before - after) * 60`.split("\n");
+// a set the comprehension doesn't use yet (ruff: F841), used, then undone
+const PY_EDITS = [
+  ["go", 12, 4, 10], ["go", 19, 4, 9],
+  ["open", 20, '    skip = {"off", "idle"}', 5], ["save", 18],
+  ["open", 24, "        if name not in skip", 4], ["save", 18],
+  ["go", 30, 4, 10], ["go", 35, 4, 9],
+  ["undo", 7], ["save", 14],
+  ["go", 8, 4, 10],
+];
+const PY_OPT = { file: "power.py", tick: 0.11 };
+const TS = `// Battery time an effect costs
+import { readFile } from "node:fs/promises";
+
+interface Effect {
+  name: string;
+  extraMilliwatts: number;
+}
+
+export function batteryTime(
+  wattHours: number,
+  load: number,
+): number {
+  return wattHours / load;
+}
+
+export async function loadEffects(
+  path: string,
+): Promise<Effect[]> {
+  const raw = JSON.parse(
+    await readFile(path, "utf8"),
+  );
+  const off = raw.median.off.gpu;
+  return Object.entries(raw.median).map(
+    ([name, m]) => ({
+      name,
+      extraMilliwatts: m.gpu - off,
+    }),
+  );
+}
+
+const base = batteryTime(70, 7.2);
+const lost = base - batteryTime(70, 7.87);`.split("\n");
+const TS_EDITS = [
+  ["go", 8, 16, 10], ["go", 15, 22, 9], ["go", 12, 9, 9],
+  ["open", 11, '  if (load <= 0) throw RangeError("load");', 6], ["save", 18],
+  ["go", 22, 8, 10], ["go", 26, 6, 9], ["go", 32, 13, 9],
+  ["undo", 7], ["save", 18],
+  ["go", 4, 2, 10],
+];
+const TS_OPT = { file: "power.ts", tick: 0.11, live: 6 };
+const RS = `use std::time::{Duration, Instant};
+
+use anyhow::Result;
+use tokio::sync::mpsc;
+use tokio::time::interval;
+
+/// A reading of GPU power.
+#[derive(Debug, Clone, Copy)]
+pub struct Sample {
+    pub at: Instant,
+    pub gpu_mw: f64,
+    pub active: f32,
+}
+
+pub struct Sampler {
+    every: Duration,
+    tx: mpsc::Sender<Sample>,
+}
+
+impl Sampler {
+    pub fn new(
+        every: Duration,
+        tx: mpsc::Sender<Sample>,
+    ) -> Self {
+        Self { every, tx }
     }
-    case "busy": return [Math.floor(t / 0.12)];
-    case "heavy": return [Math.floor(t / 0.07)];
+
+    pub async fn run(
+        &self,
+    ) -> Result<()> {
+        let mut tick = interval(self.every);
+        loop {
+            tick.tick().await;
+            let s = sample().await?;
+            self.tx.send(s).await?;
+        }
+    }
+}
+
+pub fn median(xs: &[Sample]) -> f64 {
+    let mut mw: Vec<f64> = xs
+        .iter()
+        .map(|s| s.gpu_mw)
+        .collect();
+    mw.sort_by(|a, b| a.total_cmp(b));
+    mw[mw.len() / 2]
+}`.split("\n");
+const RS_EDITS = [
+  ["go", 20, 11, 9], ["go", 27, 17, 9], ["go", 33, 16, 8], ["go", 39, 7, 9],
+  ["open", 39, "    if xs.is_empty() { return 0.0; }", 4], ["save", 10],
+  ["go", 45, 4, 9], ["go", 9, 8, 9],
+  ["undo", 6], ["save", 8],
+  ["go", 30, 16, 9],
+];
+const CRATES = ["serde", "tokio", "hyper", "rustls", "regex", "syn", "quote", "clap", "tracing", "axum", "sqlx", "rayon", "bytes", "futures", "tower", "mio", "libc", "ring", "h2", "url"];
+
+// ruff check --watch: it clears the screen and lints again on every save
+function ruff(P, st) {
+  const out = [st.saves ? [[`[${clock(st.savedAt * PY_OPT.tick)}] `, C.overlay0], ["File change detected...", C.text]]
+    : [[`[${clock(st.base * PY_OPT.tick)}] `, C.overlay0], ["Starting linter in watch mode...", C.text]], []];
+  const r = st.saved.findIndex(l => /^\s+skip = /.test(l));
+  if (r >= 0 && !st.saved.some((l, i) => i !== r && /\bskip\b/.test(l))) out.push(
+    [["power.py", C.text, null, true], [`:${r + 1}:5: `, C.sky], ["F841", C.red, null, true], [" Local variable `skip` is assigned to but never used", C.text]],
+    [["Found 1 error.", C.text]],
+    [["No fixes available (1 hidden fix can be enabled with the `--unsafe-fixes` option).", C.text]]);
+  else out.push([["All checks passed!", C.green]]);
+  let y = 0;
+  for (const l of out) for (const cells of wrapRows(l, P.w)) P.cells(y++, cells);
+}
+// vite's dev server: a hot update per save
+function vite(P, st) {
+  const rows = [[], [["  VITE", C.green, null, true], [" v6.0.3", C.green], ["  ready in ", C.overlay0], ["412", C.text, null, true], [" ms", C.overlay0]], [],
+    [["  ➜  ", C.green], ["Local", C.text, null, true], [":   ", C.text], ["http://localhost:", C.sky], ["5173", C.sky, null, true], ["/", C.sky]],
+    [["  ➜  ", C.green], ["Network", C.text, null, true], [": use ", C.overlay0], ["--host", C.text, null, true], [" to expose", C.overlay0]], []];
+  for (const s of pastSaves(st, Math.max(0, P.h - rows.length)))
+    rows.push([[clock(s * TS_OPT.tick), C.overlay0], [" [vite]", C.sky, null, true], [" (client)", C.overlay0], [" hmr update ", C.green], ["/src/power.ts", C.overlay0]]);
+  rows.forEach((spans, y) => P.line(y, spans));
+}
+// vitest in watch mode: the tests rerun after each save, a file at a time
+function vitest(P, st) {
+  const since = st.savedAt === null ? 1e9 : st.q - st.savedAt, shown = Math.min(4, Math.floor(since * TS_OPT.tick * 8));
+  const run = st.base / st.total * st.saveAt.length + st.saves, ms = 300 + Math.floor(rnd(run) * 250);
+  const rows = [[], [[" RERUN ", C.crust, C.blue, true], [" src/power.ts ", C.overlay0], [`x${Math.max(1, run)}`, C.yellow]], []];
+  const tests = [["power.test.ts", 12], ["gauge.test.ts", 8], ["scenes.test.ts", 6], ["p3.test.ts", 5]];
+  tests.slice(0, shown).forEach(([f, n]) => rows.push([[" ✓ ", C.green, null, true], [`src/${f} `, C.text], [`(${n} tests) `, C.overlay0], [`${Math.floor(rnd(run * 3.7 + n * 1.3) * 40) + 4}ms`, C.yellow]]));
+  if (shown === tests.length) rows.push([],
+    [[" Test Files  ", C.overlay0], ["4 passed", C.green, null, true], [" (4)", C.overlay0]],
+    [["      Tests  ", C.overlay0], ["31 passed", C.green, null, true], [" (31)", C.overlay0]],
+    [["   Start at  ", C.overlay0], [clock((st.savedAt ?? st.base) * TS_OPT.tick), C.text]],
+    [["   Duration  ", C.overlay0], [`${ms}ms`, C.text]],
+    [],
+    [[" PASS ", C.crust, C.green, true], [" Waiting for file changes...", C.green]],
+    [["       press ", C.overlay0], ["h", C.text, null, true], [" to show help, press ", C.overlay0], ["q", C.text, null, true], [" to quit", C.overlay0]]);
+  rows.forEach((spans, y) => P.line(y, spans));
+}
+// cargo building the dependencies, its progress bar at the foot
+function cargo(P, n) {
+  const h = P.h - 1;
+  for (let i = 0; i < h; i++) {
+    const k = n - h + i;
+    if (k < 0) continue;
+    if (rnd(k * 7.3) < 0.08) { P.line(i, [["warning", C.yellow, null, true], [": unused variable: `", C.text, null, true], ["frame", C.text], ["`", C.text, null, true]]); continue; }
+    P.line(i, [["   Compiling", C.green, null, true], [` ${pick(CRATES, k)} v${1 + Math.floor(rnd(k) * 3)}.${Math.floor(rnd(k + 1) * 30)}.${Math.floor(rnd(k + 2) * 12)}`, C.text]]);
+  }
+  const done = n % 310, w = Math.max(8, Math.min(30, P.w - 32)), bar = Math.round(done / 310 * w);
+  P.line(h, [["    Building", C.sky, null, true], [" [", C.text], ["=".repeat(bar) + ">", C.sky], [" ".repeat(w - bar), C.text], [`] ${done}/310: `, C.text], [pick(CRATES, n), C.text]]);
+}
+// what runs, busiest first, for htop and btop (d: their update)
+const procs = d => [
+  ...[0, 1, 2, 3, 4].map(i => ["rustc", `rustc --crate-name ${pick(CRATES, d * 5 + i)} --edition=2021 -C opt-level=3`, 99 - i * 9 - rnd(d + i) * 8, 1.2 + rnd(d * 2 + i) * 2]),
+  ["postgres", "postgres: fx fx 127.0.0.1(51234) SELECT", 14 + rnd(d) * 9, 0.8],
+  ["node", "node dist/worker.js", 9 + rnd(d + 9) * 6, 1.9],
+  ["ghostty", "/Applications/Ghostty.app/Contents/MacOS/ghostty", 6.2 + rnd(d + 3) * 2, 1.1],
+  ["nvim", "nvim src/sampler.rs", 0.7, 0.4],
+  ["tmux", "tmux new -s env", 0.3, 0.1],
+  ["fish", "-fish", 0.0, 0.1],
+];
+// htop, updating every 1.5 s (d): the cores' meters, memory, the busiest processes
+function htop(P, d) {
+  const two = P.w >= 44, mw = two ? Math.floor(P.w / 2) - 1 : P.w - 1, rows = two ? 4 : 8;
+  const meter = (y, x, label, parts, text) => {
+    const inner = Math.max(0, mw - label.length - 2);
+    let c = P.line(y, [[label, C.sky], ["[", C.text, null, true]], x), used = 0;
+    for (const [f, col] of parts) { const k = Math.max(0, Math.min(inner - used, Math.round(f * inner))); c = P.put(y, c, "|".repeat(k), col); used += k; }
+    P.put(y, x + label.length + 1 + inner - text.length, text, C.overlay0);
+    P.put(y, x + label.length + 1 + inner, "]", C.text, null, true);
+  };
+  for (let i = 0; i < 8; i++) {
+    const v = 0.55 + 0.45 * rnd(d * 0.37 + i * 13.7);
+    meter(i % rows, two && i >= rows ? mw + 2 : 0, String(i).padStart(3), [[v * 0.8, C.green], [v * 0.2, C.red]], `${(v * 100).toFixed(1)}%`);
+  }
+  const info = [[["Tasks: ", C.sky], ["412", C.text, null, true], [", 1873 thr; ", C.text], ["9", C.green, null, true], [" running", C.text]],
+    [["Load average: ", C.sky], ["9.84 ", C.text, null, true], ["7.12 4.30", C.text]],
+    [["Uptime: ", C.sky], [`3 days, ${clock(-36925 + d * 1.5)}`, C.text, null, true]]];
+  let y = rows;
+  meter(y, 0, "Mem", [[0.32, C.green], [0.06, C.blue], [0.12, C.yellow]], "11.4G/32.0G");
+  meter(y + 1, 0, "Swp", [], "0K/0K");
+  if (two) info.forEach((l, i) => P.line(y + i, l, mw + 3));
+  else info.forEach((l, i) => P.line(y + 2 + i, l, 1));
+  y += two ? 4 : 6;
+  P.fill(y, C.green);
+  P.put(y, 0, "  PID USER     PRI  NI  VIRT   RES S  CPU% MEM%   TIME+  Command", C.crust, C.green);
+  procs(d).forEach(([, cmd, cpu, mem], i) => {
+    const r = y + 1 + i, sel = i === 0, bg = sel ? C.sky : null, fg = sel ? C.crust : C.text;
+    if (sel) P.fill(r, C.sky);
+    const t = 14 + i * 3 + Math.floor(d * cpu / 60);
+    P.line(r, [[`${String(48210 + i * 37).padStart(5)} dev       ${String(24 - (i > 6)).padStart(2)}   0  ${(1.2 + mem).toFixed(1)}G  ${String(Math.round(mem * 380)).padStart(4)}M `, fg, bg],
+      [cpu > 1 ? "R" : "S", sel ? fg : cpu > 1 ? C.green : C.overlay0, bg], [` ${cpu.toFixed(1).padStart(5)}  ${mem.toFixed(1)}  ${Math.floor(t / 60)}:${String(t % 60).padStart(2, "0")}.${String((d * 7 + i * 31) % 100).padStart(2, "0")}  `, fg, bg],
+      [cmd, sel ? fg : C.text, bg, sel || i < 5]]);
+  });
+  P.fill(P.h - 1, null);
+  let c = 0;
+  for (const [k, l] of [["F1", "Help"], ["F2", "Setup"], ["F3", "Search"], ["F4", "Filter"], ["F5", "Tree"], ["F6", "SortBy"], ["F9", "Kill"], ["F10", "Quit"]])
+    c = P.line(P.h - 1, [[k, C.text], [l.padEnd(6), C.crust, C.sky]], c);
+  for (let x = c; x < P.w; x++) P.put(P.h - 1, x, " ");
+}
+// btop, updating every 2 s (d): the CPU's graph and cores, the busiest processes
+function btop(P, d) {
+  if (P.h < 6 || P.w < 30) return;
+  const box = (y, h, title, col) => {
+    P.put(y, 0, "╭" + "─".repeat(P.w - 2) + "╮", col); P.put(y + h - 1, 0, "╰" + "─".repeat(P.w - 2) + "╯", col);
+    for (let i = 1; i < h - 1; i++) { P.put(y + i, 0, "│", col); P.put(y + i, P.w - 1, "│", col); }
+    P.line(y, [["┐", col], [title[0], C.peach], [title.slice(1), C.text, null, true], ["┌", col]], 2);
+  };
+  const ch = Math.max(5, Math.floor(P.h * 0.5)), gh = ch - 2, cw = 14, gw = Math.max(0, P.w - 3 - cw);
+  box(0, ch, "¹cpu", C.mauve);
+  P.line(0, [["┐", C.mauve], [clock(d * 2).slice(0, 8), C.text, null, true], ["┌", C.mauve]], Math.floor(P.w / 2) - 5);
+  const DOTS = [" ", "⣀", "⣤", "⣶", "⣿"];
+  for (let j = 0; j < gw; j++) {
+    const i = d - gw + j, L = Math.round((0.6 + 0.2 * Math.sin(i * 0.3) + 0.18 * rnd(i * 0.73)) * gh * 4);
+    for (let r = 0; r < gh; r++) {
+      const k = Math.max(0, Math.min(4, L - (gh - 1 - r) * 4));
+      if (k) P.put(1 + r, 1 + j, DOTS[k], r < gh / 3 ? C.red : r < gh * 2 / 3 ? C.yellow : C.green);
+    }
+  }
+  for (let i = 0; i < Math.min(8, gh); i++) {
+    const v = 0.5 + 0.5 * rnd(d * 1.3 + i * 7.1), on = Math.round(v * 5);
+    P.line(1 + i, [[`C${i} `, C.text], ["■".repeat(on), v > 0.85 ? C.red : v > 0.65 ? C.yellow : C.green], ["■".repeat(5 - on), C.surface1], [`${Math.round(v * 100)}%`.padStart(5), C.text]], P.w - 1 - cw);
+  }
+  const ph = P.h - ch;
+  if (ph < 3) return;
+  box(ch, ph, "²proc", C.blue);
+  P.line(ch + 1, [["Pid    Program       Command", C.text, null, true]], 2);
+  P.put(ch + 1, P.w - 7, "Cpu%", C.text, null, true);
+  procs(d).slice(0, ph - 3).forEach(([prog, cmd, cpu], i) => {
+    P.line(ch + 2 + i, [[String(48210 + i * 37).padEnd(7), C.overlay0], [prog.padEnd(14), C.text], [cmd.slice(0, Math.max(0, P.w - 33)), C.overlay0]], 2);
+    P.put(ch + 2 + i, P.w - 8, cpu.toFixed(1).padStart(5), cpu > 50 ? C.red : cpu > 10 ? C.yellow : C.text);
+  });
+}
+// docker compose logs from the services the stack runs
+const SERVICES = [["api", C.blue, ["GET /api/v1/effects 200 4ms", "POST /api/v1/measure 202 11ms", "GET /healthz 200 0ms", "GET /api/v1/runs?display=builtin 200 18ms"]],
+  ["db", C.peach, ["LOG:  duration: {ms} ms  statement: SELECT * FROM runs WHERE id = $1", "LOG:  checkpoint complete: wrote 42 buffers (0.3%)", "LOG:  automatic vacuum of table \"fx.samples\": 0 dead rows"]],
+  ["worker", C.mauve, ["job power-report#{n} done in 212ms", "picked job measure#{n} (queue=fx)", "WARN retry 1/3 for job export#{n}"]],
+  ["cache", C.teal, ["GET fx:aoc MISS", "SET fx:aoc EX 300 OK", "GET fx:matrix HIT", "WARN evicted 12 keys (maxmemory)"]]];
+function logs(P, n) {
+  for (let i = 0; i < P.h; i++) {
+    const k = Math.floor(n * 2.2) - P.h + i;
+    if (k < 0) continue;
+    const [s, col, said] = pick(SERVICES, k), m = pick(said, k * 1.7).replace("{n}", 4800 + k % 997).replace("{ms}", (0.2 + rnd(k * 1.3) * 3).toFixed(3));
+    P.line(i, [[`${s}-1`.padEnd(9), col], ["| ", col], [m, m.startsWith("WARN") ? C.yellow : C.text]]);
+  }
+}
+
+// Every load is a tmux window with nvim in it, the cursor where the work
+// is: in a shell beside a README; editing beside a linter; beside a dev
+// server and tests; beside a build and htop; and a 2×2 of the editor,
+// btop, a build and service logs. A scene is drawn from one whole number
+// (sceneTick), so the text rasterizes again only when it changes.
+const TICK = { idle: 0.15, light: 0.11, medium: 0.11, busy: 0.12, heavy: 0.07 };
+function sceneTick(t) {
+  // well into the loop, so a fresh page shows the logs full and saves past
+  const step = Math.floor(t / TICK[scene]) + 4000;
+  switch (scene) {
+    case "idle": return [shellAt(IDLE_SHELL, step).q];
+    case "light": return [editAt(PY, PY_EDITS, step, PY_OPT).q];
+    case "medium": return [editAt(TS, TS_EDITS, step, TS_OPT).q];
+    default: return [step];
   }
 }
 const SCENES = {
   idle(step) {
-    const g = grid(); tmuxBar(g, ["fish", "nvim"], 0);
-    prompt(g, 1, "ls");
-    const dirs = [".claude", ".config", "bin", "dotfiles", "Documents", "notes", "projects"], files = ["Brewfile", "README.md", "install.sh", "todo.md"];
-    let c = 1; dirs.forEach(d => { c = put(g, 2, c, d, C.blue, null, true) + 3; }); c = 1; files.forEach(f => { c = put(g, 3, c, f) + 3; });
-    prompt(g, 4, "git status");
-    put(g, 5, 1, "On branch main"); put(g, 6, 1, "Your branch is up to date with 'origin/main'.");
-    put(g, 8, 1, "nothing to commit, working tree clean");
-    const typed = idleCommand.slice(0, step);
-    const end = prompt(g, 10, typed || " ") - (typed ? 0 : 1);
-    return { g, cursor: [10, end] };
+    const g = grid(), x = Math.floor(COLS * 0.55);
+    tmuxBar(g, ["fish", "notes"], 0);
+    nvim(pane(g, 1, 0, ROWS - 1, x), "README.md", "md", README_ST, false);
+    splitV(g, x, 1, ROWS, true);
+    return { g, cursor: shell(pane(g, 1, x + 1, ROWS - 1, COLS - x - 1), IDLE_SHELL, step) };
   },
-  light(stop) {
-    const g = grid(); tmuxBar(g, ["fish", "nvim"], 1);
-    const K = C.mauve, F = C.gBlue, T = C.gYellow, S = C.green, N = C.peach, P = C.overlay0, X = C.text, V = C.lavender;
-    const code = [
-      [["// Battery time an effect costs, from measured power", P]],
-      [["import", K], [" { ", X], ["readFile", F], [" } ", X], ["from", K], [" ", X], ['"node:fs/promises"', S], [";", X]],
-      [],
-      [["interface", K], [" ", X], ["Effect", T], [" {", X]],
-      [["  name", V], [": ", X], ["string", T], [";", X]],
-      [["  extraMilliwatts", V], [": ", X], ["number", T], [";", X]],
-      [["}", X]],
-      [],
-      [["export", K], [" ", X], ["function", K], [" ", X], ["batteryTime", F], ["(", X], ["wattHours", V], [": ", X], ["number", T], [", ", X], ["load", V], [": ", X], ["number", T], ["): ", X], ["number", T], [" {", X]],
-      [["  return", K], [" wattHours / load;", X]],
-      [["}", X]],
-      [],
-      [["export", K], [" ", X], ["async", K], [" ", X], ["function", K], [" ", X], ["loadEffects", F], ["(", X], ["path", V], [": ", X], ["string", T], ["): ", X], ["Promise", T], ["<", X], ["Effect", T], ["[]> {", X]],
-      [["  const", K], [" raw = ", X], ["JSON", T], [".", X], ["parse", F], ["(", X], ["await", K], [" ", X], ["readFile", F], ["(path, ", X], ['"utf8"', S], ["));", X]],
-      [["  return", K], [" ", X], ["Object", T], [".", X], ["entries", F], ["(raw.median).", X], ["map", F], ["(([name, m]) => ({", X]],
-      [["    name, extraMilliwatts: m.gpu - raw.median.off.gpu,", X]],
-      [["  }));", X]],
-      [["}", X]],
-      [],
-      [["const", K], [" lost = ", X], ["batteryTime", F], ["(", X], ["70", N], [", ", X], ["7.2", N], [") - ", X], ["batteryTime", F], ["(", X], ["70", N], [", ", X], ["7.87", N], [");", X]],
-    ];
-    const [cr, cc] = editorStops[stop];
-    for (let i = 0; i < ROWS - 2; i++) {
-      const r = i + 1, n = i + 1, cur = i === cr;
-      if (cur) fillBg(g, r, C.surface0);
-      if (i >= code.length) { put(g, r, 0, "~", C.surface1); continue; }
-      put(g, r, 0, String(cur ? n : Math.abs(i - cr)).padStart(3) + " ", cur ? C.lavender : C.surface1, cur ? C.surface0 : null);
-      line(g, r, (code[i] || []).map(([s, fg]) => [s, fg, cur ? C.surface0 : null]), 5);
-    }
-    const sr = ROWS - 1; fillBg(g, sr, C.mantle);
-    line(g, sr, [[" NORMAL ", C.crust, C.blue, true], ["  main ", C.text, C.surface0], [" power.ts ", C.text, C.mantle]]);
-    line(g, sr, [[" typescript ", C.subtext, C.mantle], [` ${cr + 1}:${cc - 4} `, C.crust, C.blue, true]], COLS - 18);
-    return { g, cursor: [cr + 1, cc + 1] };
+  light(step) {
+    const g = grid(), x = Math.floor(COLS * 0.58), st = editAt(PY, PY_EDITS, step, PY_OPT);
+    tmuxBar(g, ["nvim", "fish"], 0);
+    const cursor = nvim(pane(g, 1, 0, ROWS - 1, x), "power.py", "py", st, true);
+    splitV(g, x, 1, ROWS, true);
+    ruff(pane(g, 1, x + 1, ROWS - 1, COLS - x - 1), st);
+    return { g, cursor };
   },
-  // the editor beside a dev server and tests rerunning on every save
-  medium(stop, run, shown) {
-    const { g, cursor } = SCENES.light(stop), split = Math.floor(COLS * 0.58);
-    tmuxBar(g, ["fish", "nvim", "dev"], 1);
-    for (let r = 1; r < ROWS; r++) for (let c = split; c < COLS; c++) g[r][c] = { ch: " ", fg: C.text, bg: null, b: false };
-    for (let r = 1; r < ROWS; r++) put(g, r, split, "│", C.surface1);
-    const x = split + 2, ms = 300 + Math.floor(rnd(run) * 250);
-    const rows = [
-      [[" DEV ", C.crust, C.green, true], [" vite v6.0.3 ", C.text], ["ready", C.green]],
-      [["  ➜  Local:   ", C.text], ["http://localhost:5173/", C.sky]],
-      [],
-      [["11:02:", C.overlay0], [String(10 + run % 50).padStart(2, "0"), C.overlay0], [" [vite] ", C.sky, null, true], ["hmr update ", C.green], ["/src/power.ts", C.overlay0]],
-      [],
-      [[" RERUN ", C.crust, C.blue, true], [" src/power.ts", C.overlay0]],
-      [],
-    ];
-    const tests = [["power.test.ts", 12], ["gauge.test.ts", 8], ["scenes.test.ts", 6], ["p3.test.ts", 5]];
-    tests.slice(0, shown).forEach(([f, n]) => rows.push([[" ✓ ", C.green, null, true], [`src/${f} `, C.text], [`(${n} tests) `, C.overlay0], [`${Math.floor(rnd(run + n) * 40) + 4}ms`, C.yellow]]));
-    if (shown === tests.length) rows.push([],
-      [[" Test Files  ", C.overlay0], ["4 passed", C.green, null, true], [" (4)", C.overlay0]],
-      [["      Tests  ", C.overlay0], ["31 passed", C.green, null, true], [" (31)", C.overlay0]],
-      [["   Duration  ", C.overlay0], [`${ms}ms`, C.text]],
-      [],
-      [[" PASS ", C.crust, C.green, true], [" Waiting for file changes...", C.green]]);
-    rows.forEach((spans, i) => line(g, 2 + i, spans, x));
+  medium(step) {
+    const g = grid(), x = Math.floor(COLS * 0.58), y = Math.floor(ROWS * 0.42), st = editAt(TS, TS_EDITS, step, TS_OPT);
+    tmuxBar(g, ["nvim", "dev"], 0);
+    const cursor = nvim(pane(g, 1, 0, ROWS - 1, x), "power.ts", "ts", st, true);
+    splitV(g, x, 1, ROWS, true); splitH(g, y, x + 1, COLS, false); put(g, y, x, "├", border(true));
+    vite(pane(g, 1, x + 1, y - 1, COLS - x - 1), st);
+    vitest(pane(g, y + 1, x + 1, ROWS - y - 1, COLS - x - 1), st);
     return { g, cursor };
   },
   busy(n) {
-    const g = grid(); tmuxBar(g, ["fish", "nvim", "build"], 2);
-    const crates = ["serde", "tokio", "hyper", "rustls", "regex", "syn", "quote", "clap", "tracing", "axum", "sqlx", "rayon", "bytes", "futures", "tower", "mio", "libc", "ring", "h2", "url"];
-    const body = ROWS - 3;
-    for (let i = 0; i < body; i++) {
-      const k = n - body + i, r = i + 1;
-      if (k < 0) continue;
-      if (rnd(k * 7.3) < 0.08) { line(g, r, [["warning", C.yellow, null, true], [": unused variable: `", C.text, null, true], ["frame", C.text], ["`", C.text, null, true]]); continue; }
-      const crate = pick(crates, k);
-      line(g, r, [["   Compiling", C.green, null, true], [` ${crate} v${1 + Math.floor(rnd(k) * 3)}.${Math.floor(rnd(k + 1) * 30)}.${Math.floor(rnd(k + 2) * 12)}`, C.text]]);
-    }
-    const done = n % 310, bar = Math.round(done / 310 * 30);
-    line(g, ROWS - 2, [["    Building", C.sky, null, true], [" [", C.text], ["=".repeat(bar) + ">", C.sky], [" ".repeat(30 - bar), C.text], [`] ${done}/310: `, C.text], [pick(crates, n), C.text]]);
-    return { g, cursor: [ROWS - 1, 0] };
+    const g = grid(), x = Math.floor(COLS * 0.5), y = Math.floor(ROWS * 0.38);
+    tmuxBar(g, ["nvim", "fish"], 0);
+    const cursor = nvim(pane(g, 1, 0, ROWS - 1, x), "sampler.rs", "rs", editAt(RS, RS_EDITS, n, { file: "src/sampler.rs", tick: 0.12 }), true);
+    splitV(g, x, 1, ROWS, true); splitH(g, y, x + 1, COLS, false); put(g, y, x, "├", border(true));
+    cargo(pane(g, 1, x + 1, y - 1, COLS - x - 1), n);
+    htop(pane(g, y + 1, x + 1, ROWS - y - 1, COLS - x - 1), Math.floor(n / 12));
+    return { g, cursor };
   },
   heavy(n) {
-    const g = grid(); tmuxBar(g, ["fish", "nvim", "build", "stack"], 3);
-    const midC = Math.floor(COLS / 2), midR = Math.floor((ROWS + 1) / 2);
-    for (let r = 1; r < ROWS; r++) put(g, r, midC, "│", C.surface1);
-    for (let c = 0; c < COLS; c++) put(g, midR, c, c === midC ? "┼" : "─", C.surface1);
-    const h = midR - 1, h2 = ROWS - midR - 1;
-    // top left: build
-    for (let i = 0; i < h; i++) { const k = n - h + i; if (k >= 0) line(g, 1 + i, [["  Compiling", C.green, null, true], [` ${pick(["tokio", "serde", "syn", "axum", "ring", "sqlx", "rayon"], k)} v1.${k % 40}.0`, C.text]], 0); }
-    // top right: tests
-    for (let i = 0; i < h; i++) {
-      const k = Math.floor(n * 1.6) - h + i; if (k < 0) continue;
-      const fail = rnd(k * 3.1) < 0.07;
-      line(g, 1 + i, [[fail ? " ✗ " : " ✓ ", fail ? C.red : C.green, null, true], [`test_${pick(["parse", "render", "glow", "cursor", "snow", "power", "fetch"], k)}_${k % 97}`, C.text], [` (${Math.floor(rnd(k) * 90) + 1}ms)`, C.overlay0]], midC + 1);
-    }
-    // bottom left: cpu meters
-    for (let i = 0; i < h2 - 1; i++) {
-      const v = 0.55 + 0.45 * rnd(n * 0.37 + i * 13.7), bars = Math.round(v * 30);
-      line(g, midR + 1 + i, [[` ${String(i).padStart(2)}`, C.sky], ["[", C.text], ["|".repeat(Math.round(bars * 0.6)), C.green], ["|".repeat(bars - Math.round(bars * 0.6)), v > 0.9 ? C.red : C.yellow], [" ".repeat(30 - bars), C.text], [`${(v * 100).toFixed(1).padStart(5)}%]`, C.text]], 0);
-    }
-    line(g, ROWS - 1, [[" Load average: ", C.text], ["14.2 12.8 9.6", C.text, null, true]], 0);
-    // bottom right: service logs
-    const svc = [["api", C.blue], ["db", C.peach], ["worker", C.mauve], ["cache", C.teal]];
-    for (let i = 0; i < h2; i++) {
-      const k = Math.floor(n * 2.2) - h2 + i; if (k < 0) continue;
-      const [s, col] = pick(svc, k);
-      line(g, midR + 1 + i, [[` ${s.padEnd(6)} | `, col, null, true], [pick(["GET /api/v1/effects 200 4ms", "job power-report done", "INSERT 0 1", "cache miss key=fx:aoc", "POST /measure 202", "vacuum: 0 dead rows"], k * 1.7), C.text]], midC + 1);
-    }
-    return { g, cursor: [ROWS - 1, 0] };
+    const g = grid(), x = Math.floor(COLS / 2), y = Math.floor((ROWS + 1) / 2);
+    tmuxBar(g, ["nvim", "stack", "fish"], 0);
+    splitV(g, x, 1, y, true); splitV(g, x, y + 1, ROWS, false); splitH(g, y, 0, x, true); splitH(g, y, x + 1, COLS, false); put(g, y, x, "┼", border(true));
+    const cursor = nvim(pane(g, 1, 0, y - 1, x), "sampler.rs", "rs", editAt(RS, RS_EDITS, n >> 1, { file: "src/sampler.rs", tick: 0.14 }), true);
+    btop(pane(g, 1, x + 1, y - 1, COLS - x - 1), Math.floor(n / 28));
+    cargo(pane(g, y + 1, 0, ROWS - y - 1, x), n);
+    logs(pane(g, y + 1, x + 1, ROWS - y - 1, COLS - x - 1), n);
+    return { g, cursor };
   },
 };
 
-const CURSOR_SCENES = ["idle", "light", "medium"];
 // Draws a screen; returns the cursor rectangle in Ghostty's terms (top-down
-// pixels, lower-left corner and size), or null while a program runs.
+// pixels, lower-left corner and size), or null where no pane shows one.
 function draw(tick, cfg) {
   const { g, cursor } = SCENES[scene](...tick);
   ctx.fillStyle = C.base; ctx.fillRect(0, 0, W, H);
   for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) {
     const cell = g[r][c]; if (cell.bg) { const x0 = Math.round(OX + c * CW); ctx.fillStyle = cell.bg; ctx.fillRect(x0, OY + r * RH, Math.round(OX + (c + 1) * CW) - x0, RH); }
   }
-  const [cr, cc] = cursor, bar = cfg.style === "bar", showCursor = CURSOR_SCENES.includes(scene);
+  const [cr, cc] = cursor || [0, 0], bar = cfg.style === "bar", showCursor = !!cursor;
   const cx = Math.round(OX + cc * CW), cyTop = OY + cr * RH + Math.floor((RH - CURSOR_H) / 2);
   if (showCursor) { ctx.fillStyle = p3(cfg.color); ctx.fillRect(cx, cyTop, bar ? 2 : Math.round(CW), CURSOR_H); }
   ctx.textBaseline = "alphabetic";
@@ -1040,7 +1948,7 @@ function render(t, dt) {
     uniform(s, "iCursorColor", ...color); uniform(s, "iCursorText", ...ctext);
     uniform(s, "iCurrentCursorColor", ...color, 1); uniform(s, "iPreviousCursorColor", ...color, 1);
     uniform(s, "iBackgroundColor", ...hex3("#1e1e2e")); uniform(s, "iForegroundColor", ...hex3("#cdd6f4"));
-    uniformInt(s, "iFrame", frame); uniformInt(s, "iFocus", focused); uniformInt(s, "iCursorVisible", cursorNow && CURSOR_SCENES.includes(scene) ? 1 : 0);
+    uniformInt(s, "iFrame", frame); uniformInt(s, "iFocus", focused); uniformInt(s, "iCursorVisible", cursorNow ? 1 : 0);
     const style = cfg.style === "bar" ? 2 : 0; uniformInt(s, "iCurrentCursorStyle", style); uniformInt(s, "iPreviousCursorStyle", style);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     input = target.tex;
@@ -1162,25 +2070,20 @@ function noGL(message) {
   for (const id of ["font-dn", "font-up", "font-v", "preview-motion"]) $(id).disabled = true;
   screen.replaceWith(Object.assign(document.createElement("div"), { className: "nogl", textContent: message }));
 }
-// One tooltip for the whole page; text comes from the control, or from the
-// existing measurements when the preset row itself is the target.
+// One tooltip for the whole page; its text comes from the control.
 const tip = $("tooltip");
 let tipOwner = null, tipTimer;
-const triggerFor = el => el?.closest?.("[data-tip]:not([data-tip='']),.row");
-const describedControl = el => el.matches(".row") ? el.querySelector(".name") : el;
+const triggerFor = el => el?.closest?.("[data-tip]:not([data-tip=''])");
 function hideTip() {
   clearTimeout(tipTimer);
-  if (tipOwner) describedControl(tipOwner).removeAttribute("aria-describedby");
+  if (tipOwner) tipOwner.removeAttribute("aria-describedby");
   tipOwner = null; tip.hidden = true;
 }
 function paintTip() {
-  const row = tipOwner.matches(".row");
-  if (row) tip.innerHTML = rowTip(tipOwner.dataset.k);
-  else if (tipOwner.dataset.tip) tip.textContent = tipOwner.dataset.tip;
-  else { hideTip(); return; }
-  tip.classList.toggle("plain", !row);
+  if (!tipOwner.dataset.tip) { hideTip(); return; }
+  tip.textContent = tipOwner.dataset.tip;
   tip.hidden = false;
-  describedControl(tipOwner).setAttribute("aria-describedby", tip.id);
+  tipOwner.setAttribute("aria-describedby", tip.id);
   const r = tipOwner.getBoundingClientRect(), h = tip.offsetHeight, w = tip.offsetWidth;
   const clamp = (v, max) => Math.max(6, Math.min(max - 6, v));
   tip.style.left = clamp(r.left + (r.width - w) / 2, innerWidth - w) + "px";
@@ -1201,7 +2104,7 @@ document.addEventListener("pointerout", e => {
 document.addEventListener("focusin", e => offerTip(triggerFor(e.target), 0));
 document.addEventListener("focusout", hideTip);
 document.addEventListener("pointerdown", e => { if (!tip.contains(e.target)) hideTip(); });
-// Touch has no hover: tapping a preset both selects it and reveals its cost.
+// Touch has no hover: tapping a control reveals its hint.
 document.addEventListener("pointerup", e => {
   if (e.pointerType === "touch" && !tip.contains(e.target)) offerTip(triggerFor(e.target), 0);
 });
