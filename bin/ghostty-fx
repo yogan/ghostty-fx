@@ -1,22 +1,35 @@
 #!/usr/bin/env python3
 """Usage: ghostty-fx [list | next | prev | toggle | off | <id> | accents [on|off]
-                  | power ac|battery | display dense|normal]
+                  | version [pushed|edited] | power ac|battery | display dense|normal]
 
 With no arguments, show the selected effect. List shows IDs and display names.
-Next/prev rotate in fx/order, then through unlisted effects alphabetically.
+Next/prev rotate in fx/order, then through unlisted effects alphabetically;
+while presets are new (not pushed yet) or edited, those first, new then
+edited, as the FX page lists them (for working on them).
 While off, next, prev and toggle all restore the last selection.
 
-Accents switches, for every effect that has them (const bool ACCENTS),
-whether text the apps mark glows or stands out; without on or off it toggles.
-On a dense display (the built-in one, at 120 Hz about three times the pixels
-per second of a 1440p monitor at 60 Hz, or a 4K one) they add 7 to 9 W in
-most effects, so while one is on, and on battery, they are off, but where the
-effect costs less than 3 W with them there, as measured (CHEAP_W, from the
-Power lines). Hammerspoon tells
-power on plug and unplug, and display as screens change: dense while one is.
-Accents there switches them until neither holds any more; while they show
-there, the alert warns. Under the effect's name it shows what it adds on this
-display, accents apart, from the preset's Power lines.
+Accents switches, for the selected effect if it has them (const bool
+ACCENTS), whether text the apps mark glows or stands out; without on or off
+it toggles. Each effect starts with them on, but on battery or a dense display
+(the built-in one, at 120 Hz about three times the pixels per second of a
+1440p monitor at 60 Hz, or a 4K one), where they can add 15 W and more and the
+GPU runs at its limit, only where they add less than CHEAP_W there, as
+measured (the preset's Power lines); a new or edited preset always (to test
+it all), as does one not measured. Hammerspoon tells power on plug and
+unplug, and display as screens change: dense while one is. Accents is a
+choice for the effect at hand only: the next effect, effects off, or a change
+of power or display bring back the defaults. While accents show where they
+are off by default, the alert warns. Under the effect's name it shows what it
+adds on this display, accents apart, from the preset's Power lines.
+
+Version switches, for the selected effect if its code or its cursor shader's
+(comments aside) differs from what is pushed (the branch's upstream, else
+HEAD: a preset counts as released only once pushed), between the edited files
+and the pushed ones; without pushed or edited it toggles. Like accents,
+it lasts for the effect at hand: the next one, or effects off, runs as edited.
+For an edited effect, a third line in the alert says which version runs; its
+cost, from that version's Power lines, reads "not measured" while the edited
+file still has the pushed one's figures for this Mac.
 
 GHOSTTY_FX_ACCENTS=on or off overrides the saved state, as
 tools/shader.py measure does; GHOSTTY_FX_MEASURING=on tells the FX page
@@ -24,12 +37,17 @@ tools/shader.py measure does; GHOSTTY_FX_MEASURING=on tells the FX page
 """
 
 import fcntl
+import functools
+import hashlib
+import io
 import json
 import os
 from pathlib import Path
 import re
+import shutil
 import subprocess
 import sys
+import tarfile
 import tempfile
 from urllib.parse import quote
 
@@ -41,8 +59,12 @@ state = config / "fx.conf"
 last = config / "fx.last"
 power_state = config / "fx.power"
 display_state = config / "fx.display"
-accents_state = config / "fx.accents"  # the choice, on AC power
-override_state = config / "fx.override"  # a choice while off by default, until no longer
+# Accents chosen for the selected effect ("<effect> on|off"), until the next
+# one, effects off, or a change of power or display.
+override_state = config / "fx.override"
+# The version chosen for the selected effect ("<effect> pushed"): as pushed
+# instead of the edited file, until the next one or effects off.
+version_state = config / "fx.version"
 # An effect with accents switched off runs from a copy with the switch set;
 # its name says so, so Ghostty, reading a new path, compiles it anew.
 running = config / "fx-run"
@@ -75,6 +97,14 @@ def available():
     return list(dict.fromkeys(name for name in ordered if name in files))
 
 
+def rotation(names):
+    """The order Right and Left step through: while there are new presets (not
+    pushed yet) or edited ones, those first, new then edited, as the FX page
+    lists them, for working on them; else, as all are released, the order."""
+    rank = lambda name: 0 if pushed_text(name + ".glsl") is None else 1 if edited(name) else 2
+    return sorted(names, key=rank)  # stable: each group in the order
+
+
 def label(name):
     with (shaders / (name + ".glsl")).open() as shader:
         first = shader.readline().strip()
@@ -85,7 +115,100 @@ def label(name):
 
 
 def has_accents(name):
-    return bool(SWITCH.search((shaders / (name + ".glsl")).read_text()))
+    return bool(SWITCH.search(source(name)))
+
+
+CURSOR = re.compile(r"^// ghostty-fx-cursor:(.*)$", re.M)
+# the comment lines that change what runs: its cursor shaders and settings
+DIRECTIVE = re.compile(r"^// ghostty-fx-(?:cursor|config):.*$", re.M)
+
+
+@functools.cache
+def released():
+    """git, the shaders' folder and the revision taken as pushed (the
+    branch's upstream, else HEAD)."""
+    git = shutil.which("git") or "/usr/bin/git"
+    where = str(shaders.resolve())
+    up = subprocess.run([git, "-C", where, "rev-parse", "--verify", "-q", "@{u}"], capture_output=True, text=True)
+    rev = up.stdout.strip() if up.returncode == 0 and isinstance(up.stdout, str) and up.stdout.strip() else "HEAD"
+    return git, where, rev
+
+
+@functools.cache
+def pushed_text(relative):
+    """A file of shaders/fx as pushed (the upstream, else HEAD); None where
+    that lacks it: a preset not pushed yet. Without git to ask, the file as it
+    is: all taken as released, so the battery defaults hold."""
+    files = pushed_files()
+    if files is None:
+        file = shaders / relative
+        return file.read_text() if file.is_file() else None
+    return files.get(relative)
+
+
+@functools.cache
+def pushed_files():
+    """All files of shaders/fx as pushed, by their path there, in one go;
+    None where git cannot tell (no repository, no git)."""
+    git, where, rev = released()
+    try:
+        out = subprocess.run([git, "-C", where, "archive", "--format=tar", rev, "."], capture_output=True)
+    except OSError:
+        return None
+    if out.returncode != 0 or not isinstance(out.stdout, bytes):
+        return None
+    files = {}  # archived from the folder: paths relative to it
+    with tarfile.open(fileobj=io.BytesIO(out.stdout)) as tar:
+        for member in tar:
+            if member.isfile():
+                files[member.name] = tar.extractfile(member).read().decode(errors="replace")
+    return files
+
+
+def code(text):
+    """What the GPU runs of a shader: without comments and spacing (as
+    tools/compare-power.py compares them), so a header rewrite is no edit."""
+    text = re.sub(r"/\*.*?\*/", " ", text, flags=re.S)
+    return " ".join(re.sub(r"//[^\n]*", " ", text).split())
+
+
+def edited(name):
+    """Whether the effect's code, or its cursor shader's, differs from what is
+    pushed (committed or not)."""
+    # measure's paired stages are never in git; while it runs, the edited file
+    if not name or name.startswith(".") or os.environ.get("GHOSTTY_FX_MEASURING") == "on":
+        return False
+    then = pushed_text(name + ".glsl")
+    if then is None:
+        return False
+    now = (shaders / (name + ".glsl")).read_text()
+    # the code, and the lines that pick its cursor and settings, which code()
+    # takes for comments
+    if code(then) != code(now) or DIRECTIVE.findall(then) != DIRECTIVE.findall(now):
+        return True
+    # its cursor shader is part of it (the same file, as both name it)
+    cursor = CURSOR.search(now)
+    if not cursor:
+        return False
+    file = shaders / cursor.group(1).strip()
+    old = pushed_text(cursor.group(1).strip())
+    if old is None or not file.is_file():
+        return old is not None or file.is_file()  # added, or gone
+    return code(old) != code(file.read_text())
+
+
+def pushed(name):
+    """Whether the effect runs as pushed: chosen for it, and it is edited."""
+    return read_optional(version_state).split() == [name, "pushed"] and edited(name)
+
+
+def source(name, relative=None):
+    """The text of the effect's file (or its stage relative), as the effect runs:
+    as pushed while chosen so, else as edited."""
+    relative = relative or name + ".glsl"
+    if pushed(name) and (then := pushed_text(relative)) is not None:
+        return then
+    return (shaders / relative).read_text()
 
 
 def on_battery():
@@ -97,40 +220,67 @@ def dense_display():
 
 
 def light():
-    """Whether accents are off by default: with a dense display on, or on battery."""
+    """Whether accents are off by default where costly: with a dense display
+    on, or on battery."""
     return on_battery() or dense_display()
 
 
-# An effect that costs less than this with its accents on the display, as
-# measured (the preset's Power lines), keeps them on while light: what the
-# battery pays, all in, and far from the ~1 W the readings swing by.
+# Accents that add less than this to their effect on the display, as measured
+# (the preset's Power lines), stay on while light: about a fifth of battery
+# time at a light load, and far from the ~1 W the readings swing by.
 CHEAP_W = 3.0
 
 
 def cheap(name):
-    """Whether the preset costs less than CHEAP_W with accents on this display."""
+    """Whether the preset's accents add less than CHEAP_W on this display."""
     plain, lit = watts(name) if name else (None, None)
-    return lit is not None and lit < CHEAP_W
+    return lit is not None and lit - plain < CHEAP_W
+
+
+def testing(name):
+    """Whether the effect is new (not pushed yet) or edited: being worked on."""
+    if not name or name.startswith(".") or os.environ.get("GHOSTTY_FX_MEASURING") == "on":
+        return False
+    return pushed_text(name + ".glsl") is None or edited(name)
+
+
+def default_on(name):
+    """Whether the effect starts with accents: always, but while light only
+    where cheap; a new or edited one always, to test it all, as does one
+    without figures."""
+    return (not light() or cheap(name) or testing(name)
+            or (name is not None and watts(name)[1] is None and has_accents(name)))
+
+
+def override(name):
+    """The accents chosen for the effect name (True or False), None if none."""
+    chosen = read_optional(override_state).split()
+    if name and chosen[:1] == [name] and chosen[1:] in (["on"], ["off"]):
+        return chosen[1] == "on"
+    return None
 
 
 def accents_on(name=None):
-    """Whether accents show (for the effect name): forced, chosen while light,
-    while light only where cheap, or the choice."""
-    for value in (os.environ.get("GHOSTTY_FX_ACCENTS"), read_optional(override_state).strip()):
-        if value in ("on", "off"):
-            return value == "on"
-    chosen = read_optional(accents_state).strip() != "off"
-    return chosen and (not light() or cheap(name))
+    """Whether accents show (for the effect name): forced, chosen, or by default."""
+    forced = os.environ.get("GHOSTTY_FX_ACCENTS")
+    if forced in ("on", "off"):
+        return forced == "on"
+    chosen = override(name)
+    return default_on(name) if chosen is None else chosen
 
 
 def stage_path(relative, text, plain):
-    """Keep the original path unless this stage needs its ACCENTS switch turned off."""
-    if not plain or not re.search(r"^const bool ACCENTS = true;", text, re.M):
+    """Keep the original path unless this stage runs as pushed (text other
+    than the file's) or needs its ACCENTS switch turned off."""
+    then = text != read_optional(shaders / relative)
+    switch = plain and re.search(r"^const bool ACCENTS = true;", text, re.M)
+    if not then and not switch:
         return f"shaders/fx/{relative}"
     running.mkdir(exist_ok=True)
     # Encode the full relative path: cursors in different folders can share a stem.
-    copy = running / (quote(relative.removesuffix(".glsl"), safe="") + "-no-accents.glsl")
-    write_atomic(copy, SWITCH.sub("const bool ACCENTS = false;", text))
+    copy = running / (quote(relative.removesuffix(".glsl"), safe="")
+                      + ("-pushed" if then else "") + ("-no-accents" if switch else "") + ".glsl")
+    write_atomic(copy, SWITCH.sub("const bool ACCENTS = false;", text) if switch else text)
     return f"fx-run/{copy.name}"
 
 
@@ -140,7 +290,7 @@ def effect_config(name):
     # Reset the default cursor shader; effect-specific cursors render first.
     lines.append("custom-shader =")
     effect = name + ".glsl"
-    text = (shaders / effect).read_text()
+    text = source(name)
     switch = SWITCH.search(text)
     # A measurement can force the policy on yet explicitly set ACCENTS=false
     # in its temporary final stage. Its cursor must follow that stage too.
@@ -151,9 +301,11 @@ def effect_config(name):
             lines.append(value.strip())
         elif key == "// ghostty-fx-cursor":
             cursor = value.strip()
-            if not (shaders / cursor).is_file():
+            # as pushed, the cursor as pushed: an edit may have renamed it
+            cursor_text = pushed_text(cursor) if pushed(name) else read_optional(shaders / cursor) or None
+            if cursor_text is None:
                 raise ValueError(f"missing cursor shader for {name}: {cursor}")
-            path = stage_path(cursor, (shaders / cursor).read_text(), plain)
+            path = stage_path(cursor, cursor_text, plain)
             lines.append(f"custom-shader = {path}")
     # Keep visible windows moving; `true` also stutters on focused idle snow (fx/README.md, Performance).
     lines.extend([f"custom-shader = {stage_path(effect, text, plain)}", "custom-shader-animation = always"])
@@ -170,54 +322,127 @@ def resolve(name, names):
     return name if name in names else None
 
 
+@functools.cache
+def chip():
+    """This Mac's chip as the Power lines name it (M5 Pro)."""
+    import ctypes  # sysctlbyname: no process to start on each key press
+
+    libc, size = ctypes.CDLL(None), ctypes.c_size_t(64)
+    buf = ctypes.create_string_buffer(64)
+    if libc.sysctlbyname(b"machdep.cpu.brand_string", buf, ctypes.byref(size), None, 0):
+        return ""
+    return buf.value.decode().removeprefix("Apple ")
+
+
+POWER = re.compile(r"^// Power \(GPU over effects off(?:; ([^,;]+),)?(?:[^;\n]*; code ([0-9a-f]{8}))?.*\n// (.*)$", re.M)
+
+
+def fingerprint(preset_text, cursor_text):
+    """The code a preset's figures belong to: its own and its cursor shader's,
+    comments aside, as tools/shader.py headers stamps it ("code <hex>")."""
+    both = code(preset_text) + "\n" + code(cursor_text or "")
+    return hashlib.sha256(both.encode()).hexdigest()[:8]
+
+
+def version_fingerprint(name, as_pushed):
+    """The fingerprint of the effect as edited, or as pushed."""
+    text = pushed_text(name + ".glsl") if as_pushed else (shaders / (name + ".glsl")).read_text()
+    cursor = CURSOR.search(text or "")
+    if not cursor:
+        return fingerprint(text or "", "")
+    relative = cursor.group(1).strip()
+    if as_pushed:
+        return fingerprint(text, pushed_text(relative))
+    file = shaders / relative
+    return fingerprint(text, file.read_text() if file.is_file() else "")
+
+
+def power_text(name):
+    """The figures of the version that runs, from the "// Power" lines (tools/
+    shader.py headers): a pair of lines per machine, this Mac's, else the
+    first. For an effect not edited, its newest pair stands even when stamped
+    for older code (until measured again; the FX page marks it outdated). For
+    an edited one, a pair stamped with the code it measured counts for that
+    code only, whether the file as edited or as pushed carries it; this Mac's pair
+    stamped for other code means not measured here. An unstamped pair counts
+    in the version's own file, but not for an edit when the pushed file has
+    it too (the edit is not measured yet)."""
+    own = source(name)
+    blocks = POWER.findall(own)
+    if not edited(name):
+        return next((line for mac, _, line in blocks if mac == chip()), blocks[0][2] if blocks else "")
+    as_pushed = pushed(name)
+    mine = version_fingerprint(name, as_pushed)
+    other = (shaders / (name + ".glsl")).read_text() if as_pushed else (pushed_text(name + ".glsl") or "")
+    stamped = [(mac, line) for mac, tag, line in blocks + POWER.findall(other) if tag == mine]
+    legacy = [(mac, line) for mac, tag, line in blocks if not tag]
+    if not as_pushed:
+        then = {(mac, line) for mac, tag, line in POWER.findall(other) if not tag}
+        legacy = [b for b in legacy if b not in then]
+    here = [line for mac, line in stamped + legacy if mac == chip()]
+    if here:
+        return here[0]
+    if any(mac == chip() for mac, _, _ in blocks):
+        return ""  # this Mac measured other code
+    found = stamped + legacy
+    return found[0][1] if found else ""
+
+
+def unmeasured(name):
+    """Whether the version that runs has no figures (others' may stand in)."""
+    return edited(name) and power_text(name) == ""
+
+
 def watts(name):
     """What the preset adds over effects off on this display, in W, plain and
-    with accents (None without them), from its "// Power" lines
-    (tools/shader.py headers); None for both without them."""
+    with accents (None without them), from its "// Power" lines, of the
+    version that runs; None for both without them."""
     where = "built-in" if dense_display() else "external"
-    found = re.search(rf"\b{where} ([\d.]+) W(?:, with accents ([\d.]+) W)?",
-                      (shaders / (name + ".glsl")).read_text())
+    line = power_text(name)
+    found = re.search(rf"\b{where} ([\d.]+) W(?:, with accents ([\d.]+) W)?", line)
     if not found:
         return None, None
     return float(found.group(1)), float(found.group(2)) if found.group(2) else None
 
 
 def fmt_w(w):
-    if w < 0.5:
-        return "< 0.5 W"  # the readings cannot tell less from nothing
+    if w < 0.05:
+        return "≈ 0 W"  # the readings cannot tell less from nothing
     return f"{w:.{2 if w < 1 else 1 if w < 9.5 else 0}f} W"
 
 
 def power_line(name):
-    """Under the alert's name: what the preset costs here in all, then, while
-    its accents show, their part of it (after " · ", which the alert dims),
-    with a warning while they show where they are off by default."""
+    """Under the alert's name: what the effect costs here as it runs; while
+    its accents are set against the default, after " · " (which the alert
+    dims), what that adds or saves."""
     plain, lit = watts(name)
+    if unmeasured(name):
+        return "\nnot measured"
     if plain is None:
-        return f"\n⚠︎ costly {costly_where()}" if warned(name) else ""
+        return ""
     shown = has_accents(name) and accents_on(name) and lit is not None
-    total = fmt_w(lit if shown else plain)
-    cost = f"⚠︎ {total} {costly_where()}" if warned(name) else total
-    return f"\n{cost}" + (f" · {fmt_w(max(lit - plain, 0.0))} accents" if shown else "")
+    line = "\n" + fmt_w(lit if shown else plain)
+    if lit is None or not has_accents(name) or override(name) is None:
+        return line
+    extra = fmt_w(max(lit - plain, 0.0))
+    return line + (f" · +{extra} for accents" if shown else f" · {extra} saved")
 
 
-def warned(name):
-    """Whether the alert warns: accents showing where they are off by default."""
-    return has_accents(name) and accents_on(name) and light() and not cheap(name)
-
-
-def costly_where():
-    """Where accents cost much: what the warning says it is about."""
-    return "on battery" if on_battery() else "on this display"
+def version_line(name):
+    """For an edited effect: which version runs (after the cost line, which
+    may be empty)."""
+    if not edited(name):
+        return ""
+    return "\n" * (2 - (power_line(name) != "")) + ("Pushed version" if pushed(name) else "✎ Edited version")
 
 
 def describe(name):
-    """What the alert shows: the effect, a star while its accents show, and
-    what it costs under it."""
+    """What the alert shows: the effect, a star while its accents show, what
+    it costs under it, and for an edited effect which version runs."""
     if not name:
         return "Effects off"
     star = f" {STAR}" if has_accents(name) and accents_on(name) else ""
-    return label(name) + star + power_line(name)
+    return label(name) + star + power_line(name) + version_line(name)
 
 
 def publish(name):
@@ -226,6 +451,11 @@ def publish(name):
                 display="dense" if dense_display() else "normal", light=light(),
                 measuring=os.environ.get("GHOSTTY_FX_MEASURING") == "on")
     data["accentsByPreset"] = {key: accents_on(key) for key in available()}
+    data["defaults"] = {key: default_on(key) for key in available()}
+    # the effect whose accents are chosen otherwise than by default, if any
+    data["override"] = name if name and override(name) is not None else None
+    # for an edited effect, which version runs: pushed or edited
+    data["version"] = ("pushed" if pushed(name) else "edited") if edited(name) else None
     write_atomic(page_state, f"ghosttyFxState({json.dumps(data)});\n")
 
 
@@ -233,9 +463,10 @@ def main(args):
     if args in (["-h"], ["--help"]):
         print(__doc__.strip())
         return
-    valid = (len(args) <= 1 or (args[0] == "power" and args[1:] in (["ac"], ["battery"]))
+    valid = ((len(args) <= 1 and args[:1] not in (["power"], ["display"])) or (args[0] == "power" and args[1:] in (["ac"], ["battery"]))
              or (args[0] == "display" and args[1:] in (["dense"], ["normal"]))
-             or (args[0] == "accents" and args[1:] in (["on"], ["off"])))
+             or (args[0] == "accents" and args[1:] in (["on"], ["off"]))
+             or (args[0] == "version" and args[1:] in (["pushed"], ["edited"])))
     if not valid:
         raise ValueError(__doc__.splitlines()[0])
     names = available()
@@ -259,30 +490,48 @@ def main(args):
         command = args[0]
         raw = selected()
         current = resolve(raw, names)
-        if command == "accents" and not args[1:] and current and not has_accents(current):
-            return  # a toggle on an effect without accents: nothing to do, nothing to show
-        if command in ("power", "display", "accents"):
+        if command == "accents" and not (current and has_accents(current)):
+            return  # no effect with accents selected: nothing to do, nothing to show
+        if command == "version" and not edited(current):
+            return  # nothing edited selected: one version only
+        if command == "version":
+            then = (args[1] == "pushed") if args[1:] else not pushed(current)
+            # the accents stay as they show, to compare like with like (both
+            # versions start them on while edited, but a choice made for one
+            # must hold for the other)
+            shown = accents_on(current)
+            if then:
+                write_atomic(version_state, f"{current} pushed\n")
+            else:
+                version_state.unlink(missing_ok=True)
+            if os.environ.get("GHOSTTY_FX_ACCENTS") in ("on", "off"):
+                pass  # forced for now (a measurement): not a choice to keep
+            elif shown == default_on(current):
+                override_state.unlink(missing_ok=True)
+            else:
+                write_atomic(override_state, f"{current} {'on' if shown else 'off'}\n")
+            write_atomic(state, effect_config(current))
+            name = current
+            result = describe(current)
+        elif command in ("power", "display", "accents"):
             if command in ("power", "display"):
-                was = light()
-                write_atomic(power_state if command == "power" else display_state, args[1] + "\n")
-                if light() != was:
-                    override_state.unlink(missing_ok=True)  # light or not anew: its default
+                where = power_state if command == "power" else display_state
+                if read_optional(where).strip() != args[1]:
+                    override_state.unlink(missing_ok=True)  # anew: the defaults
+                write_atomic(where, args[1] + "\n")
             else:
                 on = (args[1] == "on") if args[1:] else not accents_on(current)
-                if light():
-                    write_atomic(override_state, ("on" if on else "off") + "\n")
+                if on == default_on(current):
+                    override_state.unlink(missing_ok=True)
                 else:
-                    write_atomic(accents_state, ("on" if on else "off") + "\n")
+                    write_atomic(override_state, f"{current} {'on' if on else 'off'}\n")
             if current:
                 write_atomic(state, effect_config(current))
             name = current
-            if command == "accents" and not current:
-                result = f"Accents {'on ' + STAR if accents_on() else 'off'}"
-            else:
-                result = describe(current)
-            if command == "accents" and not current and light() and accents_on():
-                result += f"\n⚠︎ costly {costly_where()}"
+            result = describe(current)
         elif command == "off" or (command == "toggle" and raw):
+            override_state.unlink(missing_ok=True)  # the next effect starts with its default
+            version_state.unlink(missing_ok=True)  # and as edited
             # While on, fx.conf itself remembers the selection. Save it before
             # clearing the config so interruption cannot lose that selection.
             if current:
@@ -296,7 +545,8 @@ def main(args):
                     raise ValueError(f"no effects installed in {shaders}")
                 if current:
                     delta = -1 if command == "prev" else 1
-                    name = names[(names.index(current) + delta) % len(names)]
+                    steps = rotation(names)
+                    name = steps[(steps.index(current) + delta) % len(steps)]
                 else:
                     name = resolve(read_optional(last).strip(), names) or names[0]
             else:
@@ -308,6 +558,9 @@ def main(args):
                     name = command
                 if not name:
                     raise ValueError(f"unknown effect '{command}' (see: ghostty-fx list)")
+            if name != current:
+                override_state.unlink(missing_ok=True)  # each effect starts with its default
+                version_state.unlink(missing_ok=True)  # and as edited
             write_atomic(state, effect_config(name))
             result = describe(name)
         publish(name)
