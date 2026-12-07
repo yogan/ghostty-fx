@@ -148,7 +148,7 @@ uv run --with moderngl --with pillow tools/shader.py preview matrix /tmp/matrix.
 uv run --with moderngl python3 -m unittest discover -s tests   # tests; without moderngl the GL ones skip
 ```
 
-`check` also compares `aoc.glsl`'s `CELL_HEIGHT` with `adjust-cell-height` in Ghostty's config (`~/.config/ghostty/config`): Ghostty passes shaders no cell size, so the Advent lights find the rows from the cursor, which keeps the font's height.
+`check` also compares each shader's `CELL_HEIGHT` (`aoc.glsl`, `crt-amber.glsl`, `cursor/glyphs.glsl`) with `adjust-cell-height` in Ghostty's config (`~/.config/ghostty/config`): Ghostty passes shaders no cell size, so the Advent lights and Amber's scanlines find the rows from the cursor, which keeps the font's height.
 
 `preview` renders the declared cursor → FX chain (or `off` for the default shader) on a synthetic macOS terminal: glass, opaque app panel, dim comments and a letter under the cursor. `--move RIGHT DOWN` is in cells; `--age` is seconds since the move. Try `--move 1 0` while typing and after the pause, `--move -40 1` for Enter/wrap, and `--move 20 8` for a jump. Compare `--cursor block`, `bar` and `hidden`. The preview never writes `fx.conf` or signals running terminals. A compiler pass checks GLSL; a still cannot validate Metal, native glass, actual blinking or motion timing.
 

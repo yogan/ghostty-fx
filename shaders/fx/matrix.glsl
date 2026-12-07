@@ -26,7 +26,7 @@
 float warp = 0.15; // simulate curvature of CRT monitor (crt-color: 0.25, crt-amber: 0.35)
 float scan = 0.50; // simulate darkness between scanlines
 const float SCAN_STRENGTH = 0.1; // very faint; crt-color: 0.25, crt-amber: 0.45
-const float SCAN_SIZE = 0.9; // line thickness and spacing, 1.0 = crt-color, crt-amber: 2.0
+const float SCAN_SIZE = 0.9; // line thickness and spacing, 1.0 = crt-color (crt-amber: 8 to a text row)
 
 // The film's colors (1999 opening, measured in sRGB stills), in Display P3,
 // which Ghostty takes shader output as: sRGB values here would come out more

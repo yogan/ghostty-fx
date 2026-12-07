@@ -1,8 +1,8 @@
 // ghostty-fx: Amber CRT
 // ghostty-fx-config: cursor-style = block
 // ghostty-fx-cursor: cursor/power.glsl
-// Power (GPU over effects off; M4 Pro, December 2026; code de93a01b; see fx/README.md, Battery cost):
-// external 0.43 W, with accents 0.22 W; built-in 1.14 W, with accents 2.29 W.
+// Power (GPU over effects off; M4 Pro, December 2026; code fb3152e9; see fx/README.md, Battery cost):
+// external 0.41 W, with accents 0.26 W; built-in 1.54 W, with accents 3.07 W.
 // Power (GPU over effects off; M5 Pro, December 2026; code de93a01b; see fx/README.md, Battery cost):
 // external 0.35 W, with accents 0.55 W; built-in 1.66 W, with accents 2.96 W.
 // Accents: text the apps mark glows or stands out (see "Marked text"
@@ -25,7 +25,14 @@
 float warp = 0.35; // simulate curvature of CRT monitor (crt-color: 0.25)
 float scan = 0.50; // simulate darkness between scanlines
 const float SCAN_STRENGTH = 0.45; // crt-color: 0.25
-const float SCAN_SIZE = 2.0; // line thickness and spacing, 1.0 = crt-color
+// Scanlines per text row, sized by the rows (scanRow()): every row and every
+// display shows the same lines, whatever the font size. Fewer, taller ones
+// cut thin strokes, which a 1x monitor's few pixels per row cannot spare.
+const float SCAN_LINES = 8.0;
+const float FALLBACK_ROW = 57.0; // row height in pixels while the cursor gives none (Retina)
+// Ghostty's adjust-cell-height (8% in the Ghostty config), as in aoc.glsl:
+// tools/shader.py check compares the two.
+const float CELL_HEIGHT = 1.08;
 
 const vec3 AMBER = vec3(1.0, 0.69, 0.0);
 const vec3 SCREEN = vec3(0.035, 0.02, 0.0); // unlit phosphor; the effect is opaque on purpose
@@ -173,9 +180,28 @@ float pixelScale() {
     return max(1.0, floor(h / CURSOR_HEIGHT_1X + 0.5));
 }
 
+// Height of one terminal row, from the cursor's size only, never its position
+// or style. An underline's height is a few pixels: its width gives the font's
+// height (2.2 cell widths) instead. A block's height and that width disagree by
+// a fraction of a pixel, which can round to a row a pixel apart and shift every
+// line on nvim's r, so the font's height is snapped to a whole font size first
+// (rainRow() in cursor/glyphs.glsl explains it). The lines start at the
+// window's edge, not at the cursor: rows sit at a fixed offset from it, so
+// every row still gets the same lines.
+const float ROW_EM = 1.32;
+float scanRow() {
+    bool under = iCurrentCursor.z > iCurrentCursor.w; // by shape, not style: see pixelScale()
+    float h = under ? iCurrentCursor.z * 2.2 : iCurrentCursor.w;
+    if (h < 8.0 || h > 300.0) return FALLBACK_ROW;
+    float step = ROW_EM * max(1.0, floor(h / (ROW_EM * 20.0) + 0.5));
+    float font = step * max(1.0, floor(h / step + 0.5));
+    return floor(font * CELL_HEIGHT + 0.5);
+}
+
 void mainImage(out vec4 fragColor, in vec2 fragCoord)
 {
     float ps = pixelScale();
+    float row = scanRow();
     // squared distance from center
     vec2 uv = fragCoord / iResolution.xy;
     vec2 dc = abs(0.5 - uv);
@@ -186,8 +212,8 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord)
     uv.y -= 0.5; uv.y *= 1.0 + (dc.x * (0.4 * warp)); uv.y += 0.5;
 
     // determine if we are drawing in a scanline (from the warped position, so
-    // the lines bend with the screen)
-    float apply = abs(sin(uv.y * iResolution.y / (SCAN_SIZE * ps)) * SCAN_STRENGTH * scan);
+    // the lines bend with the screen), SCAN_LINES to a row, brightest at its edges
+    float apply = abs(sin(uv.y * iResolution.y / row * SCAN_LINES * 3.14159265)) * SCAN_STRENGTH * scan;
 
     // monochrome amber: brightness of the original color
     vec4 src = screen(uv);

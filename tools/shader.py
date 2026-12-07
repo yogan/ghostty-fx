@@ -46,24 +46,22 @@ def ghostty_config():
     return ""
 
 
-def cell_height_mismatch():
-    """aoc.glsl mirrors adjust-cell-height as CELL_HEIGHT: a message if they differ."""
+def cell_height_mismatches():
+    """Shaders mirror adjust-cell-height as CELL_HEIGHT: a message for each that differs."""
     config = ghostty_config()
-    shader = (SHADERS / "fx" / "aoc.glsl").read_text()
     setting = re.findall(r"^\s*adjust-cell-height\s*=\s*(\S*)", config, re.M)
     value = setting[-1] if setting else ""  # the last one wins, as in Ghostty
-    const = re.search(r"^const float CELL_HEIGHT = ([0-9.]+);", shader, re.M)
-    if not const:
-        return "aoc.glsl: CELL_HEIGHT not found"
     if value and not value.endswith("%"):
-        return f"config: adjust-cell-height = {value} is in pixels; aoc.glsl's CELL_HEIGHT needs a percentage"
+        yield f"config: adjust-cell-height = {value} is in pixels; the shaders' CELL_HEIGHT needs a percentage"
+        return
     expected = 1 + (float(value[:-1]) / 100 if value else 0)
-    if abs(float(const[1]) - expected) > 1e-6:
-        return (
-            f"aoc.glsl: CELL_HEIGHT = {const[1]}, but config's adjust-cell-height = "
-            f"{value or 'unset'} needs {expected:g}"
-        )
-    return None
+    for path in sorted((SHADERS / "fx").rglob("*.glsl")):
+        const = re.search(r"^const float CELL_HEIGHT = ([0-9.]+);", path.read_text(), re.M)
+        if const and abs(float(const[1]) - expected) > 1e-6:
+            yield (
+                f"{path.name}: CELL_HEIGHT = {const[1]}, but config's adjust-cell-height = "
+                f"{value or 'unset'} needs {expected:g}"
+            )
 
 
 def display_p3(hex_color):
@@ -197,9 +195,8 @@ def scale_mismatches():
 def check(files):
     failures = 0
     if not files:
-        mismatch = cell_height_mismatch()
-        if mismatch:
-            print(mismatch, flush=True)
+        for problem in cell_height_mismatches():
+            print(problem, flush=True)
             failures += 1
         for problem in scale_mismatches():
             print(problem, flush=True)
