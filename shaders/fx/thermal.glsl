@@ -1,9 +1,9 @@
 // ghostty-fx: Thermal Camera
 // ghostty-fx-config: cursor-style = bar
+// Power (GPU over effects off; M4 Pro, December 2026; code d3f96bc8; see fx/README.md, Battery cost):
+// external 0.40 W, with accents 0.80 W; built-in 3.36 W, with accents 7.70 W.
 // Power (GPU over effects off; M5 Pro, December 2026; code d3f96bc8; see fx/README.md, Battery cost):
 // external 0.64 W, with accents 1.14 W; built-in 3.49 W, with accents 7.58 W.
-// Power (GPU over effects off; M4 Pro, December 2026; see fx/README.md, Battery cost):
-// external 0.52 W, with accents 0.71 W; built-in 3.65 W, with accents 8.42 W.
 // Accents: text the apps mark glows or stands out (see "Marked text"
 // below); ACCENTS false leaves it out, as when running light. Marked text runs hot: white-hot letters, and heat
 // stirring behind them, red areas welling up and drifting upward as warm air

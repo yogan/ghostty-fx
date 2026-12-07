@@ -2,10 +2,10 @@
 // ghostty-fx-config: cursor-color = #ffff66
 // ghostty-fx-config: cursor-text = #0f0f23
 // ghostty-fx-cursor: cursor/stars.glsl
+// Power (GPU over effects off; M4 Pro, December 2026; code afa37d45; see fx/README.md, Battery cost):
+// external 0.15 W, with accents 0.34 W; built-in 0.36 W, with accents 1.60 W.
 // Power (GPU over effects off; M5 Pro, December 2026; code afa37d45; see fx/README.md, Battery cost):
 // external 0.13 W, with accents 0.27 W; built-in 0.71 W, with accents 1.58 W.
-// Power (GPU over effects off; M4 Pro, December 2026; see fx/README.md, Battery cost):
-// external 0.00 W, with accents 0.00 W; built-in 0.50 W, with accents 0.88 W.
 // Advent of Code mood for December coding (own shader):
 // - the background turns the site's deep navy; text keeps its own colors, so
 //   syntax highlighting stays as it is,
