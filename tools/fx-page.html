@@ -213,6 +213,8 @@ h1 img{width:16px;height:16px;flex:none}h1 span{min-width:0;overflow:hidden;text
 .mbars i{display:block;height:5px;border-radius:3px;background:linear-gradient(90deg,#3e6fd0,var(--fx))}
 .mbars i.acc{background:linear-gradient(90deg,#c9662f,var(--acc))}
 .mbars i.low{background:repeating-linear-gradient(135deg,rgba(95,143,236,.85) 0 2px,transparent 2px 4px);box-shadow:inset 0 0 0 1px rgba(95,143,236,.55)}
+.mbars i.low{position:relative}
+.mbars i.low::after{content:"";position:absolute;inset:-1px 0}
 .mbars i.acc.low{background:repeating-linear-gradient(135deg,rgba(224,122,64,.85) 0 2px,transparent 2px 4px);box-shadow:inset 0 0 0 1px rgba(224,122,64,.55)}
 .mbars i.void{width:100%;background:none;border:1px dashed rgba(255,255,255,.14)}
 /* changed since measured: faint; may have changed: a little less so */
@@ -518,7 +520,7 @@ const segs = (k, r) => {
   if (b === null) return "";
   const low = b < floorOf(r), w = Math.max(low ? floorOf(r) / 10 / maxW : pct(b), 1.5), more = v !== null && v > b;
   const old = outdated(k, r) ? " old" : "";
-  return `<div class="seg a${more ? "" : " end"}${low ? " low" : ""}${old}" style="width:${w}%"></div>` +
+  return `<div class="seg a${more ? "" : " end"}${low ? " low" : ""}${old}"${low ? ` data-tip="${esc(lowTip(floorOf(r)))}"` : ""} style="width:${w}%"></div>` +
     (more ? `<div class="seg b end${acc ? "" : " preview"}${old}" style="left:${w}%;width:${Math.max(pct(v) - w, 1)}%"></div>` : "");
 };
 const SPARK = `<svg width="11" height="11" viewBox="0 0 12 12" aria-hidden="true"><path d="M6 0c.5 3.2 2.8 5.5 6 6-3.2.5-5.5 2.8-6 6-.5-3.2-2.8-5.5-6-6 3.2-.5 5.5-2.8 6-6z" fill="currentColor"/></svg>`;
@@ -532,6 +534,8 @@ const esc = s => String(s).replace(/[&<>"]/g, ch => ({ "&": "&amp;", "<": "&lt;"
 const floorOf = r => r?.floor_mw ?? (r?.display === "builtin" ? 100 : 300);
 const fmtFloor = f => `<${f < 95 ? (f / 1000).toFixed(2) : (f / 1000).toFixed(1)} W`;
 const fmtWatt = (mW, r) => mW < floorOf(r) ? fmtFloor(floorOf(r)) : `${(mW / 1000).toFixed(mW < 9995 ? 2 : 1)} W`;
+// what a hatched bar and a "<" figure say, on hover
+const lowTip = f => `Under ${fmtFloor(f).slice(1)}: too small to tell from effects off in this run (its rounds varied that much), so the hatched bar marks that limit, not a reading`;
 const runOf = (D, m, d) => D.machines[m]?.runs.find(r => r.display === d);
 const KIND = { new: "new", modified: "edited" };
 // a new preset (not pushed yet) or an edited one (changed since pushed): an
@@ -609,7 +613,7 @@ function measTable(D, view) {
   const bar = (c, d, p, was) => {
     if (c.v === null) return `<i class="${p} void"></i>`;
     const w = width(c, d);
-    const own = `<i class="${p}${low(c, d) ? " low" : ""} ${ST[c.state] ?? ""}" style="width:${w.toFixed(1)}%"></i>`;
+    const own = `<i class="${p}${low(c, d) ? " low" : ""} ${ST[c.state] ?? ""}"${low(c, d) ? ` data-tip="${esc(lowTip(fl(d)))}"` : ""} style="width:${w.toFixed(1)}%"></i>`;
     if (was?.v == null) return own;
     // the edited bar against the pushed one
     const v = width(was, d), lo = Math.min(v, w), hi = Math.max(v, w);
@@ -629,7 +633,7 @@ function measTable(D, view) {
     if (c.state === "missing") return `<td class="n miss"><span class="val">—<span class="vh">not measured</span></span><span class="st"></span></td>`;
     if (c.state === "na") return `<td class="n na" data-tip="This run kept no GPU reading"><span class="val">n/a</span><span class="st"></span></td>`;
     const when = c.date ?? runOf(D, d.m, d.d)?.date;
-    const tip = c.state === "measured" ? (low(c, d) ? "Too small to tell from effects off in this run" : "")
+    const tip = c.state === "measured" ? (low(c, d) ? lowTip(fl(d)) : "")
       : `Outdated: measured ${when}, the preset has changed since`;
     const mark = c.state === "measured" ? `<span class="st"></span>` : `<span class="st ch" aria-hidden="true">${CLOCK}</span>`;
     const cls = [ST[c.state], low(c, d) ? "low" : W ? view.tier?.(c.v) : ""].filter(Boolean).join(" ");
@@ -1098,7 +1102,7 @@ function updateGauge() {
   // not a precise loss
   const FLOOR_W = floorOf(run) / 1000;
   const under = k !== OFF && wNow < FLOOR_W, tFloor = batteryWh() / (load + FLOOR_W);
-  $("g-loss").innerHTML = under ? big(W ? `&lt;+${fmtFloor(floorOf(run)).slice(1)}` : `&lt;${fmtM((t0 - tFloor) * 60)}`)
+  $("g-loss").innerHTML = under ? `<small>up to </small>` + big(W ? `+${fmtFloor(floorOf(run)).slice(1)}` : `−${fmtM((t0 - tFloor) * 60)}`)
     : big(W ? "+" + fmtW(wNow) : "−" + fmtM((t0 - tNow) * 60));
   // tooltips: what each part is
   const nm = k === OFF ? "" : fx[k].name, dt = (a, b) => fmtM((a - b) * 60);
