@@ -233,9 +233,10 @@ CHEAP_W = 3.0
 
 
 def cheap(name):
-    """Whether the preset's accents add less than CHEAP_W on this display."""
+    """Whether the preset's accents add less than CHEAP_W on this display (at
+    most, where a figure is only a bound)."""
     plain, lit = watts(name) if name else (None, None)
-    return lit is not None and lit - plain < CHEAP_W
+    return lit is not None and lit[1] - plain[0] < CHEAP_W
 
 
 def testing(name):
@@ -397,19 +398,33 @@ def unmeasured(name):
 def watts(name):
     """What the preset adds over effects off on this display, in W, plain and
     with accents (None without them), from its "// Power" lines, of the
-    version that runs; None for both without them."""
+    version that runs; None for both without them. Each a range (low, high):
+    a figure, or for "<0.8 W", under what its run could tell from effects off,
+    anything from 0 to that."""
     where = "built-in" if dense_display() else "external"
     line = power_text(name)
-    found = re.search(rf"\b{where} ([\d.]+) W(?:, with accents ([\d.]+) W)?", line)
+    found = re.search(rf"\b{where} (<?[\d.]+) W(?:, with accents (<?[\d.]+) W)?", line)
     if not found:
         return None, None
-    return float(found.group(1)), float(found.group(2)) if found.group(2) else None
+    span = lambda text: (0.0, float(text[1:])) if text.startswith("<") else (float(text),) * 2
+    return span(found.group(1)), span(found.group(2)) if found.group(2) else None
 
 
-def fmt_w(w):
-    if w < 0.05:
-        return "≈ 0 W"  # the readings cannot tell less from nothing
-    return f"{w:.{2 if w < 1 else 1 if w < 9.5 else 0}f} W"
+def one_w(w):
+    """A figure for the alert: one decimal at most, while using the effect."""
+    return f"{w:.{1 if w < 9.5 else 0}f}"
+
+
+def fmt_w(span):
+    """A range of watts as the alert shows it: a figure, "<0.8 W" for a bound,
+    "0.8–1.6 W" for a range, "≈ 0 W" for what the readings cannot tell from
+    nothing."""
+    low, high = span
+    if high < 0.05:
+        return "≈ 0 W"
+    if low < 0.05:
+        return f"<{one_w(high)} W"
+    return f"{one_w(high)} W" if one_w(low) == one_w(high) else f"{one_w(low)}–{one_w(high)} W"
 
 
 def power_line(name):
@@ -425,7 +440,9 @@ def power_line(name):
     line = "\n" + fmt_w(lit if shown else plain)
     if lit is None or not has_accents(name) or override(name) is None:
         return line
-    extra = fmt_w(max(lit - plain, 0.0))
+    # what the accents add: at least the least of lit over the most of plain
+    extra = fmt_w((max(lit[0] - plain[1], 0.0), max(lit[1] - plain[0], 0.0)))
+    extra = extra.replace("<", "up to ")
     return line + (f" · +{extra} for accents" if shown else f" · {extra} saved")
 
 

@@ -92,9 +92,9 @@ class AccentsPolicy(unittest.TestCase):
     def test_choice_back_to_the_default_is_no_choice(self):
         self.fx("cheap")
         # off, against the default: what is left, and what that saves
-        self.assertEqual(self.fx("accents", "off").splitlines()[1], "≈ 0 W · 0.10 W saved")
+        self.assertEqual(self.fx("accents", "off").splitlines()[1], "≈ 0 W · 0.1 W saved")
         self.assertEqual(self.state()["override"], "cheap")
-        self.assertEqual(self.fx("accents", "on").splitlines()[1], "0.10 W")  # the default: no hint
+        self.assertEqual(self.fx("accents", "on").splitlines()[1], "0.1 W")  # the default: no hint
         self.assertIsNone(self.state()["override"])
 
     def test_off_and_power_change_bring_back_the_defaults(self):
@@ -141,10 +141,10 @@ class AccentsPolicy(unittest.TestCase):
             self.assertEqual(out.splitlines()[1:], ["not measured", "✎ Edited version"])
             self.assertEqual(self.state()["version"], "edited")
             out = self.fx("version")
-            self.assertEqual(out.splitlines()[1:], ["0.10 W", "Pushed version"])
+            self.assertEqual(out.splitlines()[1:], ["0.1 W", "Pushed version"])
             self.assertIn("fx-run/cheap-pushed.glsl", (self.config / "fx.conf").read_text())
             self.assertEqual(self.state()["version"], "pushed")
-            self.assertEqual(self.fx("costly").splitlines()[1:], ["0.80 W"])  # unchanged code
+            self.assertEqual(self.fx("costly").splitlines()[1:], ["0.8 W"])  # unchanged code
             self.assertEqual(self.fx("version"), "")
             self.fx("cheap")  # back: as edited
             self.assertEqual(self.state()["version"], "edited")
@@ -168,7 +168,7 @@ class AccentsPolicy(unittest.TestCase):
         self.fx("power", "ac")
         with patch.dict(g, pushed_text={"cheap.glsl": then}.get, chip=lambda: "M5 Pro"):
             self.assertEqual(self.fx("cheap").splitlines()[1:], ["not measured", "✎ Edited version"])
-            self.assertEqual(self.fx("version").splitlines()[1:], ["0.60 W", "Pushed version"])
+            self.assertEqual(self.fx("version").splitlines()[1:], ["0.6 W", "Pushed version"])
 
     def test_version_keeps_the_accents_as_they_show(self):
         # by their figures, on battery and a dense display, the pushed version
@@ -253,6 +253,22 @@ class AccentsPolicy(unittest.TestCase):
             self.assertTrue(self.state()["accents"])
         self.fx("costly")  # as pushed (no edit): 15 W more, off
         self.assertFalse(self.state()["accents"])
+
+    def test_a_bound_under_the_floor(self):
+        # "<0.8 W": anything up to that; the accents add a range, and count
+        # at their most for the default
+        (self.fx_dir / "low.glsl").write_text(
+            "// ghostty-fx: Low\n// Power (GPU over effects off):\n"
+            "// external 0.15 W, with accents 0.34 W; built-in <0.8 W, with accents 1.60 W.\n"
+            "const bool ACCENTS = true;\n")
+        (self.fx_dir / "order").write_text("cheap\ncostly\nplain\nlow\n")
+        self.fx("power", "battery")
+        self.fx("display", "dense")
+        self.assertEqual(self.fx("low").splitlines()[1], "1.6 W")
+        self.assertTrue(self.state()["accents"])  # at most 1.6 W more: cheap
+        self.assertEqual(self.fx("accents", "off").splitlines()[1], "<0.8 W · 0.8–1.6 W saved")
+        self.fx("display", "normal")
+        self.assertEqual(self.fx("low").splitlines()[1], "0.3 W")
 
     def test_headers_stamp_as_ghostty_fx_reads(self):
         import importlib.util

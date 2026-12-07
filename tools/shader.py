@@ -835,8 +835,11 @@ def headers(args):
     machines = power_machines(args.json)
     if args.machine:
         machines = {args.machine: power_runs(args.json, args.machine)[0]}
-    watts = lambda mw: (
-        "not measured" if mw is None else f"{mw / 1000:.{2 if mw < 9995 else 1}f} W"
+    # under the run's floor a figure is only a bound, "<0.8 W", as on the page
+    watts = lambda mw, floor: (
+        "not measured" if mw is None
+        else f"<{floor / 1000:.{2 if floor < 95 else 1}f} W" if mw < floor
+        else f"{mw / 1000:.{2 if mw < 9995 else 1}f} W"
     )
     place = dict(external="external", builtin="built-in")
     # Each pair stamped with the code it measured ("code <hex>", see
@@ -873,8 +876,8 @@ def headers(args):
             for r in runs:
                 e = r["extra"][preset]
                 parts.append(
-                    f"{place[r['display']]} {watts(e['plain'])}"
-                    + (f", with accents {watts(e['acc'])}" if "acc" in e else "")
+                    f"{place[r['display']]} {watts(e['plain'], r['floor_mw'])}"
+                    + (f", with accents {watts(e['acc'], r['floor_mw'])}" if "acc" in e else "")
                 )
             blocks.append(
                 f"// Power (GPU over effects off; {machine}, {when}; see fx/README.md, Battery cost):\n"

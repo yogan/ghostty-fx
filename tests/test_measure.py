@@ -84,6 +84,8 @@ class RunsTests(unittest.TestCase):
             for name, data in {
                 "power-external.json": self.profile("M4 Pro", "2026-12-04", "external", dict(off=1000, matrix=3000)),
                 "power-external-m5.json": self.profile("M5 Pro", "2026-12-06", "external", dict(off=1000, matrix=1500)),
+                # under what the run tells from effects off (0.1 W built-in): a bound
+                "power-builtin.json": self.profile("M4 Pro", "2026-12-04", "builtin", dict(off=1000, matrix=1050)),
             }.items():
                 (tools / name).write_text(json.dumps(data))
             with (
@@ -99,7 +101,7 @@ class RunsTests(unittest.TestCase):
         self.assertEqual(both.count("// Power"), 2)
         self.assertLess(both.index("M5 Pro, December 2026"), both.index("M4 Pro, December 2026"))
         self.assertIn("// external 0.50 W.", both)
-        self.assertIn("// external 2.00 W.", both)
+        self.assertIn("// external 2.00 W; built-in <0.1 W.", both)
         self.assertEqual(one.count("// Power"), 1)
         self.assertIn("M5 Pro, December 2026", one)
 
