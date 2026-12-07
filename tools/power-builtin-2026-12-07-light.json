@@ -1,0 +1,475 @@
+{
+ "date": "2026-12-07",
+ "machine": "M4 Pro",
+ "battery_wh": 70.1748,
+ "source": "ac",
+ "display": "builtin",
+ "paired": {
+  "run": "tools/paired-runs/builtin/20261207T131632Z-41d8xcce/comparison.json",
+  "baseline": "47e8980aef300e1803b2a6465cf09e80ae55bb94"
+ },
+ "scene": "125x31",
+ "revision": "9f0949d91be75741e693b81a3dc8ef41e5dfaf42",
+ "rounds": {
+  "vhs:ACCENTS=false": [
+   {
+    "gpu": 1618.5,
+    "cpu": 10023.5,
+    "mac": 22486.0,
+    "active": 65.135,
+    "clock": 554.0,
+    "cycles": 360.8
+   },
+   {
+    "gpu": 1297.0,
+    "cpu": 881.5,
+    "mac": 27696.0,
+    "active": 57.435,
+    "clock": 816.5,
+    "cycles": 469.0
+   },
+   {
+    "gpu": 1176.0,
+    "cpu": 543.0,
+    "mac": 23070.0,
+    "active": 51.575,
+    "clock": 913.5,
+    "cycles": 471.1
+   },
+   {
+    "gpu": 1452.0,
+    "cpu": 641.5,
+    "mac": 22661.0,
+    "active": 53.44,
+    "clock": 1002.0,
+    "cycles": 535.5
+   },
+   {
+    "gpu": 1431.5,
+    "cpu": 521.0,
+    "mac": 20885.0,
+    "active": 49.43,
+    "clock": 1018.0,
+    "cycles": 503.2
+   }
+  ],
+  "vhs": [
+   {
+    "gpu": 3140.5,
+    "cpu": 9193.0,
+    "mac": 36455.0,
+    "active": 69.53,
+    "clock": 781.0,
+    "cycles": 543.0
+   },
+   {
+    "gpu": 2744.0,
+    "cpu": 927.0,
+    "mac": 18604.0,
+    "active": 60.945,
+    "clock": 1393.5,
+    "cycles": 849.3
+   },
+   {
+    "gpu": 2915.0,
+    "cpu": 556.5,
+    "mac": 18170.0,
+    "active": 58.875,
+    "clock": 1418.5,
+    "cycles": 835.1
+   },
+   {
+    "gpu": 3244.0,
+    "cpu": 541.0,
+    "mac": 15323.0,
+    "active": 53.81,
+    "clock": 1292.0,
+    "cycles": 695.2
+   },
+   {
+    "gpu": 3060.5,
+    "cpu": 573.5,
+    "mac": 21906.0,
+    "active": 53.39,
+    "clock": 1268.0,
+    "cycles": 677.0
+   }
+  ],
+  "aoc:ACCENTS=false": [
+   {
+    "gpu": 1494.0,
+    "cpu": 9959.5,
+    "mac": 30556.0,
+    "active": 59.905,
+    "clock": 682.5,
+    "cycles": 408.9
+   },
+   {
+    "gpu": 1306.5,
+    "cpu": 666.0,
+    "mac": 18517.0,
+    "active": 54.71,
+    "clock": 972.5,
+    "cycles": 532.1
+   },
+   {
+    "gpu": 1467.5,
+    "cpu": 585.0,
+    "mac": 18075.0,
+    "active": 55.025,
+    "clock": 989.0,
+    "cycles": 544.2
+   },
+   {
+    "gpu": 1343.5,
+    "cpu": 548.0,
+    "mac": 21828.0,
+    "active": 54.644999999999996,
+    "clock": 921.0,
+    "cycles": 503.3
+   },
+   {
+    "gpu": 1511.5,
+    "cpu": 593.0,
+    "mac": 15049.0,
+    "active": 54.625,
+    "clock": 873.0,
+    "cycles": 476.9
+   }
+  ],
+  "aoc": [
+   {
+    "gpu": 3252.5,
+    "cpu": 9980.0,
+    "mac": 35070.0,
+    "active": 68.845,
+    "clock": 811.5,
+    "cycles": 558.7
+   },
+   {
+    "gpu": 2602.5,
+    "cpu": 990.5,
+    "mac": 18517.0,
+    "active": 60.900000000000006,
+    "clock": 1223.5,
+    "cycles": 745.1
+   },
+   {
+    "gpu": 3417.0,
+    "cpu": 584.5,
+    "mac": 16620.0,
+    "active": 58.545,
+    "clock": 1230.5,
+    "cycles": 720.4
+   },
+   {
+    "gpu": 2634.5,
+    "cpu": 680.0,
+    "mac": 21828.0,
+    "active": 55.80500000000001,
+    "clock": 1309.0,
+    "cycles": 730.5
+   },
+   {
+    "gpu": 2507.5,
+    "cpu": 577.0,
+    "mac": 21139.0,
+    "active": 55.82,
+    "clock": 1251.0,
+    "cycles": 698.3
+   }
+  ],
+  "crt-color": [
+   {
+    "gpu": 1241.0,
+    "cpu": 991.5,
+    "mac": 19663.0,
+    "active": 53.085,
+    "clock": 930.5,
+    "cycles": 494.0
+   },
+   {
+    "gpu": 1256.5,
+    "cpu": 716.0,
+    "mac": 18555.0,
+    "active": 58.84,
+    "clock": 723.0,
+    "cycles": 425.4
+   },
+   {
+    "gpu": 1278.0,
+    "cpu": 603.5,
+    "mac": 13860.0,
+    "active": 55.975,
+    "clock": 843.0,
+    "cycles": 471.9
+   },
+   {
+    "gpu": 1204.5,
+    "cpu": 597.5,
+    "mac": 19916.0,
+    "active": 57.09,
+    "clock": 752.0,
+    "cycles": 429.3
+   },
+   {
+    "gpu": 1315.5,
+    "cpu": 2024.5,
+    "mac": 13762.0,
+    "active": 63.315,
+    "clock": 601.0,
+    "cycles": 380.5
+   }
+  ],
+  "off": [
+   {
+    "gpu": 1248.5,
+    "cpu": 2691.5,
+    "mac": 22608.0,
+    "active": 66.1,
+    "clock": 338.0,
+    "cycles": 223.4
+   },
+   {
+    "gpu": 1173.0,
+    "cpu": 766.0,
+    "mac": 19663.0,
+    "active": 62.825,
+    "clock": 385.0,
+    "cycles": 241.9
+   },
+   {
+    "gpu": 1063.0,
+    "cpu": 564.0,
+    "mac": 14568.0,
+    "active": 60.084999999999994,
+    "clock": 394.0,
+    "cycles": 236.7
+   },
+   {
+    "gpu": 1088.5,
+    "cpu": 581.5,
+    "mac": 13860.0,
+    "active": 62.265,
+    "clock": 434.0,
+    "cycles": 270.2
+   },
+   {
+    "gpu": 1019.0,
+    "cpu": 617.5,
+    "mac": 17441.0,
+    "active": 59.29,
+    "clock": 443.0,
+    "cycles": 262.7
+   }
+  ]
+ },
+ "median": {
+  "vhs:ACCENTS=false": {
+   "gpu": 1431.5,
+   "cpu": 641.5,
+   "mac": 22661.0,
+   "active": 53.44,
+   "clock": 913.5,
+   "cycles": 471.1
+  },
+  "vhs": {
+   "gpu": 3060.5,
+   "cpu": 573.5,
+   "mac": 18604.0,
+   "active": 58.875,
+   "clock": 1292.0,
+   "cycles": 695.2
+  },
+  "aoc:ACCENTS=false": {
+   "gpu": 1467.5,
+   "cpu": 593.0,
+   "mac": 18517.0,
+   "active": 54.71,
+   "clock": 921.0,
+   "cycles": 503.3
+  },
+  "aoc": {
+   "gpu": 2634.5,
+   "cpu": 680.0,
+   "mac": 21139.0,
+   "active": 58.545,
+   "clock": 1230.5,
+   "cycles": 720.4
+  },
+  "crt-color": {
+   "gpu": 1256.5,
+   "cpu": 716.0,
+   "mac": 18555.0,
+   "active": 57.09,
+   "clock": 752.0,
+   "cycles": 429.3
+  },
+  "off": {
+   "gpu": 1088.5,
+   "cpu": 617.5,
+   "mac": 17441.0,
+   "active": 62.265,
+   "clock": 394.0,
+   "cycles": 241.9
+  }
+ },
+ "extra": {
+  "vhs:ACCENTS=false": {
+   "gpu": 363.5,
+   "active": -8.5,
+   "cycles": 234.4,
+   "gpu_range": [
+    113.0,
+    412.5
+   ]
+  },
+  "vhs": {
+   "gpu": 1892.0,
+   "active": -1.9,
+   "cycles": 425.0,
+   "gpu_range": [
+    1571.0,
+    2155.5
+   ]
+  },
+  "aoc:ACCENTS=false": {
+   "gpu": 255.0,
+   "active": -6.2,
+   "cycles": 233.1,
+   "gpu_range": [
+    133.5,
+    492.5
+   ]
+  },
+  "aoc": {
+   "gpu": 1546.0,
+   "active": -1.9,
+   "cycles": 460.3,
+   "gpu_range": [
+    1429.5,
+    2354.0
+   ]
+  },
+  "crt-color": {
+   "gpu": 116.0,
+   "active": -4.1,
+   "cycles": 183.5,
+   "gpu_range": [
+    -7.5,
+    296.5
+   ]
+  }
+ },
+ "chains": {
+  "vhs:ACCENTS=false": [
+   "58be11d960caabdd813d201efd377904ee81796ed1cde1f70cc1992fec78ee39",
+   "1485655dfbd6f5ec966d0c0b8a9771602d6dca8754f90f3741b88474a8241d80"
+  ],
+  "vhs": [
+   "58be11d960caabdd813d201efd377904ee81796ed1cde1f70cc1992fec78ee39",
+   "cecc69cc63ef4202faf96bf0eb72c8659ae6857cba2a05be3cfd96aaf3dc9cfe"
+  ],
+  "aoc:ACCENTS=false": [
+   "88fc8fb8cc611ad8ac7a4ca10596aab67a037c64de99276b5ce1807f0fbb5b58",
+   "b4b09dc550138221b807c7a162f3dff4ad6ea3eeb8578edc56689cd2de70ea34"
+  ],
+  "aoc": [
+   "88fc8fb8cc611ad8ac7a4ca10596aab67a037c64de99276b5ce1807f0fbb5b58",
+   "ff1ac9c241a02c1a7bb330917a6464c47a174aa9de2a9540a27d595a56a4d653"
+  ],
+  "crt-color": [
+   "232cc715ba686ea1e5b70c990e97811c2a310493531d1f34ac7a809444a9d562",
+   "efbb2066448f06e1fdb83e8567b1a6234e6bdc36a476aa93fdf699914029cc07"
+  ]
+ },
+ "codes": {
+  "vhs:ACCENTS=false": [
+   "bef8e20aafe0114c79735b7fbd296376510d626d3171f9a1a63646021b258aaa",
+   "0b4ce6822ef5335826de4135256ca0f937e91637d454afe5b1e6205a384f5503"
+  ],
+  "vhs": [
+   "bef8e20aafe0114c79735b7fbd296376510d626d3171f9a1a63646021b258aaa",
+   "d471ba4a7d98b76e7c61fff1f6211798b6eebacf86815904acbe42917cfcd923"
+  ],
+  "aoc:ACCENTS=false": [
+   "9b33b6f77af7ccae835a872d6e3b8b274f473f11b580a4084a913a37f1b6c517",
+   "6b418a2301b5b4455828150b5f50af6454de9818b8b7060cf7db10b03cf7abb8"
+  ],
+  "aoc": [
+   "9b33b6f77af7ccae835a872d6e3b8b274f473f11b580a4084a913a37f1b6c517",
+   "2416d5171dcf37cb4852f631219d4d2f82da97323d407c7693216c6f39f14878"
+  ],
+  "crt-color": [
+   "0c6ebb26661dcb3458f0756287a69405ef56e70eb6b2bba657d21b177c5d083c",
+   "43626a322624c02e51eb960d4fe9ab6e6926ae9f2ff699d8301a883cae5b8b24"
+  ]
+ },
+ "baseline": {
+  "vhs:ACCENTS=false": {
+   "gpu": 226.5,
+   "active": -7.8,
+   "cycles": 224.2,
+   "gpu_range": [
+    98.0,
+    327.5
+   ],
+   "chains": [
+    "58be11d960caabdd813d201efd377904ee81796ed1cde1f70cc1992fec78ee39",
+    "4f688aee47e30d1948b1a748c2b232b1d1d8c2e0568959252389ac74c2021850"
+   ]
+  },
+  "vhs": {
+   "gpu": 1947.5,
+   "active": -2.2,
+   "cycles": 465.4,
+   "gpu_range": [
+    1495.0,
+    2022.5
+   ],
+   "chains": [
+    "58be11d960caabdd813d201efd377904ee81796ed1cde1f70cc1992fec78ee39",
+    "989b8b51207b8c578dea8a60fc0bfdb7b35008e5d9601fc843dd4527f035c142"
+   ]
+  },
+  "aoc:ACCENTS=false": {
+   "gpu": 375.5,
+   "active": -5.9,
+   "cycles": 238.7,
+   "gpu_range": [
+    171.0,
+    627.5
+   ],
+   "chains": [
+    "88fc8fb8cc611ad8ac7a4ca10596aab67a037c64de99276b5ce1807f0fbb5b58",
+    "6fc2725f012e25cbf62c634797b1c131ea7a2b97ac4feb146f0cc9b61cc41789"
+   ]
+  },
+  "aoc": {
+   "gpu": 1887.5,
+   "active": -4.0,
+   "cycles": 482.4,
+   "gpu_range": [
+    1475.5,
+    1996.5
+   ],
+   "chains": [
+    "88fc8fb8cc611ad8ac7a4ca10596aab67a037c64de99276b5ce1807f0fbb5b58",
+    "4b2b749c7cc026c59403df88076e133152e74623502e50fadc80c78613bc3dce"
+   ]
+  },
+  "crt-color": {
+   "gpu": 62.0,
+   "active": -6.6,
+   "cycles": 177.3,
+   "gpu_range": [
+    -34.5,
+    398.0
+   ],
+   "chains": [
+    "232cc715ba686ea1e5b70c990e97811c2a310493531d1f34ac7a809444a9d562",
+    "b88927e3278731f35b8d4d39e7e374ad7926bcf8868f32992d0b23b420c0924c"
+   ]
+  }
+ }
+}
