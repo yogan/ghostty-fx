@@ -677,6 +677,11 @@ def run(args, cases, wanted=None):
             return steps
 
         steps_done = 0
+        # a fresh start for the FX page: an earlier run's lines and time left
+        # would otherwise show until the first sample (while it waits, paused)
+        mark_progress(running=True, run=run_id, paused=None, step=None, lines=[], round=0, done=0,
+                      total=sum(len(steps_for(remaining[d])) for d, _ in phases),
+                      per=args.settle + args.seconds, started=time.time())
         for index, (display, _) in enumerate(phases):
             todo = remaining[display]
             if not todo:
