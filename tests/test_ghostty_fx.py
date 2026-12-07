@@ -12,7 +12,7 @@ from io import StringIO
 from pathlib import Path
 from unittest.mock import patch
 
-SCRIPT = Path(__file__).resolve().parents[3] / "bin/ghostty-fx"
+SCRIPT = Path(__file__).resolve().parents[1] / "bin/ghostty-fx"
 REAL_RUN = subprocess.run  # before setUp mocks it, for the tests that need git
 
 # A cheap effect (accents add 0.4 W on the built-in display) and a costly one
@@ -256,7 +256,7 @@ class AccentsPolicy(unittest.TestCase):
 
     def test_headers_stamp_as_ghostty_fx_reads(self):
         import importlib.util
-        spec = importlib.util.spec_from_file_location("shader", SCRIPT.parents[1] / ".config/ghostty/tools/shader.py")
+        spec = importlib.util.spec_from_file_location("shader", SCRIPT.parents[1] / "tools/shader.py")
         shader = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(shader)
         a, b = "// c\nfloat x = 1.0; /* n */\n", "void main() {}\n"

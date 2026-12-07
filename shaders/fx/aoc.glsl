@@ -54,7 +54,7 @@ const float CHASE = 1.6; // chase steps per second
 // The lights fill the top row (tmux's status bar): sizes are in row heights,
 // measured from the cursor, so they follow the font size.
 const float FALLBACK_ROW = 44.0; // row height in pixels while the cursor gives none
-// Ghostty's adjust-cell-height (8% in ../../config): rows grow by it, while the
+// Ghostty's adjust-cell-height (8% in the Ghostty config): rows grow by it, while the
 // cursor keeps the font's height, centered in its cell. Keep it in step:
 // tools/shader.py check compares the two.
 const float CELL_HEIGHT = 1.08;

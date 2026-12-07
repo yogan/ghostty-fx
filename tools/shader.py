@@ -35,9 +35,20 @@ layout(location = 0) out vec4 result;
 FOOTER = "\nvoid main() { mainImage(result, gl_FragCoord.xy); }\n"
 
 
+def ghostty_config():
+    """Ghostty's own config (font size, cell height, cursor), "" where there is none."""
+    for path in (
+        Path.home() / ".config/ghostty/config",
+        Path.home() / "Library/Application Support/com.mitchellh.ghostty/config",
+    ):
+        if path.is_file():
+            return path.read_text()
+    return ""
+
+
 def cell_height_mismatch():
     """aoc.glsl mirrors adjust-cell-height as CELL_HEIGHT: a message if they differ."""
-    config = (SHADERS.parent / "config").read_text()
+    config = ghostty_config()
     shader = (SHADERS / "fx" / "aoc.glsl").read_text()
     setting = re.findall(r"^\s*adjust-cell-height\s*=\s*(\S*)", config, re.M)
     value = setting[-1] if setting else ""  # the last one wins, as in Ghostty
@@ -151,7 +162,7 @@ def marker_mismatches():
 def font_size():
     """config's font-size, in points (Ghostty's default: 13)."""
     size = re.findall(
-        r"^\s*font-size\s*=\s*([0-9.]+)", (SHADERS.parent / "config").read_text(), re.M
+        r"^\s*font-size\s*=\s*([0-9.]+)", ghostty_config(), re.M
     )
     return float(size[-1]) if size else 13.0
 
@@ -399,7 +410,7 @@ def webgl_source(path, text=None):
 
 def cursor_config(text=""):
     """Cursor color, text color and style: Ghostty's config, then a preset's own lines."""
-    lines = (SHADERS.parent / "config").read_text().splitlines() + re.findall(
+    lines = ghostty_config().splitlines() + re.findall(
         r"^// ghostty-fx-config: (.+)$", text, re.M
     )
     found = dict(color="#ffffff", text="#1e1e2e", style="block")
@@ -713,7 +724,7 @@ def page(args):
             re.search(
                 r"^CHEAP_W = ([\d.]+)",
                 (
-                    Path(__file__).resolve().parents[3] / "bin" / "ghostty-fx"
+                    Path(__file__).resolve().parents[1] / "bin" / "ghostty-fx"
                 ).read_text(),
                 re.M,
             ).group(1)
@@ -988,7 +999,7 @@ def measure(args):
         "env",
         "GHOSTTY_FX_ACCENTS=on",
         "GHOSTTY_FX_MEASURING=on",
-        str(Path(__file__).resolve().parents[3] / "bin" / "ghostty-fx"),
+        str(Path(__file__).resolve().parents[1] / "bin" / "ghostty-fx"),
     ]
     # powermetrics needs root; Ghostty, its config and System Events are the user's
     user = os.environ.get("SUDO_USER") if os.geteuid() == 0 else None

@@ -6,7 +6,7 @@
  "display": "builtin",
  "paired": {
   "run": "tools/paired-runs/builtin/20261205T153601Z-kybf11ci/comparison.json",
-  "baseline": "76a095720e903a7ebf7f0b4dced98414520cf524"
+  "baseline": "c39d105bf40a9fad83ebdbf0fce48a659a53303f"
  },
  "rounds": {
   "crt-amber:ACCENTS=false": [

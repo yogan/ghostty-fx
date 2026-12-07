@@ -6,7 +6,7 @@
  "display": "external",
  "paired": {
   "run": "tools/paired-runs/dual-external/20261205T162015Z-ldre2pgk/comparison.json",
-  "baseline": "76a095720e903a7ebf7f0b4dced98414520cf524",
+  "baseline": "c39d105bf40a9fad83ebdbf0fce48a659a53303f",
   "busy_from": "fx-measure.js of the same run (GPU power matched per step)"
  },
  "rounds": {

@@ -1,0 +1,212 @@
+-- Ghostty FX for Hammerspoon: hotkeys, the alert, power and display events and
+-- the FX page's hammerspoon://ghostty-fx links, all through bin/ghostty-fx
+-- of the checkout this file is in. Load it from ~/.hammerspoon/init.lua:
+--
+--   package.path = os.getenv("HOME") .. "/src/ghostty-fx/hammerspoon/?.lua;" .. package.path
+--   require("ghostty_fx")
+--
+-- (or link this file into ~/.hammerspoon and require it there: the link is
+-- followed to find the checkout). Measuring drives Hammerspoon through the hs
+-- CLI, hence hs.ipc.
+
+require("hs.ipc")
+
+-- the watchers live in the module's table, so they are not garbage collected
+local M = {}
+local here = hs.fs.pathToAbsolute(debug.getinfo(1, "S").source:sub(2))
+M.bin = here:gsub("/hammerspoon/[^/]+$", "") .. "/bin/ghostty-fx"
+
+-- Ghostty full-screen effects (CRT, VHS, ...), see bin/ghostty-fx, in
+-- every Ghostty window at once, all on Ctrl+Shift+Cmd and the arrows:
+-- Right/Left switch to the next/previous effect (or back on, while off; new
+-- and edited presets first while there are any, as the FX page lists them), Up
+-- turns the effect off and back on, keeping the selection, and Down toggles
+-- accents (marked text glowing; a star in the alert while they show) for the
+-- effect at hand: the next one starts with its default again. E switches an
+-- edited effect between the edited file and the one pushed, also for the
+-- effect at hand. An alert shows the result, replacing the previous one.
+local fxAlert, fxTask
+local fxQueue = {}
+-- The alert's width, in points: the widest it gets (a warning on a dense display), so
+-- it keeps its size while switching through the effects.
+local FX_ALERT_WIDTH = 320
+-- Its colors, after the FX page's: the name in full white and bold, all
+-- else quieter; what the accents add in the page's accent orange, the star
+-- too; a warning in gold.
+local FX_ALERT_COLORS = {
+    name = { white = 1 },
+    cost = { white = 1, alpha = 0.72 },
+    star = { red = 0.88, green = 0.48, blue = 0.25, alpha = 0.9 },
+    accents = { red = 0.88, green = 0.48, blue = 0.25, alpha = 0.75 },
+    warn = { red = 0.98, green = 0.89, blue = 0.69 },
+    edited = { red = 0.98, green = 0.89, blue = 0.69, alpha = 0.9 },
+}
+local function showFxAlert(msg)
+    if fxAlert then hs.alert.closeSpecific(fxAlert) end
+    -- centered: the name large, and under it, smaller, what it costs as it
+    -- runs and, while accents are set against the default, what that adds or
+    -- saves (after " · "), smaller still
+    msg = msg:gsub("%s+$", "")
+    local lines = {}
+    for line in (msg .. "\n"):gmatch("([^\n]*)\n") do table.insert(lines, line) end
+    -- a third line, for an edited effect: which version runs
+    local head, note, version = lines[1], lines[2], lines[3]
+    local style = function(size, color, bold)
+        local font = { size = size, name = bold and hs.styledtext.defaultFonts.boldSystem.name or nil }
+        return { font = font, color = color, paragraphStyle = { alignment = "center" } }
+    end
+    local name, star = head:match("^(.-) (✦)$")
+    local c = FX_ALERT_COLORS
+    -- a star's room on both sides, the left one never seen, the right one
+    -- while the accents show: the name stays put either way
+    local room = function(s, color) return hs.styledtext.new(s, style(23, color)) end
+    local text = room("✦ ", { white = 1, alpha = 0 })
+        .. hs.styledtext.new(name or head, style(27, c.name, true))
+        .. room(" ✦", star and c.star or { white = 1, alpha = 0 })
+    if note and note ~= "" then
+        local total, part = note:match("^(.-) · (.*)$")
+        text = text .. hs.styledtext.new("\n" .. (total or note), style(17, note:find("^⚠") and c.warn or c.cost))
+        if part then text = text .. hs.styledtext.new("   " .. part, style(15, c.accents)) end
+    end
+    if version and version ~= "" then
+        text = text .. hs.styledtext.new("\n" .. version, style(15, version:find("^✎") and c.edited or c.cost))
+    end
+    -- hs.alert sizes to its text: an invisible line a point high, two
+    -- characters spaced apart, sets the width
+    text = text .. hs.styledtext.new("\n__", { font = { size = 1 }, kerning = FX_ALERT_WIDTH / 2,
+        color = { white = 1, alpha = 0 },
+        paragraphStyle = { alignment = "center", minimumLineHeight = 1, maximumLineHeight = 1 } })
+    -- on the screen Ghostty is on, not the one in front (the FX page's, on Apply)
+    local app = hs.application.get("com.mitchellh.ghostty")
+    local win = app and (app:focusedWindow() or app:mainWindow())
+    fxAlert = hs.alert.show(text, {}, win and win:screen() or hs.screen.mainScreen(), 3)
+end
+
+-- Preserve keypress order, including alerts, without blocking Hammerspoon.
+local function runNextFx()
+    if fxTask or #fxQueue == 0 then return end
+    local job = table.remove(fxQueue, 1)
+    fxTask = hs.task.new(M.bin, function(code, out, err)
+        fxTask = nil
+        -- no output: nothing happened (Down on an effect without accents)
+        if code ~= 0 then showFxAlert(err)
+        elseif not job.quiet and out:match("%S") then showFxAlert(out) end
+        runNextFx()
+    end, job.args)
+    if not fxTask or not fxTask:start() then
+        fxTask = nil
+        showFxAlert("could not start " .. M.bin)
+        runNextFx()
+    end
+end
+local function ghosttyFx(arg)
+    table.insert(fxQueue, { args = { arg } })
+    runNextFx()
+end
+
+-- The FX page applies what it previews: it opens
+-- hammerspoon://ghostty-fx?preset=<id or off>&accents=on|off&version=pushed|edited (Hammerspoon
+-- looks the name up in lower case, so it is one). Only those
+-- values pass; ghostty-fx itself refuses an unknown preset. The preset
+-- first, as it starts with its default accents; then the accents, if given,
+-- for it, whose alert replaces the preset's (where the preset has none, it
+-- shows nothing and the preset's stays). The version, if given, before the
+-- accents: their default follows the version's figures.
+hs.urlevent.bind("ghostty-fx", function(_, params)
+    local preset, accents, version = params.preset, params.accents, params.version
+    local withAccents = accents == "on" or accents == "off"
+    if preset and preset:match("^[%w-]+$") then
+        table.insert(fxQueue, { args = { preset } })
+    end
+    if version == "pushed" or version == "edited" then
+        table.insert(fxQueue, { args = { "version", version } })
+    end
+    if withAccents then
+        table.insert(fxQueue, { args = { "accents", accents } })
+    end
+    runNextFx()
+end)
+
+-- Effects start with accents, but on a dense display, and on battery, only
+-- where they add under 3 W there (see ghostty-fx). Dense: more
+-- than 400 million pixels per second, such as the built-in display (3024 x
+-- 1964 at 120 Hz, 713 million) or a 4K monitor at 60 Hz (498 million), not a
+-- 1440p one at 60 Hz (221 million). There some effects' accents add 15 W
+-- and more, on AC as on battery. What counts is the screens Ghostty's windows
+-- are on: each renders at its own screen's size and refresh (a run with the
+-- lid open but Ghostty on the monitor costs what the monitor alone does).
+-- Ghostty runs one shader for all its windows, so one window on a dense
+-- screen makes it dense; without a window, any dense screen counts.
+local function fxPowerSource()
+    return hs.battery.powerSource() == "Battery Power" and "battery" or "ac"
+end
+local function fxDense(screen)
+    local m = screen and screen:currentMode()
+    return m ~= nil and m.w * m.h * m.scale * m.scale * (m.freq or 60) > 400e6
+end
+local function fxDisplay()
+    local app = hs.application.get("com.mitchellh.ghostty")
+    local screens = {}
+    for _, w in ipairs(app and app:allWindows() or {}) do
+        if w:isStandard() and not w:isMinimized() then table.insert(screens, w:screen()) end
+    end
+    if #screens == 0 then screens = hs.screen.allScreens() end
+    for _, screen in ipairs(screens) do
+        if fxDense(screen) then return "dense" end
+    end
+    return "normal"
+end
+local fxPower, fxScreens = fxPowerSource(), fxDisplay()
+-- in step at start, no alert
+table.insert(fxQueue, { args = { "power", fxPower }, quiet = true })
+table.insert(fxQueue, { args = { "display", fxScreens }, quiet = true })
+runNextFx()
+-- It also runs for every change of charge, so act only on a change of power source.
+M.fxPowerWatcher = hs.battery.watcher.new(function()
+    local now = fxPowerSource()
+    if now == fxPower then return end
+    fxPower = now
+    table.insert(fxQueue, { args = { "power", now } })
+    runNextFx()
+end):start()
+-- It also runs for changes of arrangement, so act only on a change of density.
+local function fxDisplayCheck()
+    local now = fxDisplay()
+    if now == fxScreens then return end
+    fxScreens = now
+    table.insert(fxQueue, { args = { "display", now } })
+    runNextFx()
+end
+M.fxScreenWatcher = hs.screen.watcher.new(fxDisplayCheck):start()
+-- and as Ghostty's windows move between screens, open, close or minimize: a
+-- moment after the last such event, as a drag sends many
+M.fxDisplayDelay = hs.timer.delayed.new(0.5, fxDisplayCheck)
+M.fxWindowFilter = hs.window.filter.new(false):setAppFilter("Ghostty", { visible = true })
+M.fxWindowFilter:subscribe({
+    hs.window.filter.windowMoved, hs.window.filter.windowCreated, hs.window.filter.windowDestroyed,
+    hs.window.filter.windowMinimized, hs.window.filter.windowUnminimized,
+}, function() M.fxDisplayDelay:start() end)
+-- The hotkeys are live only while Ghostty is frontmost; elsewhere the keys go
+-- to the focused app as usual. (Ghostty itself cannot bind a key to a script.)
+local GHOSTTY = "com.mitchellh.ghostty"
+local fxKeys = {
+    hs.hotkey.new({ "ctrl", "shift", "cmd" }, "right", function() ghosttyFx("next") end),
+    hs.hotkey.new({ "ctrl", "shift", "cmd" }, "left", function() ghosttyFx("prev") end),
+    hs.hotkey.new({ "ctrl", "shift", "cmd" }, "up", function() ghosttyFx("toggle") end),
+    hs.hotkey.new({ "ctrl", "shift", "cmd" }, "down", function() ghosttyFx("accents") end),
+    hs.hotkey.new({ "ctrl", "shift", "cmd" }, "e", function() ghosttyFx("version") end),
+}
+local function setFxKeys(on)
+    for _, key in ipairs(fxKeys) do
+        if on then key:enable() else key:disable() end
+    end
+end
+M.ghosttyFxWatcher = hs.application.watcher.new(function(_, event, app)
+    if event == hs.application.watcher.activated then
+        setFxKeys(app and app:bundleID() == GHOSTTY)
+    end
+end):start()
+local front = hs.application.frontmostApplication()
+setFxKeys(front and front:bundleID() == GHOSTTY)
+
+return M

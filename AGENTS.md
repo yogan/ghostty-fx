@@ -1,9 +1,22 @@
-When editing or testing shaders, see [Changing a shader](shaders/fx/README.md#changing-a-shader) for the offline preview and the macOS coordinate, long-uptime, and transparency pitfalls.
+Ghostty FX: full-screen effect shaders for Ghostty, switched by `bin/ghostty-fx`, with Hammerspoon glue in `hammerspoon/ghostty_fx.lua`. Setup and layout: [README.md](README.md).
+
+**Live wiring:** Ghostty runs this checkout: `~/.config/ghostty/shaders` links to `shaders/`, so whatever branch is checked out is what Ghostty shows. The state files `ghostty-fx` writes (`fx.conf`, `fx-state.js`, `fx-measure.js`, `fx.power`, `fx.display`, `fx-run/`) stay in `~/.config/ghostty/`, outside the repo.
+
+**Checks**, from the repo root: `python3 -m unittest discover -s tests -q` and `python3 tools/shader.py check`.
+
+**Changing a shader:** see [Changing a shader](shaders/fx/README.md#changing-a-shader) for the offline preview and the macOS coordinate, long-uptime and transparency pitfalls.
+
+**Marked text** comes from other apps' configs: tmux, fish, nvim and Claude's statusline draw "markers", theme colors moved a few steps in blue, which the presets' `MARKERS` tables detect. A marker change touches those configs too: your dotfiles, or wherever these apps are configured. For this user: `~/env` (`.tmux.conf`, `.config/fish/conf.d/glow.fish`, `.claude/hooks/statusline.js`) and `~/dotfiles/nvim`.
 
 A preset's power or battery cost, a new preset, or the FX page (live previews, measured cost, applying a preset): see [Battery cost](shaders/fx/README.md#battery-cost).
 
 **Measuring** live GPU power is one tool chain: `tools/watch-power.py` → `compare-power.py` → `shader.py measure`, for an optimization, a check of a new effect and an FX page update alike. When a measurement needs something new, extend these tools: one sampler keeps every result comparable and importable into the FX page. The user runs them in their own terminal (root); give them the command. Offline `shader.py bench` timings rank shaders, never stand in for watts.
 
-**Reuse** before asking for a run: `tools/paired-runs/` and `tools/power*.json` may already hold the answer.
+- While a run is going (`pgrep -fl "compare-power.py run"`), keep the GPU idle: no previews, benches or page builds.
+- Measuring scenes open files only in `tools/measure-scene/`.
 
-**The FX page** takes runs only through `compare-power.py profile`, `shader.py headers` and `shader.py page`, once the user keeps the change. A kept change to a preset's look or cost is finished when the FX page and headers are updated from runs on both displays, or when its commit names the display still showing older figures.
+**Reuse** before asking for a run: `tools/paired-runs/` (local, untracked) and `tools/power*.json` may already hold the answer.
+
+**The FX page** takes runs only through `compare-power.py profile`, `shader.py headers` and `shader.py page`, once the user keeps the change. A kept change to a preset's look or cost is finished when the FX page and headers are updated from runs on both displays, or when its commit names the display still showing older figures. The page is a local file, `~/Documents/claude-artifacts/ghostty-fx/ghostty-fx.html`, rebuilt by `.githooks/reference-transaction` whenever refs move (enable per clone: `git config core.hooksPath .githooks`).
+
+**Releasing:** a preset is released once pushed (`@{u}`); until then `ghostty-fx` and the page show it as new or edited. Candidate presets live on the local branch `fx-candidates`, on top of `main`, with its upstream set to `origin/main` and `pushRemote = no-push`; release by moving commits to `main` and pushing with `git push origin main`.

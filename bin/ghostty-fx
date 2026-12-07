@@ -52,7 +52,8 @@ import tempfile
 from urllib.parse import quote
 
 
-# Same location as bin/link-dotfiles.sh, whether launched by shell or hotkey.
+# Ghostty's config folder, whose shaders/ links to this repo's (see README.md),
+# whether launched by shell or hotkey.
 config = Path.home() / ".config" / "ghostty"
 shaders = config / "shaders" / "fx"
 state = config / "fx.conf"

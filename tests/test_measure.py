@@ -204,7 +204,7 @@ class MeasureTests(unittest.TestCase):
             )
         )
         self.switch = runpy.run_path(
-            str(Path(shader.__file__).resolve().parents[3] / "bin/ghostty-fx")
+            str(Path(shader.__file__).resolve().parents[1] / "bin/ghostty-fx")
         )["main"]
         # nothing in git here: each preset has one version
         self.switch.__globals__["pushed_text"] = lambda relative: None
