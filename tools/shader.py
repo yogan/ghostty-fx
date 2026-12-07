@@ -618,15 +618,20 @@ def machine_runs(loaded):
                 }
         # what the readings can't tell from effects off (mW): in a paired profile
         # the highest round of any preset whose rounds reach effects off (at
-        # least 50 mW); older profiles: 0.3 W with the monitors, 0.1 W built-in
+        # least 50 mW). A run whose cheapest round stays above what older
+        # profiles assume (0.3 W with the monitors, 0.1 W built-in), such as
+        # one of a single costly preset, cannot tell: the run before gives it.
+        default = 300 if run["display"] == "external" else 100
         ranges = [e["gpu_range"] for e in run["extra"].values() if e.get("gpu_range")]
-        if ranges:
+        if not ranges:
+            floor = default
+        elif any(low <= 0 for low, high in ranges):
             floor = max([50] + [high for low, high in ranges if low <= 0])
         else:
-            floor = 300 if run["display"] == "external" else 100
+            floor = 50 if min(low for low, high in ranges) <= default else None
         runs.append(
             dict(
-                floor_mw=round(floor),
+                floor_mw=None if floor is None else round(floor),
                 machine=run["machine"],
                 display=run["display"],
                 source=run["source"],
@@ -643,6 +648,8 @@ def machine_runs(loaded):
     for r in runs:
         first = merged.setdefault(r["display"], r)
         if first is not r and first["source"] == r["source"]:
+            if first["floor_mw"] is None:
+                first["floor_mw"] = r["floor_mw"]
             for key, parts in r["extra"].items():
                 for part, mw in parts.items():
                     if (
@@ -658,6 +665,9 @@ def machine_runs(loaded):
                         )
                         if part in r["pushed"].get(key, {}):
                             first["pushed"].setdefault(key, {})[part] = r["pushed"][key][part]
+    for r in merged.values():
+        if r["floor_mw"] is None:
+            r["floor_mw"] = 50
     return sorted(merged.values(), key=lambda r: r["display"] != "external")
 
 
