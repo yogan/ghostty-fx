@@ -1,6 +1,8 @@
 // ghostty-fx: Game CRT
 // ghostty-fx-config: cursor-style = block
 // ghostty-fx-cursor: cursor/grain.glsl
+// Power (GPU over effects off; M5 Pro, December 2026; code 781922dc; see fx/README.md, Battery cost):
+// external 0.36 W, with accents 1.21 W; built-in 1.98 W, with accents 7.09 W.
 // Power (GPU over effects off; M4 Pro, December 2026; see fx/README.md, Battery cost):
 // external 0.00 W, with accents 0.76 W; built-in 1.73 W, with accents 15.8 W.
 // Accents: text the apps mark glows or stands out (see "Marked text"

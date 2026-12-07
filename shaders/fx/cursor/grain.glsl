@@ -111,18 +111,23 @@ const vec3 MARKERS[MARKER_COUNT] = vec3[](
     vec3(182.47, 189.70, 242.92)  // #b4bef8 = lavender #b4befe: Claude's project directory
 );
 
-// A color as one number, its channels rounded to steps of 255.
-uint markKey(vec4 c) {
-    uvec4 u = uvec4(clamp(c, 0.0, 1.0) * 255.0 + 0.5);
-    return u.r | (u.g << 8) | (u.b << 16) | (u.a << 24);
-}
+// Off the line from the background to a marker, at most (in 0..1): rounding
+// leaves under one step of 255; a theme color's few steps of blue, at half
+// coverage, still over two.
+const float MARK_OFF_LINE = 1.8 / 255.0;
 
-// Whether a pixel is a marker's own color: fully covered by marked text.
+// Whether a pixel is a marker's color blended with the background: on the line
+// between them, at least half covered (so rounding can't hide the few steps of
+// blue that tell a marker from its theme color). A letter's stems and its soft
+// edges, also on thin strokes, which have no pixel of the marker's own color.
 bool isMarker(vec4 P) {
-    if (P.a < 0.999) return false; // markers are opaque, glass is not
-    uint k = markKey(P); // a key compare is cheaper than a color compare
+    vec3 bg = iBackgroundColor;
+    vec3 d = P.rgb + bg * (1.0 - P.a) - bg; // as shown, from the background
+    if (dot(d, d) < 0.0025) return false; // the background: most pixels
     for (int i = 0; i < MARKER_COUNT; i++) {
-        if (k == markKey(vec4(MARKERS[i] / 255.0, 1.0))) return true;
+        vec3 e = MARKERS[i] / 255.0 - bg;
+        float a = dot(d, e) / dot(e, e);
+        if (a >= 0.5 && a <= 1.02 && length(d - a * e) < MARK_OFF_LINE) return true;
     }
     return false;
 }

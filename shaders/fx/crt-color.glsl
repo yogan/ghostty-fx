@@ -1,6 +1,8 @@
 // ghostty-fx: Color CRT
 // ghostty-fx-config: cursor-style = block
 // ghostty-fx-cursor: cursor/pulse.glsl
+// Power (GPU over effects off; M5 Pro, December 2026; code 6e71d2bd; see fx/README.md, Battery cost):
+// external 0.07 W; built-in 0.36 W.
 // Power (GPU over effects off; M4 Pro, December 2026; see fx/README.md, Battery cost):
 // external 0.15 W; built-in 0.58 W.
 // Original shader collected from: https://www.shadertoy.com/view/WsVSzV

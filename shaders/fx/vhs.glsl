@@ -1,5 +1,7 @@
 // ghostty-fx: VHS
 // ghostty-fx-cursor: cursor/glitch.glsl
+// Power (GPU over effects off; M5 Pro, December 2026; code c2dd068b; see fx/README.md, Battery cost):
+// external 0.09 W, with accents 0.33 W; built-in 0.61 W, with accents 1.75 W.
 // Power (GPU over effects off; M4 Pro, December 2026; see fx/README.md, Battery cost):
 // external 0.00 W, with accents 0.00 W; built-in 0.38 W, with accents 1.13 W.
 // Accents: text the apps mark glows or stands out (see "Marked text"
@@ -138,18 +140,23 @@ vec4 markTexel(vec2 p) {
     return texelFetch(iChannel0, clamp(ivec2(floor(p)), ivec2(0), size), 0);
 }
 
-// A color as one number, its channels rounded to steps of 255.
-uint markKey(vec4 c) {
-    uvec4 u = uvec4(clamp(c, 0.0, 1.0) * 255.0 + 0.5);
-    return u.r | (u.g << 8) | (u.b << 16) | (u.a << 24);
-}
+// Off the line from the background to a marker, at most (in 0..1): rounding
+// leaves under one step of 255; a theme color's few steps of blue, at half
+// coverage, still over two.
+const float MARK_OFF_LINE = 1.8 / 255.0;
 
-// Whether a pixel is a marker's own color: fully covered by marked text.
+// Whether a pixel is a marker's color blended with the background: on the line
+// between them, at least half covered (so rounding can't hide the few steps of
+// blue that tell a marker from its theme color). A letter's stems and its soft
+// edges, also on thin strokes, which have no pixel of the marker's own color.
 bool isMarker(vec4 P) {
-    if (P.a < 0.999) return false; // markers are opaque, glass is not
-    uint k = markKey(P); // a key compare is cheaper than a color compare
+    vec3 bg = iBackgroundColor;
+    vec3 d = P.rgb + bg * (1.0 - P.a) - bg; // as shown, from the background
+    if (dot(d, d) < 0.0025) return false; // the background: most pixels
     for (int i = 0; i < MARKER_COUNT; i++) {
-        if (k == markKey(vec4(MARKERS[i] / 255.0, 1.0))) return true;
+        vec3 e = MARKERS[i] / 255.0 - bg;
+        float a = dot(d, e) / dot(e, e);
+        if (a >= 0.5 && a <= 1.02 && length(d - a * e) < MARK_OFF_LINE) return true;
     }
     return false;
 }

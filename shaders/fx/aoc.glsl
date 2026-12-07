@@ -2,6 +2,8 @@
 // ghostty-fx-config: cursor-color = #ffff66
 // ghostty-fx-config: cursor-text = #0f0f23
 // ghostty-fx-cursor: cursor/stars.glsl
+// Power (GPU over effects off; M5 Pro, December 2026; code afa37d45; see fx/README.md, Battery cost):
+// external 0.13 W, with accents 0.27 W; built-in 0.71 W, with accents 1.58 W.
 // Power (GPU over effects off; M4 Pro, December 2026; see fx/README.md, Battery cost):
 // external 0.00 W, with accents 0.00 W; built-in 0.50 W, with accents 0.88 W.
 // Advent of Code mood for December coding (own shader):
@@ -311,12 +313,23 @@ bool same(vec4 a, vec4 b) {
     return max(max(d.x, d.y), max(d.z, d.w)) < 0.5;
 }
 
-// Whether a pixel is a marker's own color: fully covered by marked text.
+// Off the line from the background to a marker, at most (in 0..1): rounding
+// leaves under one step of 255; a theme color's few steps of blue, at half
+// coverage, still over two.
+const float MARK_OFF_LINE = 1.8 / 255.0;
+
+// Whether a pixel is a marker's color blended with the background: on the line
+// between them, at least half covered (so rounding can't hide the few steps of
+// blue that tell a marker from its theme color). A letter's stems and its soft
+// edges, also on thin strokes, which have no pixel of the marker's own color.
 bool isMarker(vec4 P) {
-    if (P.a < 0.999) return false; // markers are opaque, glass is not
+    vec3 bg = iBackgroundColor;
+    vec3 d = P.rgb + bg * (1.0 - P.a) - bg; // as shown, from the background
+    if (dot(d, d) < 0.0025) return false; // the background: most pixels
     for (int i = 0; i < MARKER_COUNT; i++) {
-        vec4 d = abs(P - vec4(MARKERS[i] / 255.0, 1.0)) * 255.0;
-        if (max(max(d.x, d.y), max(d.z, d.w)) < 1.0) return true;
+        vec3 e = MARKERS[i] / 255.0 - bg;
+        float a = dot(d, e) / dot(e, e);
+        if (a >= 0.5 && a <= 1.02 && length(d - a * e) < MARK_OFF_LINE) return true;
     }
     return false;
 }
