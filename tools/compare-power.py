@@ -1237,5 +1237,10 @@ def main():
 if __name__ == "__main__":
     try:
         main()
+    except KeyboardInterrupt:
+        # outside the sampling too (while paused, setting up): the run's
+        # cleanup has run, the samples so far are kept
+        print("\nStopped; run the same command again to resume.", flush=True)
+        sys.exit(130)
     except (ValueError, OSError, KeyError, subprocess.CalledProcessError) as exc:
         sys.exit(str(exc))
