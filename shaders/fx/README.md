@@ -132,6 +132,13 @@ none. Sizes in rows or cells follow the cursor anyway. Every shader that uses
 it carries the same copy; `check` keeps them alike and in step with
 `font-size`. At 1× the presets draw exactly what they drew before.
 
+Ghostty updates the cursor uniforms only while a cursor is drawn: under an app
+that hides it, shaders keep the last one, so a window moved to the other
+display keeps the old display's scale (Amber's scanlines blur away on Retina).
+Claude Code hides it unless `CLAUDE_CODE_ACCESSIBILITY=1` (set in `~/env`'s
+fish `env.fish`), which keeps the real cursor at its input caret, fullscreen
+TUI included, and lets the cursor effects run there too.
+
 Bloom's halo uses both rectangle dimensions instead of branching on the cursor
 style: on `r`/`Esc` the style can change before the rendered glyph does. If its
 size is ambiguous, Bloom tries the previous rectangle on the same surface.

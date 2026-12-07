@@ -6,6 +6,8 @@ Ghostty FX: full-screen effect shaders for Ghostty, switched by `bin/ghostty-fx`
 
 **Changing a shader:** see [Changing a shader](shaders/fx/README.md#changing-a-shader) for the offline preview and the macOS coordinate, long-uptime and transparency pitfalls.
 
+**Hidden cursor:** Ghostty passes the cursor (and with it every shader's scale) only while one is drawn; screenshots from an app that hides it can show the old display's scale. Claude Code shows it with `CLAUDE_CODE_ACCESSIBILITY=1` (see `pixelScale()` in [shaders/fx/README.md](shaders/fx/README.md)).
+
 **Marked text** comes from other apps' configs: tmux, fish, nvim and Claude's statusline draw "markers", theme colors moved a few steps in blue, which the presets' `MARKERS` tables detect. A marker change touches those configs too: your dotfiles, or wherever these apps are configured. For this user: `~/env` (`.tmux.conf`, `.config/fish/conf.d/glow.fish`, `.claude/hooks/statusline.js`) and `~/dotfiles/nvim`.
 
 A preset's power or battery cost, a new preset, or the FX page (live previews, measured cost, applying a preset): see [Battery cost](shaders/fx/README.md#battery-cost).
