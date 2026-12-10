@@ -127,8 +127,26 @@ h1 img{width:16px;height:16px;flex:none}h1 span{min-width:0;overflow:hidden;text
 .paused .m-head span{margin-left:auto;color:var(--dim)}
 .paused .m-bar{height:4px;border-radius:2px;background:rgba(255,255,255,.08);overflow:hidden}
 .paused .m-bar i{display:block;height:100%;background:var(--green);border-radius:2px}
-.paused pre{margin:0;flex:1;overflow:hidden;display:flex;flex-direction:column;justify-content:flex-end;white-space:pre;color:#bac2de;font:inherit}
-.paused pre .now{color:var(--gold)}
+.paused pre{margin:0;white-space:pre;color:#bac2de;font:inherit}
+.paused #m-log{position:relative;flex:1;min-height:0;overflow:auto;scrollbar-width:none;color:#bac2de}
+.paused .m-sub{display:flex;gap:14px;margin-top:-4px;font-size:12px}
+.paused .m-sub em{font-style:normal;color:var(--text)}
+.paused .m-sub span{margin-left:auto;opacity:.65}
+/* the readings as a table, as the measuring scene's pane shows them */
+.paused pre .h,.paused pre .d{color:var(--dim)}.paused pre .h{opacity:.7}
+.paused pre .p{color:var(--gold)}.paused pre .now{color:var(--green)}.paused pre .now.p{color:var(--gold)}
+.paused pre .w{white-space:pre-wrap}
+/* each display's readings (with --setup both) under a rule naming it, and
+   each round's in a column of its own, side by side as the width allows */
+.m-sec{display:flex;align-items:center;gap:12px;margin:18px 0 8px;font:inherit;font-weight:600;color:var(--text)}
+.m-sec:first-child{margin-top:0}
+.m-sec::after{content:"";flex:1;border-top:1px solid var(--line)}
+.m-rounds{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,52ch),1fr));gap:4px 28px;align-items:start}
+.m-rd{min-width:0}
+.m-rd pre{overflow:hidden;text-overflow:ellipsis}
+.m-rd .h{position:sticky;top:0;z-index:1;margin-bottom:2px;border-bottom:1px solid var(--line);background:#11111b;white-space:pre;color:var(--dim)}
+.m-rd .h b{font-weight:600;color:var(--text)}
+#m-log>pre{margin-bottom:6px}
 
 /* tabs, as Ghostty's native macOS tabs: a strip under the title, sharing
    its width; the one shown in the terminal's color */
@@ -329,7 +347,7 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--gold);outline-o
  <div class="term-bar"><span class="lights" aria-hidden="true"><i></i><i></i><i></i></span><h1><img id="logo" alt=""><span id="term-title">Ghostty FX</span></h1></div>
  <div class="tabs" id="tabs" role="tablist" aria-label="View"><button type="button" role="tab" class="tab" id="tab-preview" data-tab="preview" data-key="⌘1" aria-keyshortcuts="Meta+1" aria-controls="view-preview">Preview</button><button type="button" role="tab" class="tab" id="tab-meas" data-tab="meas" data-key="⌘2" aria-keyshortcuts="Meta+2" aria-controls="meas">Measurements</button><button type="button" role="tab" class="tab" id="tab-run" data-tab="run" data-key="⌘3" aria-keyshortcuts="Meta+3" aria-controls="view-run" hidden><span class="rec" aria-hidden="true"></span><span id="tab-run-t">Measuring</span></button></div>
  <div class="screen" id="view-preview" role="tabpanel" aria-labelledby="tab-preview"><canvas id="screen"></canvas><button type="button" class="motion" id="preview-motion"></button><div class="scrub"><div class="load"><div class="lbl" data-tip="Load: Mac power with effects off">LOAD<span id="load-v"></span></div><div class="slider"><input id="load" type="range" min="4" max="20" step="0.1" aria-label="What the Mac draws without the effect, in watts" data-tip="Mac power with effects off"><div id="marks"></div></div></div><div class="view"><div class="group src" id="src" role="group" aria-label="Display"></div><div class="group font" role="group" aria-label="Preview font size"><span class="ico" aria-hidden="true">FONT</span><button id="font-dn" aria-label="Smaller preview font" data-tip="Smaller preview font">−</button><button id="font-v" data-tip="Reset to Ghostty’s font size"></button><button id="font-up" aria-label="Larger preview font" data-tip="Larger preview font">+</button></div></div></div><div class="m-hold" id="m-hold" hidden>Held while measuring: it would use the GPU</div></div>
- <div class="screen" id="view-run" role="tabpanel" aria-labelledby="tab-run" hidden><div class="paused" id="paused"><div class="m-head"><b>Measuring GPU power</b><em id="m-step"></em><span id="m-left"></span></div><div class="m-pause" id="m-pause" role="status" hidden></div><div class="m-bar"><i id="m-bar" style="width:0"></i></div><pre id="m-log">The preview is held while measure runs: it would use the GPU.</pre></div></div>
+ <div class="screen" id="view-run" role="tabpanel" aria-labelledby="tab-run" hidden><div class="paused" id="paused"><div class="m-head"><b id="m-title">Measuring GPU power</b><span id="m-left"></span></div><div class="m-pause" id="m-pause" role="status" hidden></div><div class="m-bar"><i id="m-bar" style="width:0"></i></div><div class="m-sub"><em id="m-step"></em><span>keep Ghostty and its fx-measure window in front</span></div><div id="m-log"><pre>The preview is held while measure runs: it would use the GPU.</pre></div></div></div>
  <div class="meas" id="meas" role="tabpanel" aria-labelledby="tab-meas" hidden>
   <div class="m-tools">
    <div class="group" id="m-metric" role="group" aria-label="Metric"><button data-v="W"><svg class="mi" viewBox="0 0 12 12" aria-hidden="true"><path d="M7 .8 2.2 7h3.4L4.8 11.2 9.8 5H6.4z" fill="currentColor"/></svg>Watt</button><button data-v="busy"><svg class="mi" viewBox="0 0 12 12" aria-hidden="true"><path d="M1.5 9.5a4.5 4.5 0 1 1 9 0" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/><path d="M6 9.5 8.4 5.6" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>GPU %</button><button data-v="cycles"><svg class="mi" viewBox="0 0 12 12" aria-hidden="true"><path d="M.8 6c1.3-4.4 2.6-4.4 3.9 0s2.6 4.4 3.9 0 2.1-3 2.6-1.6" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>GPU cycles</button></div>
@@ -769,6 +787,61 @@ const loadScript = url => {
 const poll = () => { loadScript(DATA.state_url); loadScript(DATA.measure_url); };
 // The run as a terminal shows it: its lines, the step under way, and how
 // far along it is (the steps done, plus the time into the current one).
+// measure's lines (say in shader.py) as a table, as compare-power.py follow
+// lays them out in the scene: each reading against the round's effects off before it
+const LOG_SAMPLE = /^(\d+)\s+(.+?)\s+GPU\s+(\d+) mW\s+CPU\s+\d+ mW\s+GPU busy\s+(\d+)%\s+GPU clock\s+\d+ MHz(.*)$/;
+const LOG_QUIET = /^quiet check, effects off: GPU (\d+) mW(?:; GPU time also used by (.*))?$/;
+const LOG_SETUP = /^on (AC power|battery), (?:the )?(.+?)(?: only)?$/;
+const LOG_STRETCH = /^\d+ s to settle, then /;
+// Each display's part (with --setup both) under a heading, once the run has
+// two; in it each round as a column of its own, which sit side by side as the
+// width allows. No seconds ticking on the current step: the page holds still
+// while measuring (see .rec).
+function logRows(m, away) {
+  const esc = t => t.replace(/[&<>]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[c]);
+  // 28 + 23 columns: a round in 52ch (.m-rounds)
+  const fit = t => t.length > 28 ? t.slice(0, 27) + "…" : t.padEnd(28);
+  const where = f => `${f[2].includes("external") ? "monitors" : "built-in"} · ${f[1] === "AC power" ? "AC" : "battery"}`;
+  const secs = [];
+  let sec = null, card = null, base = null;
+  const open = label => { sec = { label, pre: [], rounds: new Map() }; secs.push(sec); card = null; base = null; };
+  const round = r => { if (!sec.rounds.has(r)) sec.rounds.set(r, []); return (card = sec.rounds.get(r)); };
+  // lines before a section's first reading (its quiet check) sit above its rounds
+  const add = row => (card ?? sec.pre).push(row);
+  for (const l of m.lines) {
+    let f;
+    // measure says where it runs at each stretch: a new section only when that changes
+    if ((f = l.match(LOG_SETUP))) {
+      if (!sec || sec.label !== where(f)) {
+        if (sec && !sec.label && !sec.rounds.size) sec.label = where(f), base = null;
+        else open(where(f));
+      }
+      continue;
+    }
+    if (!sec) open(null);
+    if ((f = l.match(LOG_SAMPLE))) {
+      const gpu = +f[3], busy = +f[4], out = !!f[5].trim();
+      if (f[2] === "off") base = gpu;
+      const delta = f[2] === "off" || base === null ? "" : (d => `${d < 0 ? "−" : "+"}${Math.abs(d).toFixed(2)} W`)(Math.round((gpu - base) / 10) / 100);
+      const line = `${esc(fit(f[2] + (out ? " (left out)" : "")))}${String(gpu).padStart(6)} mW ${delta.padStart(8)} ${String(busy).padStart(3)}%`;
+      round(f[1]).push(out ? `<span class="d">${line}</span>` : line);
+    } else if ((f = l.match(LOG_QUIET))) add(`<span class="d">quiet check: ${f[1]} mW with effects off${f[2] ? esc(", also " + f[2]) : ""}</span>`);
+    // pauses and the stretches after them: the banner says while paused, and
+    // the step left out is measured again
+    else if (LOG_STRETCH.test(l) || l === "paused: the step under way is left out") continue;
+    else if (l.trim()) add(`<span class="d w">${esc(l)}</span>`);
+  }
+  if (m.step) {
+    if (!sec) open(null);
+    round(String(m.round)).push(`<span class="now${away ? " p" : ""}">${esc(fit(m.step))}${(away ? "paused" : "measuring…").padStart(23)}</span>`);
+  }
+  const several = secs.filter(x => x.label).length > 1;
+  const cols = `${"GPU".padStart(9)} ${"vs off".padStart(8)} ${"busy".padStart(4)}`;
+  return secs.map(x => (several && x.label ? `<h3 class="m-sec">${x.label}</h3>` : "")
+    + (x.pre.length ? `<pre>${x.pre.join("\n")}</pre>` : "")
+    + (x.rounds.size ? `<div class="m-rounds">${[...x.rounds].map(([r, rows]) =>
+      `<section class="m-rd${rows === card ? " cur" : ""}"><div class="h" aria-hidden="true"><b>${`round ${r}`.padEnd(28)}</b>${cols}</div><pre>${rows.join("\n")}</pre></section>`).join("")}</div>` : "")).join("");
+}
 window.ghosttyFxMeasure = m => {
   runMeasuring = !!m.running && Date.now() / 1000 - (m.updated ?? 0) < 90;
   setMeasuring();
@@ -789,15 +862,25 @@ window.ghosttyFxMeasure = m => {
   const share = m.total ? Math.min(1, m.done / m.total) : 0;
   // each step also takes a moment to switch, as the terminal's status line counts
   const left = m.total ? (m.total - m.done) * (m.per + 1.5) - into : 0;
-  put("m-step", "textContent", m.step ? `round ${m.round}/${m.rounds} · ${m.step} · ${m.done + 1} of ${m.total}` : "");
+  put("m-step", "textContent", m.step ? `round ${m.round}/${m.rounds} · ${m.done + 1} of ${m.total} · ${m.step}`
+    : m.done ? `${m.done} of ${m.total} done` : "starting");
+  // where it runs, from measure's line about it (the scene's pane shows it so too)
+  let where = "";
+  for (const l of m.lines) { const f = l.match(LOG_SETUP); if (f) where = ` · ${f[2].includes("external") ? "monitors" : "built-in"} · ${f[1] === "AC power" ? "AC" : "battery"}`; }
+  put("m-title", "textContent", "Measuring GPU power" + where);
   // and when it ends, at this pace (not while paused: that moves it)
   const end = new Date((now + left) * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
   put("m-left", "textContent", m.total ? `about ${fmtM(Math.max(1, left / 60))} left` + (away ? "" : ` · done around ${end}`) : "");
   const bar = $("m-bar"), width = (share * 100).toFixed(1) + "%";
   if (bar.style.width !== width) bar.style.width = width;
-  const esc = t => t.replace(/[&<>]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[c]);
-  put("m-log", "innerHTML", m.lines.slice(-60).map(l => esc(plain(l))).join("\n")
-    + (m.step ? `\n<span class="now">${m.round}  ${esc(m.step.padEnd(28))} measuring…</span>` : ""));
+  const log = $("m-log"), html = logRows(m, away);
+  if (log._innerHTML !== html) {
+    log.innerHTML = log._innerHTML = html;
+    // the latest reading (or the step under way) in view, at the bottom:
+    // with the rounds side by side, the log's own end can be an earlier round's
+    const last = log.querySelector(".now") ?? log.querySelector(".cur pre") ?? log.lastElementChild;
+    if (last) log.scrollTop += last.getBoundingClientRect().bottom - log.getBoundingClientRect().bottom + 4;
+  }
 };
 $("ver").hidden = !DATA.effects.some(e => e.kind === "modified");
 // the version switch applies at once (with the preset previewed, if another),

@@ -343,54 +343,129 @@ def open_scene():
     return window, back
 
 
+# measure's lines (see say in shader.py), as follow and the FX page sort them
+LOG_SAMPLE = re.compile(
+    r"^(\d+)\s+(.+?)\s+GPU\s+(\d+) mW\s+CPU\s+\d+ mW\s+GPU busy\s+(\d+)%\s+GPU clock\s+\d+ MHz(.*)$")
+LOG_QUIET = re.compile(r"^quiet check, effects off: GPU (\d+) mW(?:; GPU time also used by (.*))?$")
+LOG_SETUP = re.compile(r"^on (AC power|battery), (?:the )?(.+?)(?: only)?$")
+LOG_STRETCH = re.compile(r"^\d+ s to settle, then ")
+LOG_PAUSE = "paused: the step under way is left out"
+
+
 def progress_view(m, width, height, now):
-    """The run's progress (fx-measure.js, as the FX page reads it) laid out for
-    a terminal pane: its latest lines over a bar, the step under way and the
-    time left, with when it ends at that pace; while paused, why."""
+    """The run's progress (fx-measure.js, as the FX page reads it) as a small
+    dashboard for a terminal pane: a title line, its readings as a table (each
+    against the round's effects-off reading before it), the step under way,
+    and at the foot a bar, where the run is, the time left and when it ends at
+    that pace; while paused, why, in place of where it is."""
     def minutes(v):
         v = round(v)
         return f"{v} min" if v < 60 else f"{v // 60}:{v % 60:02d} h"
 
-    def short(line):
-        # measure's sample lines, compact: round, step, GPU power and busy
-        found = re.match(
-            r"^(\d+)\s+(.+?)\s+GPU\s+(\d+) mW\s+CPU\s+\d+ mW\s+GPU busy\s+(\d+)%"
-            r"\s+GPU clock\s+\d+ MHz(.*)$", line)
-        if not found:
-            return line
-        note = "  (left out)" if found[5].strip() else ""
-        return f"{found[1]} {found[2]:26} {int(found[3]):5} mW {int(found[4]):3}%{note}"
+    def fit(text, room):
+        return text if len(text) <= room else text[: max(0, room - 1)] + "…"
 
-    dim, green, gold, off = "\033[38;5;245m", "\033[38;2;166;227;161m", "\033[38;2;249;226;175m", "\033[0m"
+    def spread(left, right, room):
+        """left and right on one line of room cells; left gives way first."""
+        if len(left) + 2 + len(right) > room:
+            left = fit(left, max(0, room - 2 - len(right)))
+        return left, " " * max(1, room - len(left) - len(right)), right
+
+    bold, dim, green, gold, red, off = (
+        "\033[1m", "\033[38;5;245m", "\033[38;2;166;227;161m", "\033[38;2;249;226;175m",
+        "\033[38;2;243;139;168m", "\033[0m")
     track = "\033[38;2;69;71;90m"
     running = bool(m.get("running")) and now - (m.get("updated") or 0) < 90
     away = m.get("paused") if running else None
     step, per, total, done = m.get("step"), m.get("per") or 25, m.get("total") or 0, m.get("done") or 0
     into = min(now - (m.get("step_started") or now), per) if step and not away else 0
+    # an earlier run's lines stay in the file until the next starts: not shown
+    lines = m.get("lines", []) if running else []
+
+    # the title: what runs where, and the one rule while it does
+    def setup(found):
+        return ["monitors" if "external" in found[2] else "built-in", "AC" if found[1] == "AC power" else "battery"]
+
+    setups = [setup(f) for line in lines if (f := LOG_SETUP.match(line))]
+    where = setups[-1] if setups else []
+    title = " · ".join(["GPU power", *where]) if running else "GPU power · waiting for the run"
+    hint = "keep Ghostty and fx-measure in front" if running else ""
+    if len(title) + 2 + len(hint) > width:
+        hint = "keep in front" if running and len(title) + 15 <= width else ""
+    a, gap, b = spread(title, hint, width)
+    head = [f"{bold}{green if running else dim}{a}{off}{gap}{dim}{b}{off}", f"{track}{'─' * width}{off}"]
+
+    # the readings: round, step, GPU, against effects off, busy
+    wide = width >= 52
+    num = 23 if wide else 9  # the columns right of the step
+    name = max(8, width - 4 - num)
+
+    def row(rnd, label, rest, color=""):
+        return f"{color}{rnd:>2}  {fit(label, name):<{name}}{rest}{off if color else ''}"
+
+    def rule(label):
+        """a run's part on one display, as a labeled rule (with --setup both)"""
+        label = fit(label, width - 6)
+        return f"{track}── {off}{label}{track} {'─' * max(0, width - 4 - len(label))}{off}"
+
+    # with both displays, each one's readings under a rule naming it
+    body, base, shown = [], None, None
+    several = len({tuple(w) for w in setups}) > 1
+    for line in lines:
+        if (found := LOG_SETUP.match(line)) and setup(found) != shown:
+            # measure says where it runs at each stretch: a new rule only when that changes
+            shown = setup(found)
+            if several:
+                body.append(rule(" · ".join(shown)))
+            base = None
+            continue
+        if found := LOG_SAMPLE.match(line):
+            rnd, label, gpu, busy, note = found[1], found[2], int(found[3]), int(found[4]), found[5].strip()
+            if label == "off":
+                base = gpu
+            delta = "" if label == "off" or base is None else f"{round((gpu - base) / 1000, 2) + 0.0:+.2f} W"  # + 0.0: no -0.00
+            rest = f"{gpu:>6} mW" + (f" {delta:>8} {busy:>3}%" if wide else "")
+            body.append(row(rnd, label + (" (left out)" if note else ""), rest, dim if note else ""))
+        elif found := LOG_QUIET.match(line):
+            apps = f", also {found[2]}" if found[2] else ""
+            body.append(f"{dim}{fit(f'    quiet check: {found[1]} mW with effects off{apps}', width)}{off}")
+        elif LOG_STRETCH.match(line) or line == LOG_PAUSE or LOG_SETUP.match(line):
+            # pauses and the stretches after them: the foot says while paused,
+            # and the step left out is measured again
+            continue
+        else:
+            body += [f"{dim}{w}{off}" for w in textwrap.wrap(line, width, subsequent_indent="  ")]
+    if step and running:
+        state = "paused" if away else (f"measuring {int(into):>2}/{per:g} s" if wide else f"{int(into):>2}/{per:g} s")
+        body.append(row(m.get("round") or "", step, f"{state:>{num}}", gold if away else green))
+    if step and running or any(LOG_SAMPLE.match(l) for l in lines):
+        cols = f"{'GPU':>9}" + (f" {'vs off':>8} {'busy':>4}" if wide else "")
+        assert len(cols) == num
+        head.append(dim + row("", "step", cols) + off)
+
+    # the foot: bar, then where the run is and the time left, on one line
     foot = []
     if running and total:
-        share = min(1.0, (done + into / per) / total)
-        filled = round(width * share)
-        foot.append(f"{green}{'█' * filled}{track}{'█' * (width - filled)}{off}")
-        if step:
-            foot.append(f"round {m.get('round')}/{m.get('rounds')} · {step} · {done + 1} of {total}")
+        # a thin line, as a cell's full block leaves the taller rows' gaps
+        share = min(1.0, done / total)
+        pct = f" {share * 100:.0f}%"
+        filled = round((width - len(pct)) * share)
+        foot.append(f"{green}{'━' * filled}{track}{'━' * (width - len(pct) - filled)}{off}{dim}{pct}{off}")
         left = (total - done) * (per + 1.5) - into
         end = time.strftime("%H:%M", time.localtime(now + left))
-        foot.append(f"about {minutes(max(1, left / 60))} left" + ("" if away else f" · done around {end}"))
+        rest = f"{minutes(max(1, left / 60))} left" + ("" if away else f" · ends {end}")
         if away:
-            foot.append(f"{gold}Paused: {away}.{off}")
+            where_now = f"‖ paused: {away}"
+        else:
+            where_now = f"round {m.get('round')}/{m.get('rounds')} · {done + 1}/{total}" if step else "starting"
+        a, gap, b = spread(where_now, rest, width)
+        foot.append(f"{gold if away else ''}{a}{off}{gap}{b}")
     elif running:
-        foot.append("Measuring GPU power: starting")
-    else:
-        foot.append(f"{dim}No run measuring.{off}")
-    wrap = lambda t: textwrap.wrap(t, width, subsequent_indent="  ") or [""]
-    foot = [w for f in foot for w in ([f] if f.startswith("\033") else wrap(f))]
-    body = [w for line in m.get("lines", []) for w in wrap(short(line))]
-    if step and running and not away:
-        body.append(f"{green}{m.get('round')} {step:26} measuring…{off}")
-    room = max(0, height - len(foot) - 1)
+        foot.append(f"{dim}starting{off}")
+
+    room = max(0, height - len(head) - len(foot) - (1 if foot else 0))
     body = body[-room:] if room else []
-    return [""] * (room - len(body)) + body + [""] + foot
+    return head + body + [""] * (room - len(body)) + ([f"{track}{'─' * width}{off}"] if foot else []) + foot
 
 
 def follow():
