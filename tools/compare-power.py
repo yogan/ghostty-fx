@@ -320,7 +320,7 @@ def tmux(*args):
 
 def open_scene():
     """A tmux window of its own, with fixed content: nvim on the scene's code
-    (read-only, the cursor on a fixed line), and beside it the output of a
+    (read-only, the cursor on the p of `def parse`), and beside it the output of a
     run, a test and a results table. Returns it and the window to go back to."""
     if not os.environ.get("TMUX"):
         raise ValueError("run inside tmux: the run opens its own window there (or pass --no-scene)")
@@ -328,7 +328,7 @@ def open_scene():
     hold = lambda name: f"sh -c 'cat {shlex.quote(str(SCENE / name))}; exec tail -f /dev/null'"
     editor = tmux(
         "new-window", "-d", "-P", "-F", "#{pane_id}", "-n", "fx-measure", "-c", str(SCENE),
-        "nvim -R -n -i NONE +32 scene.py",
+        "nvim -R -n -i NONE '+call cursor(20, 5)' scene.py",
     )
     window = tmux("display", "-p", "-t", editor, "#{window_id}")
     right = tmux("split-window", "-d", "-h", "-l", "45%", "-P", "-F", "#{pane_id}", "-t", editor, hold("output.txt"))
