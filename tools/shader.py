@@ -1013,9 +1013,11 @@ def variant(spec):
 
 
 # what measure --power accepts as a quiet Mac, with effects off: GPU power in mW
-# (a quiet run: about 400 mW with one external monitor), and the GPU time of
-# any app besides Ghostty and WindowServer, in ms per second
-QUIET_GPU = 1500
+# per display, about twice what a run reads there with effects off (with the
+# monitors 500 to 680 mW, on the built-in display at 120 Hz 900 to 1250 mW, in
+# the runs of December 2026), and the GPU time of any app besides Ghostty and
+# WindowServer, in ms per second
+QUIET_GPU = {"external": 1500, "builtin": 2500}
 QUIET_APP_GPU = 20.0
 
 
@@ -1392,6 +1394,7 @@ def measure(args):
             time.sleep(max(args.settle, 3.0))  # the FX page looks every 2 s
             # three tries, a few seconds apart: a passing spike (a notification,
             # a window settling) does not stop the run
+            limit = QUIET_GPU[getattr(args, "display", None) or displays()]
             for attempt in range(3):
                 level, loud = quiet()
                 apps = ", ".join(f"{name} ({ms:.0f} ms/s)" for ms, name in loud[:5])
@@ -1399,13 +1402,13 @@ def measure(args):
                     f"quiet check, effects off: GPU {level:.0f} mW"
                     + (f"; GPU time also used by {apps}" if apps else "")
                 )
-                if level <= QUIET_GPU and not loud:
+                if level <= limit and not loud:
                     break
                 if attempt < 2:
                     time.sleep(5)
             else:
                 raise SystemExit(
-                    f"not quiet enough to measure (GPU over {QUIET_GPU} mW with effects off, or another app "
+                    f"not quiet enough to measure (GPU over {limit} mW with effects off, or another app "
                     f"using over {QUIET_APP_GPU:g} ms/s of GPU time): close what draws. Windows behind "
                     "Ghostty count too, as its translucent window makes WindowServer redo the blur for "
                     "each of their frames: a video, an animated page, a page with a live preview "
