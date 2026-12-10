@@ -126,7 +126,7 @@ h1 img{width:16px;height:16px;flex:none}h1 span{min-width:0;overflow:hidden;text
 .paused .m-head b{color:var(--green);font-weight:600}
 .paused .m-head span{margin-left:auto;color:var(--dim)}
 .paused .m-bar{height:4px;border-radius:2px;background:rgba(255,255,255,.08);overflow:hidden}
-.paused .m-bar i{display:block;height:100%;background:var(--green);border-radius:2px;transition:width .5s linear}
+.paused .m-bar i{display:block;height:100%;background:var(--green);border-radius:2px}
 .paused pre{margin:0;flex:1;overflow:hidden;display:flex;flex-direction:column;justify-content:flex-end;white-space:pre;color:#bac2de;font:inherit}
 .paused pre .now{color:var(--gold)}
 
@@ -141,16 +141,17 @@ h1 img{width:16px;height:16px;flex:none}h1 span{min-width:0;overflow:hidden;text
 .tab[aria-selected=true]{color:#fff;font-weight:500;background:rgba(255,255,255,.13);border-color:rgba(255,255,255,.2);box-shadow:0 1px 2px rgba(0,0,0,.35)}
 .tab[aria-selected=true]::after{color:rgba(255,255,255,.75)}
 @media (hover:hover){.tab:hover:not([aria-selected=true]){background:rgba(255,255,255,.05);color:rgba(205,214,244,.7)}}
-.tab .rec{display:none;width:7px;height:7px;border-radius:50%;background:var(--green);animation:rec 1.4s ease-in-out infinite}
-/* the third tab, while a measurement runs: a pulsing dot, steady and gold while it waits */
+/* the third tab, while a measurement runs: a dot, gold while it waits. Nothing on
+   the page moves while measuring: under Ghostty's translucent window the browser
+   keeps drawing, and each frame makes WindowServer redo the blur, which the run's
+   quiet check reads as GPU power with effects off */
+.tab .rec{display:none;width:7px;height:7px;border-radius:50%;background:var(--green)}
 #tab-run .rec{display:block}.tab[hidden]{display:none}
-.tab.away .rec{animation:none;background:var(--gold)}
+.tab.away .rec{background:var(--gold)}
 /* the preview, held while measuring: a note in its middle */
 .m-hold{position:absolute;left:50%;top:50%;z-index:2;transform:translate(-50%,-50%);padding:8px 14px;border-radius:999px;border:1px solid var(--line);background:rgba(17,17,27,.8);color:var(--dim);font:12px var(--mono);white-space:nowrap}
 .m-hold[hidden]{display:none}
 .paused .m-pause{color:var(--gold)}.paused .m-pause[hidden]{display:none}
-@keyframes rec{50%{opacity:.3}}
-@media (prefers-reduced-motion:reduce){.tab .rec{animation:none}}
 .screen[hidden],.meas[hidden]{display:none}
 .vh{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 
@@ -777,22 +778,26 @@ window.ghosttyFxMeasure = m => {
   // characters the page's fonts lack: left out
   const plain = t => t.replace(/[\u{E000}-\u{F8FF}\u{F0000}-\u{10FFFF}]/gu, "").replace(/  +/g, " ");
   const away = m.paused ? plain(m.paused) : null;
-  $("tab-run-t").textContent = away ? "Paused" : "Measuring";
+  // only what changed is touched: every repaint costs while measuring (see .rec)
+  const put = (id, key, v) => { const el = $(id); if (el["_" + key] !== v) el[key] = el["_" + key] = v; };
+  put("tab-run-t", "textContent", away ? "Paused" : "Measuring");
   $("tab-run").classList.toggle("away", !!away);
-  $("m-pause").hidden = !away;
-  $("m-pause").textContent = away ? `Paused: ${away}. Back in Ghostty’s fx-measure window, it continues.` : "";
+  put("m-pause", "hidden", !away);
+  put("m-pause", "textContent", away ? `Paused: ${away}. Back in Ghostty’s fx-measure window, it continues.` : "");
   const now = Date.now() / 1000, into = m.step && !away ? Math.min(now - m.step_started, m.per) : 0;
-  const share = m.total ? Math.min(1, (m.done + into / m.per) / m.total) : 0;
+  // the bar moves a step at a time, not with the time into one
+  const share = m.total ? Math.min(1, m.done / m.total) : 0;
   // each step also takes a moment to switch, as the terminal's status line counts
   const left = m.total ? (m.total - m.done) * (m.per + 1.5) - into : 0;
-  $("m-step").textContent = m.step ? `round ${m.round}/${m.rounds} · ${m.step} · ${m.done + 1} of ${m.total}` : "";
+  put("m-step", "textContent", m.step ? `round ${m.round}/${m.rounds} · ${m.step} · ${m.done + 1} of ${m.total}` : "");
   // and when it ends, at this pace (not while paused: that moves it)
   const end = new Date((now + left) * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
-  $("m-left").textContent = m.total ? `about ${fmtM(Math.max(1, left / 60))} left` + (away ? "" : ` · done around ${end}`) : "";
-  $("m-bar").style.width = (share * 100).toFixed(1) + "%";
+  put("m-left", "textContent", m.total ? `about ${fmtM(Math.max(1, left / 60))} left` + (away ? "" : ` · done around ${end}`) : "");
+  const bar = $("m-bar"), width = (share * 100).toFixed(1) + "%";
+  if (bar.style.width !== width) bar.style.width = width;
   const esc = t => t.replace(/[&<>]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[c]);
-  $("m-log").innerHTML = m.lines.slice(-60).map(l => esc(plain(l))).join("\n")
-    + (m.step ? `\n<span class="now">${m.round}  ${esc(m.step.padEnd(28))} measuring…</span>` : "");
+  put("m-log", "innerHTML", m.lines.slice(-60).map(l => esc(plain(l))).join("\n")
+    + (m.step ? `\n<span class="now">${m.round}  ${esc(m.step.padEnd(28))} measuring…</span>` : ""));
 };
 $("ver").hidden = !DATA.effects.some(e => e.kind === "modified");
 // the version switch applies at once (with the preset previewed, if another),

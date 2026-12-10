@@ -1390,17 +1390,26 @@ def measure(args):
         if args.power and args.quiet_check:
             subprocess.run(as_user + fx + ["off"], check=True, capture_output=True)
             time.sleep(max(args.settle, 3.0))  # the FX page looks every 2 s
-            level, loud = quiet()
-            apps = ", ".join(f"{name} ({ms:.0f} ms/s)" for ms, name in loud[:5])
-            say(
-                f"quiet check, effects off: GPU {level:.0f} mW"
-                + (f"; GPU time also used by {apps}" if apps else "")
-            )
-            if level > QUIET_GPU or loud:
+            # three tries, a few seconds apart: a passing spike (a notification,
+            # a window settling) does not stop the run
+            for attempt in range(3):
+                level, loud = quiet()
+                apps = ", ".join(f"{name} ({ms:.0f} ms/s)" for ms, name in loud[:5])
+                say(
+                    f"quiet check, effects off: GPU {level:.0f} mW"
+                    + (f"; GPU time also used by {apps}" if apps else "")
+                )
+                if level <= QUIET_GPU and not loud:
+                    break
+                if attempt < 2:
+                    time.sleep(5)
+            else:
                 raise SystemExit(
                     f"not quiet enough to measure (GPU over {QUIET_GPU} mW with effects off, or another app "
-                    f"using over {QUIET_APP_GPU:g} ms/s of GPU time): close what draws, such as a page with a "
-                    "live preview, or pass --no-quiet-check"
+                    f"using over {QUIET_APP_GPU:g} ms/s of GPU time): close what draws. Windows behind "
+                    "Ghostty count too, as its translucent window makes WindowServer redo the blur for "
+                    "each of their frames: a video, an animated page, a page with a live preview "
+                    "(the FX page holds still while measuring once reloaded), or pass --no-quiet-check"
                 )
         source, topology = power_source(), displays()
         # the display Ghostty's windows are on, where several are active: the
