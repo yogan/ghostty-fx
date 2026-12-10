@@ -165,10 +165,43 @@ def font_size():
     return float(size[-1]) if size else 13.0
 
 
+# The keys hammerspoon/ghostty_fx.lua presses for a window's screen (fitFont):
+# the Ghostty config binds each to set_font_size with that screen's size.
+FONT_KEYS = {"builtin": "f17", "external": "f18"}
+
+
+def display_font_sizes():
+    """The font size Ghostty's windows get on each display, in points: the
+    built-in (Retina) display's and the external monitors' (1x), from the
+    config's keybinds for FONT_KEYS, else its font-size (as without Hammerspoon)."""
+    config = ghostty_config()
+    sizes = {}
+    for display, key in FONT_KEYS.items():
+        found = re.findall(
+            rf"^\s*keybind\s*=\s*{key}=set_font_size:([0-9.]+)", config, re.M
+        )
+        sizes[display] = float(found[-1]) if found else font_size()
+    return sizes
+
+
+# Font size steps (Cmd +/-, a point each) pixelScale() must still tell right
+# from each display's size: a smaller one on Retina, a larger one on a monitor.
+SCALE_SPARE_PT = 2
+
+
+def scale_of(cursor_height, reference):
+    """What pixelScale() makes of a cursor that tall, against CURSOR_HEIGHT_1X."""
+    return max(1, math.floor(cursor_height / reference + 0.5))
+
+
 def scale_mismatches():
     """Every shader with pixelScale() has the same one, and its CURSOR_HEIGHT_1X
-    is the cursor's height at config's font-size (1.32 em, the default font's)."""
-    want = round(1.32 * font_size(), 1)
+    tells the displays apart by the cursor's height (1.32 em, the default
+    font's) at the size Ghostty's windows get there: 1 on a monitor, 2 on
+    Retina, also SCALE_SPARE_PT steps larger on the one and smaller on the other."""
+    sizes = display_font_sizes()
+    monitor = 1.32 * (sizes["external"] + SCALE_SPARE_PT)
+    retina = 1.32 * (sizes["builtin"] - SCALE_SPARE_PT) * 2
     pattern = re.compile(
         r"^const float CURSOR_HEIGHT_1X = [0-9.]+;\nfloat pixelScale\(\) \{\n.*?^\}\n",
         re.M | re.S,
@@ -184,8 +217,10 @@ def scale_mismatches():
             continue
         copies.setdefault(found[0], []).append(path.name)
         height = float(re.search(r"= ([0-9.]+);", found[0])[1])
-        if height != want:
-            yield f"{path.name}: CURSOR_HEIGHT_1X = {height}, but config's font-size gives {want}"
+        if scale_of(monitor, height) != 1 or scale_of(retina, height) != 2:
+            yield (f"{path.name}: CURSOR_HEIGHT_1X = {height} does not tell a monitor at "
+                   f"{sizes['external']:g} pt from Retina at {sizes['builtin']:g} pt, "
+                   f"with {SCALE_SPARE_PT} pt to spare")
     if len(copies) > 1:
         yield "pixelScale() differs between " + " and ".join(
             ", ".join(names) for names in copies.values()
@@ -736,7 +771,7 @@ def page(args):
                 re.M,
             ).group(1)
         ),
-        font_pt=font_size(),
+        font_pt=display_font_sizes(),
         cursor=cursor_config(),
         current=current_preset(),
         # what ghostty-fx last did, for the page to follow (a script it loads)

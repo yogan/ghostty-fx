@@ -294,13 +294,15 @@ if front then front:focus() end
 print("ok")"""
 
 
-# Before measuring on a display: the window Ghostty has in front at the
-# config's font size (Cmd+0) and maximized, so a run sees the same grid.
+# Before measuring on a display: the window Ghostty has in front at that
+# display's font size (fitFont in hammerspoon/ghostty_fx.lua: the size the
+# Ghostty config binds for a Retina or a 1x screen, see display_font_sizes()
+# in shader.py) and maximized, so a run sees the same grid.
 HS_FIT = """local app = hs.application.get("com.mitchellh.ghostty")
 local w = app:focusedWindow() or app:mainWindow()
 assert(w, "no Ghostty window")
 w:focus()
-hs.eventtap.keyStroke({"cmd"}, "0", 0, app)
+require("ghostty_fx").fitFont(w)
 w:maximize(0)
 print("ok")"""
 # One font size step in the window in front: "=" larger, "-" smaller.
@@ -407,7 +409,7 @@ def client_grid():
 
 
 def restore_font(saved):
-    """Cmd+0 set the config's font size for the run: step it back until the
+    """The run set each display's font size (HS_FIT): step it back until the
     terminal has the width in cells it had before."""
     want = int(saved.split("x")[0])
     last = None
@@ -640,7 +642,7 @@ def run(args, cases, wanted=None):
             layout_path.write_text(hammerspoon(HS_SAVE) + "\n")
         layout = layout_path.read_text().strip()
         if args.scene and any(remaining.values()):
-            # the font size before Cmd+0, kept from the first start of a resumed run
+            # the font size before HS_FIT, kept from the first start of a resumed run
             grid_path = state / "font-grid.txt"
             if not grid_path.exists():
                 grid_path.write_text(client_grid() + "\n")

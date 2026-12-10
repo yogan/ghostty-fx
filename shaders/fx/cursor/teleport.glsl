@@ -14,9 +14,11 @@ const float STRENGTH = 0.9;
 
 // Screen pixels per point: 1 on a 1x monitor, 2 on Retina, so that sizes in
 // pixels (given for 1x) look the same on both. Ghostty does not say; the
-// cursor does, keeping the font's height: 1.32 em, 26.4 pixels at 1x for
-// font-size 20 (an underline, from its width: 0.6 em). Rounded, so the font a
-// step larger or smaller changes nothing; 2 while the cursor gives no size.
+// cursor does, keeping the font's height (1.32 em; an underline's from its
+// width, 0.6 em), against a reference between the sizes Ghostty's windows get
+// on each display: 29 pixels on a monitor at 22 pt, 45 on Retina at 17 pt (see
+// Font size per display in fx/README.md). Rounded, so a few steps larger or
+// smaller change nothing; 2 while the cursor gives no size.
 const float CURSOR_HEIGHT_1X = 26.4;
 float pixelScale() {
     // by the rectangle's shape: wider than tall is an underline (the style

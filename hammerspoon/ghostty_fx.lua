@@ -186,10 +186,67 @@ M.fxWindowFilter:subscribe({
     hs.window.filter.windowMoved, hs.window.filter.windowCreated, hs.window.filter.windowDestroyed,
     hs.window.filter.windowMinimized, hs.window.filter.windowUnminimized,
 }, function() M.fxDisplayDelay:start() end)
+local GHOSTTY = "com.mitchellh.ghostty"
+
+-- Font size by screen: a size that reads well on a 1x monitor looks large on
+-- a Retina screen, and Ghostty keeps one size per window. The Ghostty config
+-- binds F17 to the size for Retina (2x) screens and F18 to the one for 1x
+-- screens (set_font_size; see the comment there). A window gets its
+-- screen's size when it opens, when it lands on another screen (dragged
+-- there, or a screen comes or goes) and on Cmd+0 (below), which in Ghostty
+-- alone resets to font-size; Cmd +/- in between stay. When this loads, it
+-- only notes where the windows are, so a reload keeps their sizes. Measuring
+-- (tools/compare-power.py) uses fitFont too.
+local function fxFontKey(screen)
+    local m = screen and screen:currentMode()
+    return (m and m.scale >= 2) and "f17" or "f18"
+end
+-- The size for w's screen, in w, which must be the window in front.
+function M.fitFont(w)
+    local app = hs.application.get(GHOSTTY)
+    if app and w then hs.eventtap.keyStroke({}, fxFontKey(w:screen()), 0, app) end
+end
+-- The screen each window last got its size for, by window id.
+local fxFontScreens = {}
+-- The windows on another screen than they got their size for (or new), in
+-- turn: each brought to front for its key, then the window in front before.
+local function fxFontCheck(noteOnly)
+    local app = hs.application.get(GHOSTTY)
+    local todo = {}
+    for _, w in ipairs(app and app:allWindows() or {}) do
+        local s = w:isStandard() and not w:isMinimized() and w:screen()
+        if s and fxFontScreens[w:id()] ~= s:id() then
+            fxFontScreens[w:id()] = s:id()
+            if not noteOnly then table.insert(todo, w) end
+        end
+    end
+    if #todo == 0 then return end
+    local before, i = hs.window.focusedWindow(), 0
+    local function step()
+        i = i + 1
+        local w = todo[i]
+        if not w then
+            if before and before ~= hs.window.focusedWindow() then before:focus() end
+            return
+        end
+        w:focus()
+        M.fxFontTimer = hs.timer.doAfter(0.15, function()
+            M.fitFont(w)
+            M.fxFontTimer = hs.timer.doAfter(0.1, step)
+        end)
+    end
+    step()
+end
+fxFontCheck(true)
+M.fxFontDelay = hs.timer.delayed.new(0.6, function() fxFontCheck(false) end)
+M.fxFontScreenWatcher = hs.screen.watcher.new(function() M.fxFontDelay:start() end):start()
+M.fxWindowFilter:subscribe({ hs.window.filter.windowMoved, hs.window.filter.windowCreated },
+    function() M.fxFontDelay:start() end)
+
 -- The hotkeys are live only while Ghostty is frontmost; elsewhere the keys go
 -- to the focused app as usual. (Ghostty itself cannot bind a key to a script.)
-local GHOSTTY = "com.mitchellh.ghostty"
 local fxKeys = {
+    hs.hotkey.new({ "cmd" }, "0", function() M.fitFont(hs.window.focusedWindow()) end),
     hs.hotkey.new({ "ctrl", "shift", "cmd" }, "right", function() ghosttyFx("next") end),
     hs.hotkey.new({ "ctrl", "shift", "cmd" }, "left", function() ghosttyFx("prev") end),
     hs.hotkey.new({ "ctrl", "shift", "cmd" }, "up", function() ghosttyFx("toggle") end),

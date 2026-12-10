@@ -1163,8 +1163,13 @@ const C = Object.fromEntries(Object.entries({
 // so the font keeps its size when the display changes, and Ghostty's size
 // shows as large as there.
 const WINDOW = [1512, 982 - 37 - 28];
-const FONT_PT = DATA.font_pt, FONT_MIN = 8, FONT_MAX = 36;
-let fontPt = Math.min(FONT_MAX, Math.max(FONT_MIN, +localStorage.getItem("ghostty-fx-font-pt") || FONT_PT));
+// Ghostty's font size on each display: the size a window gets there (the
+// config's keybinds Hammerspoon presses, see display_font_sizes() in
+// shader.py); − and + change the preview's for the display shown, kept per display.
+const FONT_PTS = DATA.font_pt, FONT_MIN = 8, FONT_MAX = 36;
+const fontStore = () => "ghostty-fx-font-pt-" + run.display;
+const fontHome = () => FONT_PTS[run.display] ?? FONT_PTS.external;
+const fontPt = () => Math.min(FONT_MAX, Math.max(FONT_MIN, +localStorage.getItem(fontStore()) || fontHome()));
 const text2d = document.createElement("canvas");
 let ctx;
 let W, H, RH, CW, COLS, ROWS, CURSOR_H, FONT, OX, OY;
@@ -1179,13 +1184,14 @@ function layout(cssW, cssH) {
   W = Math.max(1, Math.round(cssW * k)); H = Math.max(1, Math.round(cssH * k));
   if (text2d.width !== W) text2d.width = W;
   if (text2d.height !== H) text2d.height = H;
-  FONT = `${(fontPt * pt).toFixed(1)}px "JetBrainsMono Nerd Font", "JetBrains Mono", Menlo, monospace`;
+  $("font-v").textContent = fontPt() + " pt";
+  FONT = `${(fontPt() * pt).toFixed(1)}px "JetBrainsMono Nerd Font", "JetBrains Mono", Menlo, monospace`;
   ctx.font = FONT;
   // whole pixels per cell, as Ghostty: the grid starts at its padding (2 pt),
   // and what is left over stays at the right and bottom; the row is the
   // cursor's (the font's) height 8% taller, rounded as the shaders round it
   // to find the rows, so they find them on the page as in Ghostty
-  CURSOR_H = Math.max(2, Math.round(1.32 * fontPt * pt)); RH = Math.floor(CURSOR_H * 1.08 + 0.5);
+  CURSOR_H = Math.max(2, Math.round(1.32 * fontPt() * pt)); RH = Math.floor(CURSOR_H * 1.08 + 0.5);
   // (scaled, a cell keeps its share of a pixel, so the columns come out as there, alike on both displays)
   CW = ctx.measureText("M").width;
   OX = OY = Math.max(1, Math.round(2 * pt));
@@ -2007,7 +2013,7 @@ function sceneChanged() { resetRaster(); animate(); }
 function fit() {
   needsFit = false;
   const box = screen.parentElement.getBoundingClientRect();
-  const key = [box.width, box.height, fontPt, pixelScale()].join(":");
+  const key = [box.width, box.height, fontPt(), pixelScale()].join(":");
   if (key !== layoutKey) {
     layoutKey = key;
     const oldW = W, oldH = H;
@@ -2025,15 +2031,12 @@ function fit() {
 }
 refit = () => { needsFit = true; animate(); };
 const font = pt => {
-  fontPt = Math.min(FONT_MAX, Math.max(FONT_MIN, pt));
-  localStorage.setItem("ghostty-fx-font-pt", fontPt);
-  $("font-v").textContent = fontPt + " pt";
+  localStorage.setItem(fontStore(), Math.min(FONT_MAX, Math.max(FONT_MIN, pt)));
   refit();
 };
-$("font-dn").onclick = () => font(fontPt - 1);
-$("font-up").onclick = () => font(fontPt + 1);
-$("font-v").onclick = () => font(FONT_PT);
-$("font-v").textContent = fontPt + " pt";
+$("font-dn").onclick = () => font(fontPt() - 1);
+$("font-up").onclick = () => font(fontPt() + 1);
+$("font-v").onclick = () => { localStorage.removeItem(fontStore()); refit(); };
 function syncMotion() {
   const action = still() ? "Resume" : "Pause";
   $("preview-motion").innerHTML = still()

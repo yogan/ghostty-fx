@@ -78,6 +78,18 @@ require("ghostty_fx")
 
 The module finds `bin/ghostty-fx` in its own checkout.
 
+It also gives each Ghostty window the font size of its screen (when it opens,
+lands on another screen, and on Cmd+0), for which the Ghostty config needs two
+keybinds, the sizes being yours to pick:
+
+```
+keybind = f17=set_font_size:17
+keybind = f18=set_font_size:22
+```
+
+F17 is for Retina (2x) screens, F18 for 1x ones; without them nothing changes.
+See [Font size per display](shaders/fx/README.md#font-size-per-display).
+
 ## Use
 
 While Ghostty is frontmost, with Hammerspoon:
