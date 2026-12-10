@@ -1892,6 +1892,20 @@ const SCENES = {
   },
 };
 
+// Box drawing as Ghostty draws it, not from the font: thin lines through the
+// whole cell, so a tmux pane border runs on unbroken across the taller rows.
+// Its arms, up, down, left, right (rounded corners square); a light line a pixel per point thick.
+const BOX = { "│": "UD", "─": "LR", "├": "UDR", "┤": "UDL", "┬": "LRD", "┴": "LRU", "┼": "UDLR", "┌": "RD", "┐": "LD", "└": "RU", "┘": "LU", "╭": "RD", "╮": "LD", "╰": "RU", "╯": "LU" };
+function box(r, c, arms, color) {
+  const x0 = Math.round(OX + c * CW), x1 = Math.round(OX + (c + 1) * CW), y0 = OY + r * RH, y1 = y0 + RH, t = PX;
+  const mx = x0 + Math.floor((x1 - x0 - t) / 2), my = y0 + Math.floor((RH - t) / 2);
+  ctx.fillStyle = color;
+  if (arms.includes("U")) ctx.fillRect(mx, y0, t, my + t - y0);
+  if (arms.includes("D")) ctx.fillRect(mx, my, t, y1 - my);
+  if (arms.includes("L")) ctx.fillRect(x0, my, mx + t - x0, t);
+  if (arms.includes("R")) ctx.fillRect(mx, my, x1 - mx, t);
+}
+
 // Draws a screen; returns the cursor rectangle in Ghostty's terms (top-down
 // pixels, lower-left corner and size), or null where no pane shows one.
 function draw(tick, cfg) {
@@ -1908,6 +1922,8 @@ function draw(tick, cfg) {
   const base = Math.round(RH / 2 + (ctx.measureText("M").actualBoundingBoxAscent) / 2);
   for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) {
     const cell = g[r][c]; if (cell.ch === " ") continue;
+    const arms = BOX[cell.ch];
+    if (arms) { box(r, c, arms, cell.fg); continue; }
     ctx.font = (cell.b ? "bold " : "") + FONT;
     ctx.fillStyle = showCursor && !bar && r === cr && c === cc ? p3(cfg.text) : cell.fg;
     ctx.fillText(cell.ch, OX + c * CW, OY + r * RH + base);
