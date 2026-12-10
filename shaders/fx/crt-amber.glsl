@@ -1,10 +1,10 @@
 // ghostty-fx: Amber CRT
 // ghostty-fx-config: cursor-style = block
 // ghostty-fx-cursor: cursor/power.glsl
+// Power (GPU over effects off; M5 Pro, December 2026; code fb3152e9; see fx/README.md, Battery cost):
+// external 0.34 W, with accents 0.54 W; built-in 2.04 W, with accents 3.51 W.
 // Power (GPU over effects off; M4 Pro, December 2026; code fb3152e9; see fx/README.md, Battery cost):
 // external 0.41 W, with accents 0.26 W; built-in 1.54 W, with accents 3.07 W.
-// Power (GPU over effects off; M5 Pro, December 2026; code de93a01b; see fx/README.md, Battery cost):
-// external 0.35 W, with accents 0.55 W; built-in 1.66 W, with accents 2.96 W.
 // Accents: text the apps mark glows or stands out (see "Marked text"
 // below); ACCENTS false leaves it out, as when running light. Marked text is in bright intensity, as on old terminals:
 // brighter, in a hotter, yellower amber, with more bloom.

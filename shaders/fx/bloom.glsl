@@ -1,9 +1,9 @@
 // ghostty-fx: Bloom
 // ghostty-fx-cursor: cursor/teleport.glsl
+// Power (GPU over effects off; M5 Pro, December 2026; code 6b9715d0; see fx/README.md, Battery cost):
+// external 0.46 W; built-in 3.06 W.
 // Power (GPU over effects off; M4 Pro, December 2026; code 6b9715d0; see fx/README.md, Battery cost):
 // external 0.20 W; built-in 3.26 W.
-// Power (GPU over effects off; M5 Pro, December 2026; code 6b9715d0; see fx/README.md, Battery cost):
-// external 0.50 W; built-in 2.60 W.
 // source: https://gist.github.com/qwerasd205/c3da6c610c8ffe17d6d2d3cc7068f17f
 // credits: https://github.com/qwerasd205
 // Golden spiral samples, [x, y, weight] weight is inverse of distance.

@@ -1,10 +1,10 @@
 // ghostty-fx: Matrix
 // ghostty-fx-config: cursor-style = block
 // ghostty-fx-cursor: cursor/glyphs.glsl
+// Power (GPU over effects off; M5 Pro, December 2026; code 6e3b0571; see fx/README.md, Battery cost):
+// external 0.57 W, with accents 0.86 W; built-in 3.72 W, with accents 5.80 W.
 // Power (GPU over effects off; M4 Pro, December 2026; code 6e3b0571; see fx/README.md, Battery cost):
 // external 0.33 W, with accents 0.66 W; built-in 3.54 W, with accents 7.15 W.
-// Power (GPU over effects off; M5 Pro, December 2026; code 6e3b0571; see fx/README.md, Battery cost):
-// external 0.58 W, with accents 0.80 W; built-in 3.26 W, with accents 5.01 W.
 // Accents: text the apps mark glows or stands out (see "Marked text"
 // below); ACCENTS false leaves it out, as when running light. Marked text is in bright intensity, as on old terminals:
 // brighter, in the pale green of the rain's leading glyphs, with more bloom.
