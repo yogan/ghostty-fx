@@ -161,12 +161,14 @@ local fxPower, fxScreens = fxPowerSource(), fxDisplay()
 table.insert(fxQueue, { args = { "power", fxPower }, quiet = true })
 table.insert(fxQueue, { args = { "display", fxScreens }, quiet = true })
 runNextFx()
+-- Power and display changes switch accent defaults without an alert: it is
+-- for what you switch (an effect, accents, a version), not for a window moved.
 -- It also runs for every change of charge, so act only on a change of power source.
 M.fxPowerWatcher = hs.battery.watcher.new(function()
     local now = fxPowerSource()
     if now == fxPower then return end
     fxPower = now
-    table.insert(fxQueue, { args = { "power", now } })
+    table.insert(fxQueue, { args = { "power", now }, quiet = true })
     runNextFx()
 end):start()
 -- It also runs for changes of arrangement, so act only on a change of density.
@@ -174,7 +176,7 @@ local function fxDisplayCheck()
     local now = fxDisplay()
     if now == fxScreens then return end
     fxScreens = now
-    table.insert(fxQueue, { args = { "display", now } })
+    table.insert(fxQueue, { args = { "display", now }, quiet = true })
     runNextFx()
 end
 M.fxScreenWatcher = hs.screen.watcher.new(fxDisplayCheck):start()
