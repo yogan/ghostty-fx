@@ -427,6 +427,58 @@
     "cycles": 736.0
    }
   ],
+  "clawd:ACCENTS=false": [
+   {
+    "gpu": 2527.0,
+    "cpu": 1173.0,
+    "mac": 14957.0,
+    "active": 66.36,
+    "clock": 695.0,
+    "cycles": 461.2
+   },
+   {
+    "gpu": 2561.5,
+    "cpu": 1187.5,
+    "mac": 12936.0,
+    "active": 66.87,
+    "clock": 699.0,
+    "cycles": 467.4
+   },
+   {
+    "gpu": 2200.0,
+    "cpu": 1054.0,
+    "mac": 12527.0,
+    "active": 60.22,
+    "clock": 668.5,
+    "cycles": 402.6
+   }
+  ],
+  "clawd": [
+   {
+    "gpu": 2867.5,
+    "cpu": 1194.0,
+    "mac": 14957.0,
+    "active": 68.135,
+    "clock": 759.5,
+    "cycles": 517.5
+   },
+   {
+    "gpu": 2867.0,
+    "cpu": 1206.5,
+    "mac": 12936.0,
+    "active": 68.73,
+    "clock": 764.0,
+    "cycles": 525.1
+   },
+   {
+    "gpu": 2812.0,
+    "cpu": 1158.5,
+    "mac": 12527.0,
+    "active": 69.17,
+    "clock": 750.5,
+    "cycles": 519.1
+   }
+  ],
   "off": [
    {
     "gpu": 1415.0,
@@ -599,6 +651,22 @@
    "clock": 941.5,
    "cycles": 736.0
   },
+  "clawd:ACCENTS=false": {
+   "gpu": 2527.0,
+   "cpu": 1173.0,
+   "mac": 12936.0,
+   "active": 66.36,
+   "clock": 695.0,
+   "cycles": 461.2
+  },
+  "clawd": {
+   "gpu": 2867.0,
+   "cpu": 1194.0,
+   "mac": 12936.0,
+   "active": 68.73,
+   "clock": 759.5,
+   "cycles": 519.1
+  },
   "off": {
    "gpu": 1383.0,
    "cpu": 1132.5,
@@ -752,6 +820,24 @@
     3409.5,
     3902.5
    ]
+  },
+  "clawd:ACCENTS=false": {
+   "gpu": 1094.0,
+   "active": 3.8,
+   "cycles": 158.3,
+   "gpu_range": [
+    835.0,
+    1178.5
+   ]
+  },
+  "clawd": {
+   "gpu": 1447.0,
+   "active": 5.7,
+   "cycles": 225.8,
+   "gpu_range": [
+    1434.5,
+    1484.0
+   ]
   }
  },
  "chains": {
@@ -816,6 +902,14 @@
   "acid": [
    "9efb4eaa33dfa535c2850d73b6d483f9e119b5abaad74b3c91a5503ccace8b6d",
    "ccfaeeaa2c3f4e23271f76bfe4440ee6748837b35f4031353fc5803c4fe8f403"
+  ],
+  "clawd:ACCENTS=false": [
+   "45584482c48a4d20917e5e7e299a4737e23abe007fe47790fe6f9242c4e85573",
+   "537195dc8a6dd2fc3c2414d5cf3bb49005c3d8f6ed251fc51d536e14302c599f"
+  ],
+  "clawd": [
+   "45584482c48a4d20917e5e7e299a4737e23abe007fe47790fe6f9242c4e85573",
+   "0b3bb3e686168976660f3bbf9a637bd426b7abdaf9414c808486cba95520e95d"
   ]
  },
  "codes": {
@@ -880,6 +974,14 @@
   "acid": [
    "3d7f490cb709e00ed58dd88287530968836015849527c506e8491758b5e69fcd",
    "bccecdb6fc83ac2daffd161353685b79cababbb8c914c2cbc617a54ad682a226"
+  ],
+  "clawd:ACCENTS=false": [
+   "90966b7f5b3aed9dbfcdd6ce496f832ffa3d2461cc2dd5a3c14e4622e2706571",
+   "ba7f069e2c983848687e26dc4f0be5d517c0a15c4497f17ed619791268137e31"
+  ],
+  "clawd": [
+   "90966b7f5b3aed9dbfcdd6ce496f832ffa3d2461cc2dd5a3c14e4622e2706571",
+   "cbaa84e632f42a3eff2250b0057ac1cf1b90ce77d6578ec2dc16eb9598e0061f"
   ]
  },
  "baseline": {}
