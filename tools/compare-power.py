@@ -12,6 +12,7 @@ from contextlib import ExitStack
 from datetime import datetime, timezone
 from functools import cache
 import hashlib
+import inspect
 from html import escape
 import json
 import math
@@ -19,10 +20,12 @@ import os
 from pathlib import Path
 import re
 import shlex
+import shutil
 from statistics import median
 import subprocess
 import sys
 import tempfile
+import textwrap
 import time
 
 
@@ -320,8 +323,9 @@ def tmux(*args):
 
 def open_scene():
     """A tmux window of its own, with fixed content: nvim on the scene's code
-    (read-only, the cursor on the p of `def parse`), and beside it the output of a
-    run, a test and a results table. Returns it and the window to go back to."""
+    (read-only, the cursor on the p of `def parse`), and beside it a listing
+    (fixed text) over the run's own progress, live (follow). Returns it and the
+    window to go back to."""
     if not os.environ.get("TMUX"):
         raise ValueError("run inside tmux: the run opens its own window there (or pass --no-scene)")
     back = tmux("display", "-p", "#{window_id}")
@@ -331,12 +335,93 @@ def open_scene():
         "nvim -R -n -i NONE '+call cursor(20, 5)' scene.py",
     )
     window = tmux("display", "-p", "-t", editor, "#{window_id}")
-    right = tmux("split-window", "-d", "-h", "-l", "45%", "-P", "-F", "#{pane_id}", "-t", editor, hold("output.txt"))
-    middle = tmux("split-window", "-d", "-v", "-l", "75%", "-P", "-F", "#{pane_id}", "-t", right, hold("tests.txt"))
-    tmux("split-window", "-d", "-v", "-l", "50%", "-t", middle, hold("results.txt"))
+    right = tmux("split-window", "-d", "-h", "-l", "45%", "-P", "-F", "#{pane_id}", "-t", editor, hold("lsd.txt"))
+    follow = shlex.join([sys.executable, str(Path(__file__).resolve()), "follow"])
+    tmux("split-window", "-d", "-v", "-l", "60%", "-t", right, follow)
     tmux("select-pane", "-t", editor)
     tmux("select-window", "-t", window)
     return window, back
+
+
+def progress_view(m, width, height, now):
+    """The run's progress (fx-measure.js, as the FX page reads it) laid out for
+    a terminal pane: its latest lines over a bar, the step under way and the
+    time left, with when it ends at that pace; while paused, why."""
+    def minutes(v):
+        v = round(v)
+        return f"{v} min" if v < 60 else f"{v // 60}:{v % 60:02d} h"
+
+    def short(line):
+        # measure's sample lines, compact: round, step, GPU power and busy
+        found = re.match(
+            r"^(\d+)\s+(.+?)\s+GPU\s+(\d+) mW\s+CPU\s+\d+ mW\s+GPU busy\s+(\d+)%"
+            r"\s+GPU clock\s+\d+ MHz(.*)$", line)
+        if not found:
+            return line
+        note = "  (left out)" if found[5].strip() else ""
+        return f"{found[1]} {found[2]:26} {int(found[3]):5} mW {int(found[4]):3}%{note}"
+
+    dim, green, gold, off = "\033[38;5;245m", "\033[38;2;166;227;161m", "\033[38;2;249;226;175m", "\033[0m"
+    track = "\033[38;2;69;71;90m"
+    running = bool(m.get("running")) and now - (m.get("updated") or 0) < 90
+    away = m.get("paused") if running else None
+    step, per, total, done = m.get("step"), m.get("per") or 25, m.get("total") or 0, m.get("done") or 0
+    into = min(now - (m.get("step_started") or now), per) if step and not away else 0
+    foot = []
+    if running and total:
+        share = min(1.0, (done + into / per) / total)
+        filled = round(width * share)
+        foot.append(f"{green}{'█' * filled}{track}{'█' * (width - filled)}{off}")
+        if step:
+            foot.append(f"round {m.get('round')}/{m.get('rounds')} · {step} · {done + 1} of {total}")
+        left = (total - done) * (per + 1.5) - into
+        end = time.strftime("%H:%M", time.localtime(now + left))
+        foot.append(f"about {minutes(max(1, left / 60))} left" + ("" if away else f" · done around {end}"))
+        if away:
+            foot.append(f"{gold}Paused: {away}.{off}")
+    elif running:
+        foot.append("Measuring GPU power: starting")
+    else:
+        foot.append(f"{dim}No run measuring.{off}")
+    wrap = lambda t: textwrap.wrap(t, width, subsequent_indent="  ") or [""]
+    foot = [w for f in foot for w in ([f] if f.startswith("\033") else wrap(f))]
+    body = [w for line in m.get("lines", []) for w in wrap(short(line))]
+    if step and running and not away:
+        body.append(f"{green}{m.get('round')} {step:26} measuring…{off}")
+    room = max(0, height - len(foot) - 1)
+    body = body[-room:] if room else []
+    return [""] * (room - len(body)) + body + [""] + foot
+
+
+def follow():
+    """The run's progress in a terminal pane (the scene's lower right): redrawn
+    when it changes, at most once a second."""
+    path = Path.home() / ".config/ghostty/fx-measure.js"
+    shown = None
+    sys.stdout.write("\033[?25l")
+    try:
+        while True:
+            try:
+                m = json.loads(path.read_text().removeprefix("ghosttyFxMeasure(").rstrip().removesuffix(");"))
+            except (OSError, ValueError):
+                m = {}
+            size = shutil.get_terminal_size()
+            lines = progress_view(m, max(20, size.columns), max(4, size.lines), time.time())
+            text = "\033[H" + "\033[K\n".join(lines) + "\033[K\033[J"
+            if text != shown:
+                sys.stdout.write(text)
+                sys.stdout.flush()
+                shown = text
+            time.sleep(1)
+    finally:
+        sys.stdout.write("\033[?25h")
+
+
+def scene_fingerprint():
+    """The scene as a run sees it: its layout (open_scene) and its files."""
+    parts = [inspect.getsource(open_scene)]
+    parts += [f.name + f.read_text() for f in sorted(SCENE.iterdir()) if f.is_file()]
+    return fingerprint("\n".join(parts))[:16]
 
 
 # measure's exit when the run pauses it (--pause-file)
@@ -618,6 +703,8 @@ def run(args, cases, wanted=None):
             seconds=args.seconds,
             settle=args.settle,
             reference=ref_hash,
+            # the scene: a run never resumes onto another layout or content
+            scene=scene_fingerprint() if args.scene else None,
         )
         key = fingerprint(json.dumps(conditions, sort_keys=True))[:16]
         state = root / ".resume" / key
@@ -1150,7 +1237,7 @@ def main():
     parser = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
-    parser.add_argument("command", choices=["plan", "run", "profile", "gaps"])
+    parser.add_argument("command", choices=["plan", "run", "profile", "gaps", "follow"])
     parser.add_argument(
         "--setup",
         choices=SETUPS,
@@ -1196,6 +1283,8 @@ def main():
         help="plan, run: per display, only the presets this Mac has no measurement of as they are now",
     )
     args = parser.parse_args()
+    if args.command == "follow":
+        return follow()
     if args.command == "gaps":
         machine = args.machine or shader().chip()
         return print_gaps(machine, gaps(machine))

@@ -1,9 +1,0 @@
-preset/mode                 old     new   saved    min..max saved W
-demo-rotozoom/plain        0.52    0.54   -0.02    -0.02..+0.00
-demo-rotozoom/accents      0.67    0.68   -0.01    -0.04..+0.01
-bio-cells/plain            0.77    0.76   +0.00    -0.00..+0.01
-bio-cells/accents          0.89    0.89   -0.00    -0.03..+0.00
-bio-abyss/plain            0.64    0.65   +0.00    -0.01..+0.01
-bio-abyss/accents          0.68    0.68   +0.00    -0.00..+0.02
-bio-garden/plain           0.60    0.59   -0.00    -0.01..+0.00
-bio-garden/accents         0.64    0.64   +0.00    -0.01..+0.01
