@@ -4,7 +4,8 @@
 // roughly along the path: torn, color-split, inverted, frozen into static or
 // with rows repeated. Typing breaks only a few small spots; the bigger the
 // jump, the more breaks, the bigger, the further from the path, and the longer
-// they stay, jumping around the area they hit. Runs before VHS.
+// they stay, jumping around the area they hit. The cursor itself is the
+// off-white of a VCR's on-screen menu, not the theme's color. Runs before VHS.
 
 const float DURATION = 0.6; // seconds the glitch lasts after typing
 const float DURATION_JUMP = 0.9; // seconds it lasts after the biggest jumps
@@ -15,6 +16,7 @@ const float SPLIT = 7.0; // color split, in screen pixels
 const float BAND = 2.5; // torn band above and below the cursor rows, in cell heights
 const int SITES = 24; // max number of break sites
 const float SCATTER = 8.0; // how far breaks stray from the path at most, in cell heights
+const vec3 CURSOR = vec3(0.92, 0.90, 0.82); // the cursor's own color: a VCR menu's off-white
 
 // Screen pixels per point: 1 on a 1x monitor, 2 on Retina, so that sizes in
 // pixels (given for 1x) look the same on both. Ghostty does not say; the
@@ -40,8 +42,38 @@ float hash(vec2 p) {
     return fract((p3.x + p3.y) * p3.z);
 }
 
+// The cursor in the off-white of a VCR's on-screen menu (CURSOR) instead of
+// the theme's color: its pixels in the cursor's color take it, edges blended
+// toward the letter under a block (or toward the background, beside a bar or
+// an underline) keep their share of it. The color is read from the screen, at
+// the rectangle's corner, as Ghostty hands colors to shaders in Display P3 and
+// iCurrentCursorColor need not match it, and compared as shown over the
+// background, as a thin bar's pixels are only partly covered. Only while it
+// stands out from the background, so a blink's dark phase recolors nothing.
+void recolorCursor(inout vec4 color, vec2 at) {
+    vec4 c = iCurrentCursor;
+    if (iCursorVisible == 0 || min(c.z, c.w) <= 0.0) return;
+    if (at.x < c.x || at.x >= c.x + c.z || at.y < c.y - c.w || at.y >= c.y) return;
+    vec3 bg = iBackgroundColor;
+    vec4 corner = texture(iChannel0, (vec2(c.x + 0.5 * min(c.z, 2.0), c.y - c.w + 1.0)) / iResolution.xy);
+    vec3 to = corner.rgb + bg * (1.0 - corner.a);
+    if (distance(to, bg) < 0.25) return;
+    bool under = c.z > c.w;
+    float fh = under ? c.z * 2.2 : c.w;
+    bool block = !under && c.z > 0.3 * fh;
+    vec3 from = block ? iCursorText : bg; // what the rest of the pixel is
+    vec3 shown = color.rgb + bg * (1.0 - color.a);
+    vec3 line = to - from;
+    float k = clamp(dot(shown - from, line) / max(dot(line, line), 1e-4), 0.0, 1.0);
+    if (distance(shown, from + line * k) > 0.08 || k < 0.05) return;
+    color = max(color - k * vec4(to, 1.0), 0.0) + k * vec4(CURSOR, 1.0);
+}
+
+// The screen at q, its cursor recolored: torn and repeated blocks carry it.
 vec4 tex(vec2 q) {
-    return texture(iChannel0, q / iResolution.xy);
+    vec4 s = texture(iChannel0, q / iResolution.xy);
+    recolorCursor(s, q);
+    return s;
 }
 
 void mainImage(out vec4 fragColor, in vec2 fragCoord)
