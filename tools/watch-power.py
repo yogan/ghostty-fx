@@ -1,6 +1,13 @@
 """Keeps a user-launched macOS compare-power.py campaign going: the sudo ticket
 renewed and the Mac awake. Away from Ghostty or its fx-measure window, the run
-pauses itself and continues on return."""
+pauses itself and continues on return.
+
+When it ends, it rebuilds the FX page (so the run's figures show there, as
+trials of the release candidates) and sends an ntfy.sh message; also one when
+the run stays paused for a minute after measuring began. The topic: env
+GHOSTTY_FX_NTFY, else git config ghostty-fx.ntfy, else
+~/.config/agent-notify/ntfy-topic; --no-notify sends none. Other arguments go
+to compare-power.py run."""
 
 import ctypes
 import os
@@ -10,6 +17,59 @@ import signal
 import subprocess
 import sys
 import time
+import urllib.request
+
+ROOT = Path(__file__).resolve().parents[1]
+PROGRESS = Path.home() / ".config/ghostty/fx-measure.js"
+
+
+def ntfy_topic():
+    topic = os.environ.get("GHOSTTY_FX_NTFY") or subprocess.run(
+        ["git", "-C", str(ROOT), "config", "ghostty-fx.ntfy"], capture_output=True, text=True
+    ).stdout.strip()
+    if not topic:
+        try:
+            topic = (Path.home() / ".config/agent-notify/ntfy-topic").read_text().strip()
+        except OSError:
+            pass
+    return topic or None
+
+
+def notify(topic, title, body, priority=3, tags=""):
+    """One ntfy.sh message; never fails the run."""
+    if not topic:
+        return
+    headers = {"Title": title, "Priority": str(priority)} | ({"Tags": tags} if tags else {})
+    try:
+        urllib.request.urlopen(
+            urllib.request.Request(f"https://ntfy.sh/{topic}", data=body.encode(), headers=headers),
+            timeout=10,
+        ).read()
+    except OSError as err:
+        print(f"ntfy: {err}", file=sys.stderr)
+
+
+def progress():
+    """What compare-power.py run says it is doing (its fx-measure.js)."""
+    import json
+
+    try:
+        text = PROGRESS.read_text()
+        return json.loads(text.removeprefix("ghosttyFxMeasure(").rstrip().removesuffix(");"))
+    except (OSError, ValueError):
+        return {}
+
+
+def rebuild_page():
+    """The FX page, where the reference-transaction hook puts it."""
+    out = os.environ.get("GHOSTTY_FX_PAGE") or subprocess.run(
+        ["git", "-C", str(ROOT), "config", "ghostty-fx.page"], capture_output=True, text=True
+    ).stdout.strip() or str(Path.home() / "Documents/claude-artifacts/ghostty-fx/ghostty-fx.html")
+    done = subprocess.run(
+        [sys.executable, str(ROOT / "tools/shader.py"), "page", "-o", out],
+        cwd=ROOT, capture_output=True, text=True,
+    )
+    return out if done.returncode == 0 else None
 
 
 def output(*command):
@@ -33,7 +93,7 @@ def seat():
         raise RuntimeError("screen saver active or could not check its state")
 
 
-def main():
+def main(topic=None):
     seat()
     # Refresh local user activity periodically. caffeinate -u alone expires
     # after five seconds; do not change the user's persistent lock settings.
@@ -74,12 +134,13 @@ def main():
             sys.executable,
             str(Path(__file__).with_name("compare-power.py")),
             "run",
-            *sys.argv[1:],
+            *ARGS,
         ]
         # Keep the controlling tty: sudo -n needs the ticket from sudo -v in
         # this tmux pane. A new session would lose that association.
         child = subprocess.Popen(cmd, preexec_fn=os.setpgrp)
-        last_activity = last_ticket = time.monotonic()
+        last_activity = last_ticket = last_look = time.monotonic()
+        measuring, paused_since, told = False, None, False
         # Ghostty or its fx-measure window losing the front pauses the run
         # (compare-power.py waits and continues), so only its start needs a seat
         while child.poll() is None:
@@ -92,6 +153,20 @@ def main():
                 if declare(name, 0, ctypes.byref(aid)) != 0:
                     raise RuntimeError("user-activity assertion failed")
                 last_activity = time.monotonic()
+            # a pause that lasts, once measuring began (not the wait at the start)
+            if topic and time.monotonic() - last_look >= 15:
+                last_look = time.monotonic()
+                m = progress()
+                measuring = measuring or m.get("done", 0) > 0 or bool(m.get("running") and m.get("step") and not m.get("paused"))
+                if m.get("paused") and measuring:
+                    paused_since = paused_since or time.monotonic()
+                    if not told and time.monotonic() - paused_since > 60:
+                        notify(topic, "Ghostty FX measurement paused",
+                               f"{m['paused']} ({m.get('done')}/{m.get('total')} pairs, round {m.get('round')}/{m.get('rounds')})",
+                               4, "pause_button")
+                        told = True
+                else:
+                    paused_since, told = None, False
             try:
                 child.wait(timeout=2)
             except subprocess.TimeoutExpired:
@@ -115,14 +190,29 @@ if __name__ == "__main__":
         with status.open("a", encoding="utf-8") as log:
             print(time.strftime("%Y-%m-%d %H:%M:%S"), os.getpid(), event, file=log)
 
+    ARGS = [a for a in sys.argv[1:] if a != "--no-notify"]
+    topic = None if "--no-notify" in sys.argv[1:] else ntfy_topic()
+
+    def finish(title, body, priority=3, tags=""):
+        page = rebuild_page()
+        notify(topic, title, body + ("" if page else " The FX page did not rebuild."), priority, tags)
+
     report("starting")
     try:
-        code = main()
+        code = main(topic)
         report("finished" if code == 0 else f"failed: sampler exit {code}")
+        m = progress()
+        if code == 0:
+            finish("Ghostty FX measurement finished",
+                   f"{m.get('done')}/{m.get('total')} pairs. Results on the FX page; ask Claude for the summary.",
+                   3, "white_check_mark")
+        else:
+            finish("Ghostty FX measurement failed", f"compare-power.py exit {code}, {m.get('done')}/{m.get('total')} pairs.", 4, "warning")
         sys.exit(code)
     except KeyboardInterrupt:
         report("interrupted")
         sys.exit(130)
     except (RuntimeError, OSError, subprocess.SubprocessError) as err:
         report(f"failed: {err}")
+        finish("Ghostty FX measurement failed", str(err), 4, "warning")
         sys.exit(str(err))

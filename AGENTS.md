@@ -17,6 +17,8 @@ A preset's power or battery cost, a new preset, or the FX page (live previews, m
 - While a run is going (`pgrep -fl "compare-power.py run"`), keep the GPU idle: no previews, benches or page builds, and no commits or rebases either, as the hook below rebuilds the page whenever refs move.
 - Measuring scenes open files only in `tools/measure-scene/`.
 
+**After a long run** (the user gets an ntfy message from `watch-power.py`, which also rebuilds the FX page): give them a summary in chat, each measured preset against its base (`compare-power.py trials`) or its pushed version, on both displays, and recommendations: what to keep, what is over budget (about ≤ 3 W built-in for everyday presets) and which trims would keep the look. The FX page shows the same graphically. Skill: `/fx-measure`.
+
 **Reuse** before asking for a run: `tools/paired-runs/` (local, untracked) and `tools/power*.json` may already hold the answer.
 
 **The FX page** takes kept figures only through `compare-power.py profile` (or `keep`), `shader.py headers` and `shader.py page`, once the user keeps the change; a release candidate's newer runs show there on their own, as trials beside that base. A kept change to a preset's look or cost is finished when the FX page and headers are updated from runs on both displays, or when its commit names the display still showing older figures. The page is a local file, `~/Documents/claude-artifacts/ghostty-fx/ghostty-fx.html`, rebuilt by `.githooks/reference-transaction` whenever refs move (enable per clone: `git config core.hooksPath .githooks`).
