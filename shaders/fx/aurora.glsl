@@ -1,7 +1,7 @@
 // ghostty-fx: Aurora
 // ghostty-fx-cursor: cursor/shimmer.glsl
-// Power (GPU over effects off; M5 Pro, December 2026; code 811f4e3c; see fx/README.md, Battery cost):
-// external 0.87 W, with accents 1.01 W; built-in 5.51 W, with accents 7.19 W.
+// Power (GPU over effects off; M5 Pro, December 2026; code 0b18fc69; see fx/README.md, Battery cost):
+// external 0.62 W, with accents 0.85 W; built-in 4.17 W, with accents 5.36 W.
 // Power (GPU over effects off; M4 Pro, December 2026; see fx/README.md, Battery cost):
 // external not measured, with accents not measured; built-in not measured, with accents not measured.
 // Accents: text the apps mark glows or stands out (see "Marked text"

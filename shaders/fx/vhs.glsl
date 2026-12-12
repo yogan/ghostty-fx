@@ -2,7 +2,7 @@
 // ghostty-fx-cursor: cursor/glitch.glsl
 // Power (GPU over effects off; M5 Pro, December 2026; code ee9edd73; see fx/README.md, Battery cost):
 // external 0.13 W, with accents 0.36 W; built-in 0.67 W, with accents 2.44 W.
-// Power (GPU over effects off; M4 Pro, December 2026; code c2dd068b; see fx/README.md, Battery cost):
+// Power (GPU over effects off; M4 Pro, December 2026; see fx/README.md, Battery cost):
 // external 0.14 W, with accents 0.40 W; built-in 0.36 W, with accents 1.89 W.
 // Accents: text the apps mark glows or stands out (see "Marked text"
 // below); ACCENTS false leaves it out, as when running light. Marked text is the VCR's on-screen display: drawn after
