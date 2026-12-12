@@ -101,6 +101,21 @@ def metal_name_clashes():
             yield f"{path.name}: '{name}' is a Metal keyword; Ghostty's Metal compile fails on it"
 
 
+def struct_ternaries():
+    """A ?: choosing between structs: Ghostty takes it, but WebGL refuses it,
+    so the FX page shows no preview for the preset. Catches the usual form,
+    a struct built on either side; use if/else instead."""
+    for path in sorted(SHADERS.rglob("*.glsl")):
+        text = path.read_text()
+        names = re.findall(r"^\s*struct\s+(\w+)", text, re.M)
+        if not names:
+            continue
+        built = re.compile(r"\?[^;:]*\b(?:" + "|".join(names) + r")\s*\(")
+        for n, line in enumerate(text.splitlines(), 1):
+            if built.search(line.split("//")[0]):
+                yield f"{path.name}:{n}: ?: choosing a struct; WebGL (the FX page) refuses it, use if/else"
+
+
 def cursor_style_reads():
     """Shaders that read the cursor's size or kind from its style. Ghostty 1.4
     switches the style before the rectangle (nvim's r turns a block into an
@@ -240,6 +255,9 @@ def check(files):
             print(problem, flush=True)
             failures += 1
         for problem in metal_name_clashes():
+            print(problem, flush=True)
+            failures += 1
+        for problem in struct_ternaries():
             print(problem, flush=True)
             failures += 1
         for problem in marker_mismatches():
