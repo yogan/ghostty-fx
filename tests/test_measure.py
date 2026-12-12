@@ -210,6 +210,7 @@ class MeasureTests(unittest.TestCase):
         )["main"]
         # nothing in git here: each preset has one version
         self.switch.__globals__["pushed_text"] = lambda relative: None
+        self.switch.__globals__["base_rev"] = lambda name: None
         self.measured_chains = []
         stack.enter_context(patch.object(shader, "SHADERS", self.fx.parent))
         stack.enter_context(patch("os.geteuid", return_value=0))

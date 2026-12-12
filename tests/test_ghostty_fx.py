@@ -154,6 +154,21 @@ class AccentsPolicy(unittest.TestCase):
             self.fx("toggle")
             self.assertEqual(self.state()["version"], "edited")
 
+    def test_a_new_preset_switches_to_its_base(self):
+        # cheap is new (not pushed) with a base: the code its figures measured,
+        # in another commit (refs/fx-base/cheap); costly is new without one
+        base = {"cheap.glsl": CHEAP + "const float K = 1.0;\n"}
+        self.fx("power", "ac")
+        with patch.dict(self.main.__globals__, pushed_text=lambda relative: None,
+                        base_rev=lambda name: "b1" if name == "cheap" else None,
+                        pushed_files=lambda revision=None: base if revision == "b1" else None):
+            self.assertEqual(self.fx("cheap").splitlines()[-1], "✎ Edited version")
+            self.assertEqual(self.fx("version").splitlines()[-1], "Base version")
+            self.assertIn("fx-run/cheap-pushed.glsl", (self.config / "fx.conf").read_text())
+            self.assertEqual(self.state()["version"], "pushed")
+            self.fx("costly")
+            self.assertEqual(self.fx("version"), "")  # one version only
+
     def test_stamped_figures_count_for_the_code_they_measured(self):
         # this Mac measured cheap as pushed (stamped with that code); the
         # edit is not measured, though its file carries those lines

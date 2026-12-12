@@ -1038,7 +1038,19 @@ def cycles(sample):
     return None
 
 
-def profile(source, dest):
+def profile(source, dest, keep=None):
+    """Write profile_record(source) to dest; with keep, only those presets
+    (and effects off)."""
+    record = profile_record(source) | dict(battery_wh=shader().battery_wh())
+    if keep:
+        keep = set(keep)
+        for field in ("rounds", "median", "extra", "chains", "codes", "baseline"):
+            record[field] = {s: v for s, v in record[field].items() if s == "off" or s.split(":")[0] in keep}
+    dest.write_text(json.dumps(record, indent=1, allow_nan=False) + "\n")
+    print(f"{dest}: {record['display']}, {record['source']}, {len(record['extra'])} presets and off")
+
+
+def profile_record(source):
     """A run's new arms and their effects-off readings, as a measure --power --json
     profile that shader.py page and headers read beside the full runs.
 
@@ -1105,12 +1117,10 @@ def profile(source, dest):
         values = [s[key] for s in samples if isinstance(s[key], (int, float))]
         return median(values) if values else None
 
-    dest.write_text(
-        json.dumps(
-            dict(
+    return dict(
                 date=record["date"],
                 machine=record["machine"],
-                battery_wh=shader().battery_wh(),
+                battery_wh=None,  # profile() reads the battery as it is now
                 source=record["source"],
                 display=record["display"],
                 # new arms of a paired comparison; only GPU power if it predates samples
@@ -1129,13 +1139,7 @@ def profile(source, dest):
                 codes=codes,
                 # per edited preset: the baseline's arm, as extra, with its chains
                 baseline=baseline,
-            ),
-            indent=1,
-            allow_nan=False,
-        )
-        + "\n"
     )
-    print(f"{dest}: {record['display']}, {record['source']}, {len(extra)} presets and off")
 
 
 def spec_case(spec):
@@ -1224,15 +1228,92 @@ def measured(machine):
             found[run["display"]][case] = dict(
                 profile=run["path"].name,
                 date=run["date"][:10],
+                # when its paired run started, to tell later runs (trials) from it
+                stamp=newest(run)[1],
                 hashes=hashes,
                 exact=recorded is not None,
             )
     return found
 
 
+# Release candidates: presets on this branch, stacked on main below the other
+# candidates, whose code differs from what is pushed (new or edited there).
+RC_BRANCH = "fx-rc"
+
+
+@cache
+def candidates():
+    """The presets that are release candidates: on RC_BRANCH, as code not yet
+    released (released()); none without that branch."""
+    try:
+        rc = git("rev-parse", "--verify", "-q", f"refs/heads/{RC_BRANCH}")
+    except subprocess.CalledProcessError:
+        return frozenset()
+    then, there = at_revision(released()), at_revision(rc)
+    found = set()
+    for preset in shader().available():
+        modes = ("plain", "accents") if shader().has_accents(preset) else ("single",)
+        on_rc = [chain_hashes(there, (preset, m)) for m in modes]
+        if None in on_rc:
+            continue
+        pushed = [chain_hashes(then, (preset, m)) for m in modes]
+        if None in pushed or [h["code"] for h in pushed] != [h["code"] for h in on_rc]:
+            found.add(preset)
+    return frozenset(found)
+
+
+def trials(machine, presets=None):
+    """Per display, per case of the release candidates (or presets): the newest
+    paired run in tools/paired-runs that measured it after its base (the newest
+    profile with it, see measured), not kept as a profile yet. Each with the
+    figures as a profile would give them (gpu, active, cycles: over effects off),
+    the run, its date, and stale: the code has changed since it ran."""
+    presets = candidates() if presets is None else set(presets)
+    if not presets:
+        return {}
+    base, tree = measured(machine), (lambda path: (ROOT / path).read_text())
+    runs = sorted((ROOT / "tools/paired-runs").glob("*/*/comparison.json"),
+                  key=lambda p: p.parent.name, reverse=True)
+    out, seen, records = {}, set(), {}
+    for path in runs:
+        try:
+            record = json.loads(path.read_text())
+        except (OSError, ValueError):
+            continue
+        if record.get("machine") != machine or record.get("schema_version") != 1:
+            continue
+        display, stamp = record["display"], path.parent.name[:16]
+        for case in record.get("cases", []):
+            key = (case["preset"], case["mode"])
+            if key[0] not in presets or (display, key) in seen:
+                continue
+            seen.add((display, key))  # the newest run only, kept or not
+            had = base.get(display, {}).get(key)
+            if had and (record["date"][:10], stamp) <= (had["date"], had.get("stamp", "")):
+                continue  # that run, or one before it: the base already
+            spec = key[0] + (":ACCENTS=false" if key[1] == "plain" else "")
+            prof = records.get(path) or records.setdefault(path, profile_record(path))
+            e = prof["extra"].get(spec)
+            if not e:
+                continue
+            off = prof["median"]["off"].get("active")
+            code = prof["codes"].get(spec)
+            now = chain_hashes(tree, key)
+            out.setdefault(display, {})[key] = dict(
+                gpu=e["gpu"], cycles=e.get("cycles"), gpu_range=e.get("gpu_range"),
+                active=None if None in (off, e.get("active")) else round(off + e["active"]),
+                run=str(path.relative_to(ROOT)), date=record["date"][:10],
+                stale=not (now and code and now["code"] == code),
+            )
+    return out
+
+
 def preset_kind(preset):
-    """existing, modified (changed since pushed, committed or not) or new (not
-    pushed yet), against the released revision (released())."""
+    """candidate (a release candidate, see candidates()), existing, modified
+    (changed since pushed, committed or not) or new (not pushed yet), against
+    the released revision (released())."""
+    if preset in candidates():
+        return "candidate"
     head, tree = at_revision(released()), (lambda path: (ROOT / path).read_text())
     modes = ("plain", "accents") if shader().has_accents(preset) else ("single",)
     then = [chain_hashes(head, (preset, m)) for m in modes]
@@ -1289,6 +1370,84 @@ def gaps(machine, displays=("external", "builtin"), read=None):
     return table
 
 
+def print_trials(machine, presets=None):
+    """The release candidates' trials beside their base profiles, in W over effects off."""
+    tried, base = trials(machine, presets), measured(machine)
+    if not tried:
+        print(f"{machine}: no trials" + ("" if candidates() or presets else f" (no release candidates: nothing on {RC_BRANCH} that is not pushed)"))
+        return
+    for display, cases in tried.items():
+        for (preset, mode), t in sorted(cases.items()):
+            spec = preset + (":ACCENTS=false" if mode == "plain" else "")
+            had = base.get(display, {}).get((preset, mode))
+            was = None
+            if had:
+                was = (json.loads((ROOT / "tools" / had["profile"]).read_text()).get("extra", {}).get(spec) or {}).get("gpu")
+            delta = "" if was is None else f"  {'▲ +' if t['gpu'] > was else '▼ −'}{abs(t['gpu'] - was) / 1000:.2f} W ({(t['gpu'] - was) / was * 100:+.0f}%)" if was else ""
+            print(f"{display:9} {preset + '/' + mode:24} trial {t['gpu'] / 1000:5.2f} W"
+                  + (f"  base {was / 1000:5.2f} W ({had['date']})" if was is not None else "  no base") + delta
+                  + ("  STALE: code changed since" if t["stale"] else "") + f"  [{t['run']}]")
+
+
+BASE_REF = "refs/fx-base/{}"
+
+
+def measured_commit(path, presets):
+    """A commit holding the code a paired run measured of presets: the commit
+    it ran on where that is what it measured, else a snapshot of the tree as it
+    is now where that is (a run of changes not committed); None otherwise."""
+    record = json.loads(path.read_text())
+    keys = [k for k in record.get("chains", {}) if k.endswith("/new") and k.split("/")[0] in presets]
+
+    def matches(read):
+        for key in keys:
+            preset, mode, _ = key.split("/")
+            there = chain_hashes(read, (preset, mode))
+            if not there or there["configured"] != [c["configured_sha256"] for c in record["chains"][key]]:
+                return False
+        return bool(keys)
+
+    head = record.get("new_head")
+    if head and matches(at_revision(head)):
+        return head
+    if matches(lambda rel: (ROOT / rel).read_text()):
+        env = {**os.environ, "GIT_INDEX_FILE": tempfile.mktemp()}
+        subprocess.run(["git", "read-tree", "HEAD"], cwd=ROOT, env=env, check=True)
+        subprocess.run(["git", "add", "-A", "shaders/fx"], cwd=ROOT, env=env, check=True)
+        tree = subprocess.check_output(["git", "write-tree"], cwd=ROOT, env=env, text=True).strip()
+        return subprocess.check_output(["git", "commit-tree", tree, "-p", "HEAD", "-m", "fx-base: shaders as measured"],
+                                       cwd=ROOT, text=True).strip()
+    return None
+
+
+def keep(machine, presets, name):
+    """Profile the presets' newest trials, per display, as
+    tools/power-<display>-<date>-<chip>-<name>.json (only those presets):
+    they become the base the next trials compare against."""
+    tried = trials(machine, presets)
+    chip = machine.split()[0].lower()
+    if not tried:
+        raise ValueError(f"no trials of {', '.join(presets)} to keep")
+    for display, cases in tried.items():
+        stale = [f"{p}/{m}" for (p, m), t in cases.items() if t["stale"]]
+        if stale:
+            print(f"{display}: keeping figures of code changed since: {', '.join(stale)}")
+        for run in sorted({t["run"] for t in cases.values()}):
+            date = json.loads((ROOT / run).read_text())["date"][:10]
+            dest = ROOT / "tools" / f"power-{display}-{date}-{chip}-{name}.json"
+            ran = {p for (p, _), t in cases.items() if t["run"] == run}
+            profile(ROOT / run, dest, keep=ran)
+            # the code the new base measured, for the page and ghostty-fx to
+            # switch to (a release candidate's base version); a local ref
+            commit = measured_commit(ROOT / run, ran)
+            for preset in sorted(ran):
+                if commit:
+                    git("update-ref", BASE_REF.format(preset), commit)
+                    print(f"{BASE_REF.format(preset)}: {commit[:8]}")
+                else:
+                    print(f"{preset}: the code this run measured is neither its commit nor the tree now; no base version to switch to")
+
+
 def print_gaps(machine, table):
     kinds = {p: preset_kind(p) for p in dict.fromkeys(c[0] for t in table.values() for c in t)}
     displays = list(table)
@@ -1304,15 +1463,17 @@ def print_gaps(machine, table):
 
 def wanted_cases(machine, displays):
     """For --fill: per display, the cases without a measurement of the shaders there now."""
-    table = gaps(machine, displays)
-    return {d: [c for c, row in rows.items() if row["state"] != "measured"] for d, rows in table.items()}
+    table, tried = gaps(machine, displays), trials(machine)
+    fresh = lambda d, c: c in tried.get(d, {}) and not tried[d][c]["stale"]
+    return {d: [c for c, row in rows.items() if row["state"] != "measured" and not fresh(d, c)]
+            for d, rows in table.items()}
 
 
 def main():
     parser = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
-    parser.add_argument("command", choices=["plan", "run", "profile", "gaps", "follow"])
+    parser.add_argument("command", choices=["plan", "run", "profile", "gaps", "follow", "trials", "keep"])
     parser.add_argument(
         "--setup",
         choices=SETUPS,
@@ -1350,7 +1511,10 @@ def main():
         "--output", type=Path, help="profile: the tools/power-*.json to write"
     )
     parser.add_argument(
-        "--machine", help="gaps: whose profiles (default: this Mac)"
+        "--machine", help="gaps, trials, keep: whose profiles (default: this Mac)"
+    )
+    parser.add_argument(
+        "--name", help="keep: the profiles' name suffix (tools/power-<display>-<date>-<chip>-<name>.json)"
     )
     parser.add_argument(
         "--fill",
@@ -1363,6 +1527,12 @@ def main():
     if args.command == "gaps":
         machine = args.machine or shader().chip()
         return print_gaps(machine, gaps(machine))
+    if args.command == "trials":
+        return print_trials(args.machine or shader().chip(), args.presets)
+    if args.command == "keep":
+        if not args.presets or not args.name:
+            parser.error("keep needs --presets and --name")
+        return keep(args.machine or shader().chip(), args.presets, args.name)
     if args.command == "profile":
         if not args.comparison or not args.output:
             parser.error("profile needs --comparison and --output")

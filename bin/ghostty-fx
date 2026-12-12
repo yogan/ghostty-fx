@@ -25,7 +25,10 @@ adds on this display, accents apart, from the preset's Power lines.
 Version switches, for the selected effect if its code or its cursor shader's
 (comments aside) differs from what is pushed (the branch's upstream, else
 HEAD: a preset counts as released only once pushed), between the edited files
-and the pushed ones; without pushed or edited it toggles. Like accents,
+and the pushed ones; without pushed or edited it toggles. A new preset with a
+base (refs/fx-base/<id>: the code its kept figures measured, a release
+candidate's) switches between the edited files and that base alike ("pushed"
+then means the base). Like accents,
 it lasts for the effect at hand: the next one, or effects off, runs as edited.
 For an edited effect, a third line in the alert says which version runs; its
 cost, from that version's Power lines, reads "not measured" while the edited
@@ -148,10 +151,11 @@ def pushed_text(relative):
 
 
 @functools.cache
-def pushed_files():
-    """All files of shaders/fx as pushed, by their path there, in one go;
-    None where git cannot tell (no repository, no git)."""
+def pushed_files(revision=None):
+    """All files of shaders/fx as pushed (or in revision), by their path there,
+    in one go; None where git cannot tell (no repository, no git)."""
     git, where, rev = released()
+    rev = revision or rev
     try:
         out = subprocess.run([git, "-C", where, "archive", "--format=tar", rev, "."], capture_output=True)
     except OSError:
@@ -166,6 +170,34 @@ def pushed_files():
     return files
 
 
+@functools.cache
+def base_rev(name):
+    """For a new preset with a base, the commit holding the code its kept
+    figures measured (refs/fx-base/<name>, which compare-power.py keep sets for
+    a release candidate); else None. Its other version, as an edited preset's
+    is the one pushed."""
+    if pushed_text(name + ".glsl") is not None:
+        return None
+    git, where, _ = released()
+    try:
+        out = subprocess.run([git, "-C", where, "rev-parse", "--verify", "-q", f"refs/fx-base/{name}^{{commit}}"],
+                             capture_output=True, text=True)
+    except OSError:
+        return None
+    found = out.stdout.strip() if out.returncode == 0 and isinstance(out.stdout, str) else ""
+    return found or None
+
+
+def then_text(name, relative):
+    """A file of the effect's other version (its stage relative): as pushed,
+    or for a new preset with a base, as there (base_rev)."""
+    rev = base_rev(name)
+    if rev is None:
+        return pushed_text(relative)
+    files = pushed_files(rev)
+    return None if files is None else files.get(relative)
+
+
 def code(text):
     """What the GPU runs of a shader: without comments and spacing (as
     tools/compare-power.py compares them), so a header rewrite is no edit."""
@@ -175,11 +207,11 @@ def code(text):
 
 def edited(name):
     """Whether the effect's code, or its cursor shader's, differs from what is
-    pushed (committed or not)."""
+    pushed (committed or not), or for a new preset from its base (base_rev)."""
     # measure's paired stages are never in git; while it runs, the edited file
     if not name or name.startswith(".") or os.environ.get("GHOSTTY_FX_MEASURING") == "on":
         return False
-    then = pushed_text(name + ".glsl")
+    then = then_text(name, name + ".glsl")
     if then is None:
         return False
     now = (shaders / (name + ".glsl")).read_text()
@@ -192,7 +224,7 @@ def edited(name):
     if not cursor:
         return False
     file = shaders / cursor.group(1).strip()
-    old = pushed_text(cursor.group(1).strip())
+    old = then_text(name, cursor.group(1).strip())
     if old is None or not file.is_file():
         return old is not None or file.is_file()  # added, or gone
     return code(old) != code(file.read_text())
@@ -207,7 +239,7 @@ def source(name, relative=None):
     """The text of the effect's file (or its stage relative), as the effect runs:
     as pushed while chosen so, else as edited."""
     relative = relative or name + ".glsl"
-    if pushed(name) and (then := pushed_text(relative)) is not None:
+    if pushed(name) and (then := then_text(name, relative)) is not None:
         return then
     return (shaders / relative).read_text()
 
@@ -304,7 +336,7 @@ def effect_config(name):
         elif key == "// ghostty-fx-cursor":
             cursor = value.strip()
             # as pushed, the cursor as pushed: an edit may have renamed it
-            cursor_text = pushed_text(cursor) if pushed(name) else read_optional(shaders / cursor) or None
+            cursor_text = then_text(name, cursor) if pushed(name) else read_optional(shaders / cursor) or None
             if cursor_text is None:
                 raise ValueError(f"missing cursor shader for {name}: {cursor}")
             path = stage_path(cursor, cursor_text, plain)
@@ -348,13 +380,13 @@ def fingerprint(preset_text, cursor_text):
 
 def version_fingerprint(name, as_pushed):
     """The fingerprint of the effect as edited, or as pushed."""
-    text = pushed_text(name + ".glsl") if as_pushed else (shaders / (name + ".glsl")).read_text()
+    text = then_text(name, name + ".glsl") if as_pushed else (shaders / (name + ".glsl")).read_text()
     cursor = CURSOR.search(text or "")
     if not cursor:
         return fingerprint(text or "", "")
     relative = cursor.group(1).strip()
     if as_pushed:
-        return fingerprint(text, pushed_text(relative))
+        return fingerprint(text, then_text(name, relative))
     file = shaders / relative
     return fingerprint(text, file.read_text() if file.is_file() else "")
 
@@ -375,7 +407,7 @@ def power_text(name):
         return next((line for mac, _, line in blocks if mac == chip()), blocks[0][2] if blocks else "")
     as_pushed = pushed(name)
     mine = version_fingerprint(name, as_pushed)
-    other = (shaders / (name + ".glsl")).read_text() if as_pushed else (pushed_text(name + ".glsl") or "")
+    other = (shaders / (name + ".glsl")).read_text() if as_pushed else (then_text(name, name + ".glsl") or "")
     stamped = [(mac, line) for mac, tag, line in blocks + POWER.findall(other) if tag == mine]
     legacy = [(mac, line) for mac, tag, line in blocks if not tag]
     if not as_pushed:
@@ -451,7 +483,7 @@ def version_line(name):
     may be empty)."""
     if not edited(name):
         return ""
-    return "\n" * (2 - (power_line(name) != "")) + ("Pushed version" if pushed(name) else "✎ Edited version")
+    return "\n" * (2 - (power_line(name) != "")) + (("Base version" if base_rev(name) else "Pushed version") if pushed(name) else "✎ Edited version")
 
 
 def describe(name):

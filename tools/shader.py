@@ -741,7 +741,8 @@ def page(args):
             key=key,
             name=label(SHADERS / "fx" / (key + ".glsl")),
             accents=has_accents(key),
-            # existing, modified (since pushed) or new (not pushed yet)
+            # existing, modified (since pushed), new (not pushed yet) or
+            # candidate (a release candidate, on compare-power's RC_BRANCH)
             kind=campaign.preset_kind(key) if campaign else "existing",
         )
         for key in available()
@@ -762,6 +763,18 @@ def page(args):
                 dates.setdefault(display, {}).setdefault(preset, {})[part] = row.get("date")
         return out, dates
 
+    @functools.cache
+    def trials(machine):
+        """Per display, per release candidate, per part: its newest run not
+        kept as a profile yet (compare-power's trials), beside the base."""
+        if not campaign:
+            return {}
+        out = {}
+        for display, cases in campaign.trials(machine).items():
+            for (preset, mode), t in cases.items():
+                out.setdefault(display, {}).setdefault(preset, {})["acc" if mode == "accents" else "plain"] = t
+        return out
+
     # Each machine with its own battery; --battery-wh and the battery as it
     # is now stand for this Mac's only.
     data = dict(
@@ -774,6 +787,7 @@ def page(args):
                 or 70.0,
                 states=states(machine)[0],
                 dates=states(machine)[1],
+                trials=trials(machine),
             )
             for machine, runs in machines.items()
         },
@@ -804,10 +818,14 @@ def page(args):
     need, cases = {}, []
     for display, presets in data["machines"].get(this, {}).get("states", {}).items():
         for key, parts in presets.items():
-            if any(state != "measured" for state in parts.values()):
+            # a release candidate's current trial measures it as it is now
+            tried = trials(this).get(display, {}).get(key, {})
+            todo = [part for part, state in parts.items()
+                    if state != "measured" and not (part in tried and not tried[part]["stale"])]
+            if todo:
                 need.setdefault(key, []).append(display)
                 cases += [(key, "accents" if part == "acc" else "plain" if has_accents(key) else "single")
-                          for part, state in parts.items() if state != "measured"]
+                          for part in todo]
     root = Path(__file__).resolve().parents[1]
     here = ("~/" + str(root.relative_to(Path.home())) if root.is_relative_to(Path.home()) else str(root)) if campaign else None
     data["todo"] = dict(
@@ -835,9 +853,18 @@ def page(args):
         if e["accents"]:
             chains[e["key"] + "~"] = page_chain(paths, cursor, without_accents(source))
         # an edited preset as pushed too ("@"), to switch between them
-        # (with the cursors it named then, as they were then)
-        if e["kind"] == "modified":
-            pushed = campaign.at_revision(campaign.released())
+        # (with the cursors it named then, as they were then); a release
+        # candidate as its base measured it (compare-power's BASE_REF), alike
+        base = None
+        if e["kind"] == "candidate":
+            try:
+                base = campaign.git("rev-parse", "--verify", "-q", campaign.BASE_REF.format(e["key"]) + "^{commit}")
+                campaign.at_revision(base)(f"shaders/fx/{e['key']}.glsl")
+            except (subprocess.CalledProcessError, ValueError):
+                base = None
+        e["versions"] = "pushed" if e["kind"] == "modified" else "base" if base else None
+        if e["versions"]:
+            pushed = campaign.at_revision(base or campaign.released())
             then = pushed(f"shaders/fx/{e['key']}.glsl")
             fx = SHADERS / "fx"
             then_paths = [fx / c for c in re.findall(r"^// ghostty-fx-cursor: (.+)$", then, re.M)] + [paths[-1]]
@@ -913,10 +940,24 @@ def headers(args):
                       campaign.gaps(m, [r["display"] for r in runs], released))
                   for m, runs in machines.items()}
 
+    @functools.cache
+    def base_of(preset, machine):
+        """A new preset's base (compare-power's BASE_REF): its gaps and reader."""
+        try:
+            rev = campaign.git("rev-parse", "--verify", "-q", campaign.BASE_REF.format(preset) + "^{commit}")
+        except subprocess.CalledProcessError:
+            return None
+        read = campaign.at_revision(rev)
+        return campaign.gaps(machine, [r["display"] for r in machines[machine]], read), read
+
     def stamp(preset, machine):
         if not campaign:
             return ""
-        for table, read in zip(tables[machine], (lambda path: (SHADERS.parent / path).read_text(), released)):
+        pairs = list(zip(tables[machine], (lambda path: (SHADERS.parent / path).read_text(), released)))
+        # a release candidate's figures may be of its base, the code as it was measured
+        if base_of(preset, machine):
+            pairs.append(base_of(preset, machine))
+        for table, read in pairs:
             states = [row["state"] for rows in table.values() for (p, _), row in rows.items() if p == preset]
             if states and all(s == "measured" for s in states):
                 try:

@@ -5,7 +5,7 @@
 <title>Ghostty FX</title><link rel="icon" id="icon">
 <style>
 :root{color-scheme:dark;--bg:#0b0b14;--card:rgba(255,255,255,.035);--line:rgba(255,255,255,.08);--text:#e6e8f2;--dim:#8d92ad;
- --fx:#5f8fec;--acc:#e07a40;--green:#a6e3a7;--gold:#f9e2af;
+ --fx:#5f8fec;--acc:#e07a40;--green:#a6e3a7;--gold:#f9e2af;--rc:#89dceb;
  --mono:"JetBrainsMono Nerd Font","JetBrains Mono",ui-monospace,SFMono-Regular,Menlo,monospace;
  /* controls: one height and type for every inline control; a shape per kind
     (pill: a switch; rounded rect: a choice, a stepper or an action) */
@@ -192,9 +192,9 @@ h1 img{width:16px;height:16px;flex:none}h1 span{min-width:0;overflow:hidden;text
 .gtog:hover{color:var(--text);background:rgba(255,255,255,.05)}.gtog .cnt{opacity:.6;letter-spacing:0}
 .gtog svg{width:9px;height:9px;transition:transform .15s}.gtog[aria-expanded=true] svg{transform:rotate(90deg)}
 /* an edited preset: a line per version, the edit's change under its figures */
-.mt td.ver{padding-right:16px;white-space:nowrap;color:var(--dim);font-size:11px}.mt td.ver.ed{color:var(--gold)}
+.mt td.ver{padding-right:16px;white-space:nowrap;color:var(--dim);font-size:11px}
 .mt td.ver svg{width:10px;height:10px;margin-right:4px;vertical-align:-1px}
-.mt tr.pushed i{opacity:.55}
+.mt tr.pushed i,.mt tr.base i{opacity:.55}
 /* the edit's change: under the edited figure, an arrow, how much and by what share */
 .mt .dl{display:block;position:relative;font-size:10.5px;font-weight:600;line-height:1.3;color:var(--dim)}.mt .dl.down{color:var(--green)}.mt .dl.up{color:#f2a0ae}
 .mt .dl .sh{position:absolute;left:100%;white-space:nowrap}.mt .n .val{text-align:right}
@@ -308,12 +308,12 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--gold);outline-o
 /* accents by default with this display: a spark, orange where on, faint where off */
 .row .ad{grid-column:4;display:flex;align-items:center;color:var(--acc);padding-right:8px}.row .ad svg{flex:none;width:10px;height:10px}.row .ad.off{color:var(--dim);opacity:.35}
 /* new or edited: always on, for testing, in the badge's color */
-.row .ad.new{color:var(--green)}.row .ad.modified{color:var(--gold)}
+.row .ad.new{color:var(--green)}.row .ad.modified{color:var(--gold)}.row .ad.candidate{color:var(--rc)}
 .row .v{grid-column:3;font:12px var(--mono);text-align:right;padding-right:10px;padding-left:12px;/* room for the clock of an outdated figure, clear of the bar */white-space:nowrap;color:var(--dim)}.row .v .tot{color:var(--text)}
 /* a preset the working tree adds (new) or changes (edited); one in git as it is goes unmarked */
 /* in front of the name, in a slot every name has while any preset is marked, so they align */
 .kind{flex:none;display:inline-flex;width:11px}.kind svg{width:11px;height:11px}
-.kind.new{color:var(--green)}.kind.modified{color:var(--gold)}
+.kind.new{color:var(--green)}.kind.modified{color:var(--gold)}.kind.candidate{color:var(--rc)}
 .mi{width:12px;height:12px;margin-right:5px;vertical-align:-2px}
 .apple{font-family:-apple-system,BlinkMacSystemFont,sans-serif;margin-right:4px}
 /* getting expensive (yellow) and expensive (red), softly: see COSTLY_TIER */
@@ -419,9 +419,10 @@ const plainOf = k => k + "~";
 // an edited preset as pushed: its key and "@" ("@~" without accents)
 const keyOf = ck => ck.replace(/@?~?$/, "");
 const name = ck => ck === OFF ? "Effects off" : fx[keyOf(ck)].name;
-// new presets first, then edited ones, then the others (each kept in its order)
-const KIND_RANK = { new: 0, modified: 1 };
-const order = DATA.effects.map((e, i) => [KIND_RANK[e.kind] ?? 2, i, e.key]).sort((a, b) => a[0] - b[0] || a[1] - b[1]).map(r => r[2]);
+// release candidates first, then new presets, then edited ones, then the
+// others (each kept in its order)
+const KIND_RANK = { candidate: 0, new: 1, modified: 2 };
+const order = DATA.effects.map((e, i) => [KIND_RANK[e.kind] ?? 3, i, e.key]).sort((a, b) => a[0] - b[0] || a[1] - b[1]).map(r => r[2]);
 let acc = true;
 // Only a deliberate change to the switch should override the target preset's policy.
 let accentChoice = null;
@@ -430,13 +431,21 @@ let accentChoice = null;
 let ver = "edited", verChoice = null;
 const targetVer = k => (live?.preset === k && live.version) || "edited";
 const effective = k => k === OFF ? k
-  : (fx[k].kind === "modified" && ver === "pushed" ? k + "@" : k) + (fx[k].accents && !acc ? "~" : "");
+  : (fx[k].versions && ver === "pushed" ? k + "@" : k) + (fx[k].accents && !acc ? "~" : "");
 // the extra power of what runs, in a run; null where the run did not measure it
 // (an edited preset as pushed, "@": the pushed side of the run that measured
 // the edit; until one did, the figure from before the edit is the pushed one)
 const partOf = ck => fx[keyOf(ck)].accents && !ck.endsWith("~") ? "acc" : "plain";
+// a release candidate as it is now: its newest run not kept yet (its trial),
+// unless the code has changed since; else the kept profile (its base)
+const trialOf = (key, part, r) => {
+  const t = fx[key]?.kind === "candidate" ? DATA.machines[r.machine]?.trials?.[r.display]?.[key]?.[part] : null;
+  return t && !t.stale ? t : null;
+};
 const val = (ck, r = run) => {
   const key = keyOf(ck), part = partOf(ck);
+  const t = !ck.includes("@") && trialOf(key, part, r);
+  if (t) return Math.max(0, Math.round(t.gpu));
   if (ck.includes("@") && !outdated(key, r) && r.pushed?.[key]?.[part]) return r.pushed[key][part].gpu ?? null;
   const e = r.extra[key];
   return e ? e[part] ?? null : null;
@@ -446,6 +455,8 @@ const val = (ck, r = run) => {
 const busy = (ck, r = run) => {
   if (ck === OFF) return r.off_active ?? null;
   const key = keyOf(ck), part = partOf(ck);
+  const t = !ck.includes("@") && trialOf(key, part, r);
+  if (t) return t.active ?? null;
   if (ck.includes("@") && !outdated(key, r) && r.pushed?.[key]?.[part]) return r.pushed[key][part].active ?? null;
   const e = r.active && r.active[key];
   return e ? e[part] ?? null : null;
@@ -532,8 +543,9 @@ const costIn = (k, r) => {
 // what the readings can tell from effects off)
 // whether the run measured the preset before its code changed: then its bar
 // and figure are dimmed, as in the Measurements tab
-const outdated = (k, r) => Object.values(MACHINES[r.machine]?.states?.[r.display]?.[k] ?? {})
-  .some(st => st === "changed" || st === "maybe changed");
+// (a release candidate's current trial measures it as it is now)
+const outdated = (k, r) => Object.entries(MACHINES[r.machine]?.states?.[r.display]?.[k] ?? {})
+  .some(([part, st]) => (st === "changed" || st === "maybe changed") && !trialOf(k, part, r));
 const segs = (k, r) => {
   const b = fx[k].accents ? val(plainOf(k), r) : val(k, r), v = fx[k].accents ? val(k, r) : null;
   if (b === null) return "";
@@ -556,16 +568,18 @@ const fmtWatt = (mW, r) => mW < floorOf(r) ? fmtFloor(floorOf(r)) : `${(mW / 100
 // what a hatched bar and a "<" figure say, on hover
 const lowTip = f => `Under ${fmtFloor(f).slice(1)}: too small to tell from effects off in this run (its rounds varied that much), so the hatched bar marks that limit, not a reading`;
 const runOf = (D, m, d) => D.machines[m]?.runs.find(r => r.display === d);
-const KIND = { new: "new", modified: "edited" };
+const KIND = { new: "new", modified: "edited", candidate: "release candidate" };
 // a new preset (not pushed yet) or an edited one (changed since pushed): an
 // icon, its hint on hover
 const KIND_ICON = {
   // as a new file: a page, its corner folded, with a plus
   new: `<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2.2 1h4.6l3 3v7H2.2z" fill="none" stroke="currentColor" stroke-width="1.1" stroke-linejoin="round"/><path d="M6.6 1.1V4.2h3.1" fill="none" stroke="currentColor" stroke-width="1.1" stroke-linejoin="round"/><path d="M6 5.9v3.4M4.3 7.6h3.4" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/></svg>`,
   modified: `<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M8.2 1.4l2.4 2.4-6.5 6.5-3 .6.6-3z" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/></svg>`,
+  // ready to go out: a flag on its pole
+  candidate: `<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2.6 11V1.2" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/><path d="M2.6 1.6h7l-1.8 2.3 1.8 2.3h-7" fill="none" stroke="currentColor" stroke-width="1.1" stroke-linejoin="round"/></svg>`,
 };
 const CLOCK_ICON = `<svg viewBox="0 0 12 12" aria-hidden="true"><circle cx="6" cy="6" r="4.6" fill="none" stroke="currentColor" stroke-width="1.2"/><path d="M6 3.4V6l1.8 1.2" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/></svg>`;
-const KIND_TIP = { new: "New", modified: "Edited" };
+const KIND_TIP = { new: "New", modified: "Edited", candidate: "Release candidate" };
 // its slot is there while any preset is marked, so the names align
 const MARKED = DATA.effects.some(e => KIND_ICON[e.kind]);
 const kindBadge = kind => KIND_ICON[kind] ? `<span class="kind ${kind}" data-tip="${KIND_TIP[kind]}"><span class="vh">${KIND_TIP[kind]}</span>${KIND_ICON[kind]}</span>`
@@ -581,11 +595,25 @@ const M_METRIC = {
 // An edited preset has a figure per version: edited, what the profiles
 // measured of the code as it is now; pushed, the same run's other side
 // (its baseline), or, until the edit is measured, the figure from before it.
+// A release candidate has a figure per measurement: trial, its newest run not
+// kept as a profile yet (outdated once the code changes); base, the kept
+// profile (the header's figures), whatever code that measured.
 function measCell(D, m, display, key, part, metric, version) {
   const run = D.machines[m]?.runs.find(r => r.display === display);
   const st = D.machines[m]?.states?.[display]?.[key]?.[part];
   const old = st === "changed" || st === "maybe changed";
   const field = M_METRIC[metric].field;
+  if (version === "trial") {
+    const t = D.machines[m]?.trials?.[display]?.[key]?.[part];
+    if (!t) return { v: null, state: "missing" };
+    const v = field === "extra" ? Math.max(0, Math.round(t.gpu)) : t[field] == null ? null : Math.round(t[field]);
+    return { v, state: v === null ? "na" : t.stale ? "changed" : "measured", date: t.date, trial: true };
+  }
+  if (version === "base") {
+    const v = run?.[field]?.[key]?.[part] ?? null;
+    if (v === null) return { v, state: run?.extra?.[key]?.[part] != null ? "na" : "missing" };
+    return { v, state: "measured", date: D.machines[m]?.dates?.[display]?.[key]?.[part] };
+  }
   if (version === "edited" && old) return { v: null, state: "missing" };
   if (version === "pushed" && !old) {
     const c = run?.pushed?.[key]?.[part];
@@ -604,18 +632,31 @@ function measCell(D, m, display, key, part, metric, version) {
 function measTable(D, view) {
   const { metric, machines, displays, sel, live } = view;
   const effects = D.effects;
-  // the new presets on top, then the edited ones, then the others; else all as one
+  // release candidates on top, then new presets, then edited ones, then the others; else all as one
   const of = kind => effects.filter(e => e.kind === kind);
   const groups = effects.some(e => KIND_ICON[e.kind])
-    ? [["new", "New", of("new")], ["modified", "Edited", of("modified")],
+    ? [["candidate", "Release candidates", of("candidate")], ["new", "New", of("new")], ["modified", "Edited", of("modified")],
        ["unchanged", "Unchanged", effects.filter(e => !KIND_ICON[e.kind])]].filter(g => g[2].length)
     : [[null, null, effects]];
-  // an edited preset: a line per version
-  const versions = e => e.kind === "modified" ? ["edited", "pushed"] : [null];
-  const verCol = effects.some(e => e.kind === "modified");
+  // an edited preset: its edit against what is pushed; a release candidate: its
+  // trial against its base. One line, the newer figure with its change (the
+  // older one on hover); until the newer is measured, the older one in its place.
+  const PAIR = { modified: ["edited", "pushed"], candidate: ["trial", "base"] };
+  const versions = e => PAIR[e.kind] ?? [null];
   const series = machines.flatMap(m => displays.map(d => ({ m, d })));
   const multi = series.length > 1, cmp = machines.length > 1, W = metric === "W";
   const parts = e => e.accents ? ["plain", "acc"] : ["plain"];
+  // per line: which version it shows, its cells and what they compare against
+  const lineOf = (e, s) => {
+    const [newer, older] = PAIR[e.kind] ?? [null, null];
+    const cells = ver => Object.fromEntries(parts(e).map(p => [p, measCell(D, s.m, s.d, e.key, p, metric, ver)]));
+    const none = c => parts(e).every(p => c[p].state === "missing");
+    const cs = cells(newer), was = older ? cells(older) : {};
+    // not measured as it is now: the older figure stands in, labelled so
+    return older && none(cs) && !none(was) ? { ver: older, cs: was, was: {} } : { ver: newer, cs, was };
+  };
+  // a version column only while some line shows the older figure
+  const verCol = effects.some(e => PAIR[e.kind] && series.some(s => lineOf(e, s).ver === PAIR[e.kind][1]));
   const fl = s => floorOf(runOf(D, s.m, s.d));
   const low = (c, s) => W && c.v !== null && c.v < fl(s);
   // one scale: the largest figure shown reaches the right edge
@@ -640,23 +681,24 @@ function measTable(D, view) {
     return `<span class="dt">${own}${seg}<u style="left:${v.toFixed(1)}%"></u></span>`;
   };
   // the edit's change, under the edited figure: less is green, more is red
-  const change = (c, was) => {
+  const change = (c, was, against, d) => {
     if (c.v === null || was?.v == null) return "";
     const dv = c.v - was.v, a = Math.abs(dv);
     const txt = W ? `${(a / 1000).toFixed(a < 9995 ? 2 : 1)} W` : metric === "busy" ? `${a} pts` : `${a} M`;
     // the share hangs right of the column, so the change's unit lines up with the figure's
     const share = was.v > 0 ? `<span class="sh">&nbsp;· ${dv < 0 ? "−" : "+"}${Math.round(a / was.v * 100)}%</span>` : "";
-    return `<small class="dl ${dv < 0 ? "down" : dv > 0 ? "up" : ""}">${dv < 0 ? "▼ −" : dv > 0 ? "▲ +" : "± "}${txt}${dv ? share : ""}<span class="vh"> against pushed</span></small>`;
+    const wasTip = `${against === "base" ? "Base" : "Pushed"}: ${fmt(was.v, d)}${was.date ? `, measured ${was.date}` : ""}`;
+    return `<small class="dl ${dv < 0 ? "down" : dv > 0 ? "up" : ""}" data-tip="${esc(wasTip)}">${dv < 0 ? "▼ −" : dv > 0 ? "▲ +" : "± "}${txt}${dv ? share : ""}<span class="vh"> against ${against}</span></small>`;
   };
   const num = (c, d, was) => {
     if (c.state === "missing") return `<td class="n miss"><span class="val">—<span class="vh">not measured</span></span><span class="st"></span></td>`;
     if (c.state === "na") return `<td class="n na" data-tip="This run kept no GPU reading"><span class="val">n/a</span><span class="st"></span></td>`;
     const when = c.date ?? runOf(D, d.m, d.d)?.date;
-    const tip = c.state === "measured" ? (low(c, d) ? lowTip(fl(d)) : "")
+    const tip = c.state === "measured" ? (low(c, d) ? lowTip(fl(d)) : c.trial ? `Trial: measured ${when}, not kept as a profile yet` : "")
       : `Outdated: measured ${when}, the preset has changed since`;
     const mark = c.state === "measured" ? `<span class="st"></span>` : `<span class="st ch" aria-hidden="true">${CLOCK}</span>`;
     const cls = [ST[c.state], low(c, d) ? "low" : W ? view.tier?.(c.v) : ""].filter(Boolean).join(" ");
-    return `<td class="n ${cls}"${tip ? ` data-tip="${esc(tip)}"` : ""}><span class="val">${esc(fmt(c.v, d))}${tip && c.state !== "measured" ? `<span class="vh"> (${esc(tip)})</span>` : ""}${change(c, was)}</span>${mark}</td>`;
+    return `<td class="n ${cls}"${tip ? ` data-tip="${esc(tip)}"` : ""}><span class="val">${esc(fmt(c.v, d))}${tip && c.state !== "measured" ? `<span class="vh"> (${esc(tip)})</span>` : ""}${change(c, was, c.trial ? "base" : "pushed", d)}</span>${mark}</td>`;
   };
   const cols = 4 + multi + verCol;
   const head = `<thead><tr><th scope="col">Preset</th>${multi ? `<th scope="col"><span class="vh">Machine and display</span></th>` : ""}` +
@@ -664,13 +706,13 @@ function measTable(D, view) {
     `<th scope="col" class="n plain">plain</th><th scope="col" class="n acc">accents</th><th scope="col"><span class="vh">Bars</span></th></tr></thead>`;
   const preset = e => {
     const k = e.key, cls = [k === sel ? "sel" : "", k === live ? "live" : ""].filter(Boolean).join(" ");
-    const vs = versions(e);
-    const lines = series.flatMap(s => vs.map(ver => ({ s, ver }))).map(({ s, ver }, i) => {
-      const cs = Object.fromEntries(parts(e).map(p => [p, measCell(D, s.m, s.d, k, p, metric, ver)]));
-      const was = ver === "edited" ? Object.fromEntries(parts(e).map(p => [p, measCell(D, s.m, s.d, k, p, metric, "pushed")])) : {};
-      const vcell = !verCol ? "" : ver === "edited" ? `<td class="ver ed">${KIND_ICON.modified}edited</td>` : ver ? `<td class="ver">pushed</td>` : `<td class="ver"></td>`;
+    const lines = series.map((s, i) => {
+      const { ver, cs, was } = lineOf(e, s);
+      // labelled only where the older figure stands in: the line is the newer one otherwise
+      const vcell = !verCol ? "" : ver === "base" ? `<td class="ver" data-tip="Not measured as it is now: the kept profile, the header's figures">base</td>`
+        : ver === "pushed" ? `<td class="ver" data-tip="The edit is not measured yet: the pushed version's figures">pushed</td>` : `<td class="ver"></td>`;
       const tr = ver ? `<tr class="${ver}">` : "<tr>";
-      const nameCell = i ? "" : `<th scope="rowgroup" rowspan="${series.length * vs.length}"><button type="button" class="pname" data-k="${esc(k)}">` +
+      const nameCell = i ? "" : `<th scope="rowgroup" rowspan="${series.length}"><button type="button" class="pname" data-k="${esc(k)}">` +
         `${kindBadge(e.kind)}<span>${esc(e.name)}</span>${k === sel ? `<span class="vh"> (previewed)</span>` : ""}${k === live ? `<span class="vh"> (running in Ghostty)</span>` : ""}</button></th>`;
       const ser = multi ? `<td class="ser${cmp && s.m !== machines[0] ? " other" : ""}">${cmp ? `<small><span class="apple" aria-hidden="true"></span>${esc(view.short(s.m))}</small>` : ""}${view.icons[s.d]}<span class="vh">${esc(s.m)}, ${esc(view.source[s.d])}</span></td>` : "";
       if (parts(e).every(p => cs[p].state === "missing"))
@@ -693,7 +735,7 @@ function measTable(D, view) {
 
 $("rows").innerHTML = order.map((k, i) =>
   // a little room between the groups
-  (i && (KIND_RANK[fx[k].kind] ?? 2) !== (KIND_RANK[fx[order[i - 1]].kind] ?? 2) ? `<hr class="rsep">` : "") +
+  (i && (KIND_RANK[fx[k].kind] ?? 3) !== (KIND_RANK[fx[order[i - 1]].kind] ?? 3) ? `<hr class="rsep">` : "") +
   `<div class="row" data-k="${esc(k)}"><button class="name" aria-label="Preview ${esc(name(k))}">${kindBadge(fx[k].kind)}<span>${esc(name(k))}</span></button>` +
   `<div class="track" id="t-${k}"></div><div class="v" id="v-${k}"></div>` +
   (fx[k].accents ? `<span class="ad" id="a-${k}">${SPARK}</span>` : "") + `</div>`).join("");
@@ -704,7 +746,7 @@ let fxPick = sel !== OFF ? sel : order[0];
 // Down or Apply lasts for the preset at hand only.
 const power = () => live?.power ?? "ac";
 // a new or edited preset: always on, to test it all; as one not measured
-const testing = k => fx[k].kind === "new" || fx[k].kind === "modified";
+const testing = k => fx[k].kind === "new" || fx[k].kind === "modified" || fx[k].kind === "candidate";
 const defaultOn = (k, r) => fx[k].accents && ((r.display === "external" && power() === "ac") || cheap(k, r) || testing(k) || val(k, r) === null);
 // what ghostty-fx says, or, until it does, what the page makes of the runs
 const defaultFor = k => live?.defaults?.[k] ?? defaultOn(k, run);
@@ -714,7 +756,7 @@ const choose = k => {
   if (k !== OFF) fxPick = k;
   if (!fx[k]?.accents || accentChoice === targetAccents(k)) accentChoice = null;
   acc = accentChoice ?? targetAccents(k);
-  if (fx[k]?.kind !== "modified" || verChoice === targetVer(k)) verChoice = null;
+  if (!fx[k]?.versions || verChoice === targetVer(k)) verChoice = null;
   ver = verChoice ?? targetVer(k);
   update(); setEffect(effective(k));
 };
@@ -882,7 +924,7 @@ window.ghosttyFxMeasure = m => {
     if (last) log.scrollTop += last.getBoundingClientRect().bottom - log.getBoundingClientRect().bottom + 4;
   }
 };
-$("ver").hidden = !DATA.effects.some(e => e.kind === "modified");
+$("ver").hidden = !DATA.effects.some(e => e.versions);
 // the version switch applies at once (with the preset previewed, if another),
 // to compare the two in Ghostty; while measuring it only previews
 $("ver").onclick = () => {
@@ -1077,8 +1119,9 @@ function update() {
       const test = testing(k) ? fx[k].kind : "";
       ad.classList.toggle("new", test === "new");
       ad.classList.toggle("modified", test === "modified");
+      ad.classList.toggle("candidate", test === "candidate");
       const more = val(k, run) !== null && val(plainOf(k), run) !== null ? val(k, run) - val(plainOf(k), run) : null;
-      ad.dataset.tip = test ? `Accents always start on while ${test === "new" ? "new" : "edited"}, for testing`
+      ad.dataset.tip = test ? `Accents always start on while ${KIND[test]}, for testing`
         : (start ? "Accents start on here" : "Accents start off here")
           + (more !== null ? (start ? "" : `: they add ${(more / 1000).toFixed(more < 9950 ? 1 : 0)} W`) : ": not measured yet");
     }
@@ -1098,11 +1141,13 @@ function update() {
   pressed($("acc"), !$("acc").disabled && acc);
   $("acc").classList.toggle("prev", accentChoice !== null);
   $("acc").dataset.tip = fxOff ? "Effects are off" : !fx[sel].accents ? "No accents in this preset" : ACC_HINT;
-  const edited = !fxOff && fx[sel].kind === "modified";
+  // an edited preset: edited or as pushed; a release candidate: as it is now or as its base measured it
+  const edited = !fxOff && !!fx[sel].versions, then = fx[sel]?.versions === "base" ? "as its base measured it" : "as pushed";
   $("ver").disabled = !edited;
   pressed($("ver"), edited && ver === "edited");
   $("ver").classList.toggle("prev", verChoice !== null);
-  $("ver").dataset.tip = edited ? (ver === "edited" ? "The edited file · off: as pushed" : "As pushed · on: the edited file") + " (⌃⇧⌘E)" : "Only for an edited preset";
+  $("ver").dataset.tip = edited ? (ver === "edited" ? `The edited file · off: ${then}` : `${then[0].toUpperCase() + then.slice(1)} · on: the edited file`) + " (⌃⇧⌘E)"
+    : "Only for an edited preset or a release candidate with a base";
   // Ghostty's display is this Mac's: its dot only on this machine's figures
   const liveHere = machine === DATA.this_machine ? liveDisplay : null;
   document.querySelectorAll("#src button").forEach(b => {
@@ -1196,7 +1241,7 @@ function updateGauge() {
   $("g-loss").innerHTML = under ? `<small>up to </small>` + big(W ? `+${fmtFloor(floorOf(run)).slice(1)}` : `−${fmtM((t0 - tFloor) * 60)}`)
     : big(W ? "+" + fmtW(wNow) : "−" + fmtM((t0 - tNow) * 60));
   // tooltips: what each part is
-  const nm = k === OFF ? "" : fx[k].name, dt = (a, b) => fmtM((a - b) * 60);
+  const nm = k === OFF ? "" : fx[keyOf(k)].name, dt = (a, b) => fmtM((a - b) * 60);
   $("g-with").dataset.tip = W ? `Total draw: ${fmtW(load + wNow)}` : `${fmtH(tNow)} left` + (nm ? ` with ${nm}${on ? " and accents" : ""}` : " with effects off");
   $("g-fx").dataset.tip = nm ? (W ? `${nm}: +${fmtW(wFx)}` : `${nm} costs ${dt(t0, t1)}`) : "";
   $("g-acc").dataset.tip = on && wAcc > 0 ? (W ? `Accents: +${fmtW(wAcc)}` : `Accents cost ${dt(t1, t2)}`) : "";
