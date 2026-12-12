@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Usage: ghostty-fx [list | next | prev | toggle | off | <id> | accents [on|off]
-                  | version [pushed|edited] | power ac|battery | display dense|normal]
+                  | version [pushed|edited] | variant [next|prev|toggle|off|NAME=value,...]
+                  | power ac|battery | display dense|normal]
 
 With no arguments, show the selected effect. List shows IDs and display names.
 Next/prev rotate in fx/order, then through unlisted effects alphabetically;
@@ -33,6 +34,15 @@ it lasts for the effect at hand: the next one, or effects off, runs as edited.
 For an edited effect, a third line in the alert says which version runs; its
 cost, from that version's Power lines, reads "not measured" while the edited
 file still has the pushed one's figures for this Mac.
+
+Variant runs the selected effect with constants set, to see what a part
+adds before giving it up: next and prev (next without an argument) step
+through the full effect and each part switched off on its own (every const
+bool NAME = true but ACCENTS), off goes back to the full effect, and
+NAME=value,... sets any constants; toggle switches between the variant and
+the whole effect, keeping the variant to come back to. Like version, it lasts for the effect at
+hand; the alert names the part, with its comment from the shader. Its cost
+line stays the full effect's.
 
 GHOSTTY_FX_ACCENTS=on or off overrides the saved state, as
 tools/shader.py measure does; GHOSTTY_FX_MEASURING=on tells the FX page
@@ -69,12 +79,20 @@ override_state = config / "fx.override"
 # The version chosen for the selected effect ("<effect> pushed"): as pushed
 # instead of the edited file, until the next one or effects off.
 version_state = config / "fx.version"
+# The variant chosen for the selected effect ("<effect> FIZZ=false,..."):
+# constants set, until the next effect or effects off.
+variant_state = config / "fx.variant"
+# The variant toggle left for the whole effect, to come back to ("<effect> FIZZ=false").
+variant_left = config / "fx.variant-left"
 # An effect with accents switched off runs from a copy with the switch set;
 # its name says so, so Ghostty, reading a new path, compiles it anew.
 running = config / "fx-run"
 # What the FX page shows on opening: it loads this as a script.
 page_state = config / "fx-state.js"
 SWITCH = re.compile(r"^const bool ACCENTS = (true|false);", re.M)
+# A part that can be switched off, with its comment.
+PART = re.compile(r"^const bool (\w+) = true;[ \t]*(?://[ \t]*(.*?))?[ \t]*$", re.M)
+CHANGES = re.compile(r"\w+=[\w.+-]+(,\w+=[\w.+-]+)*")
 STAR = "✦"
 
 
@@ -244,6 +262,32 @@ def source(name, relative=None):
     return (shaders / relative).read_text()
 
 
+def parts(name):
+    """The effect's parts that can be switched off, in order, with their comments."""
+    return [(m[1], m[2] or "") for m in PART.finditer(source(name)) if m[1] != "ACCENTS"]
+
+
+def variant(name):
+    """The constants chosen for the effect ("FIZZ=false,..."), "" for none."""
+    chosen = read_optional(variant_state).split()
+    return chosen[1] if name and len(chosen) == 2 and chosen[0] == name else ""
+
+
+def left(name):
+    """The variant toggle left for the whole effect, "" for none."""
+    chosen = read_optional(variant_left).split()
+    return chosen[1] if name and len(chosen) == 2 and chosen[0] == name else ""
+
+
+def with_variant(text, changes):
+    """The text with the chosen constants set (as tools/shader.py's
+    with_constants); one the text lacks (an older version) is left out."""
+    for change in filter(None, changes.split(",")):
+        key, _, value = change.partition("=")
+        text = re.sub(rf"^(const \w+ {re.escape(key)} = )[^;]+;", lambda m: f"{m[1]}{value};", text, count=1, flags=re.M)
+    return text
+
+
 def on_battery():
     return read_optional(power_state).strip() == "battery"
 
@@ -303,17 +347,20 @@ def accents_on(name=None):
     return default_on(name) if chosen is None else chosen
 
 
-def stage_path(relative, text, plain):
+def stage_path(relative, text, plain, changes=""):
     """Keep the original path unless this stage runs as pushed (text other
-    than the file's) or needs its ACCENTS switch turned off."""
+    than the file's), as a variant (constants set: changes) or needs its
+    ACCENTS switch turned off."""
     then = text != read_optional(shaders / relative)
+    text = with_variant(text, changes)
     switch = plain and re.search(r"^const bool ACCENTS = true;", text, re.M)
-    if not then and not switch:
+    if not then and not switch and not changes:
         return f"shaders/fx/{relative}"
     running.mkdir(exist_ok=True)
     # Encode the full relative path: cursors in different folders can share a stem.
+    tag = "-" + re.sub(r"[^A-Za-z0-9]+", "-", changes) if changes else ""
     copy = running / (quote(relative.removesuffix(".glsl"), safe="")
-                      + ("-pushed" if then else "") + ("-no-accents" if switch else "") + ".glsl")
+                      + ("-pushed" if then else "") + tag + ("-no-accents" if switch else "") + ".glsl")
     write_atomic(copy, SWITCH.sub("const bool ACCENTS = false;", text) if switch else text)
     return f"fx-run/{copy.name}"
 
@@ -342,7 +389,7 @@ def effect_config(name):
             path = stage_path(cursor, cursor_text, plain)
             lines.append(f"custom-shader = {path}")
     # Keep visible windows moving; `true` also stutters on focused idle snow (fx/README.md, Performance).
-    lines.extend([f"custom-shader = {stage_path(effect, text, plain)}", "custom-shader-animation = always"])
+    lines.extend([f"custom-shader = {stage_path(effect, text, plain, variant(name))}", "custom-shader-animation = always"])
     return "\n".join(lines) + "\n"
 
 
@@ -486,13 +533,38 @@ def version_line(name):
     return "\n" * (2 - (power_line(name) != "")) + (("Base version" if base_rev(name) else "Pushed version") if pushed(name) else "✎ Edited version")
 
 
+def variant_line(name, above):
+    """For a variant: what it changes, the part's comment beside one switched
+    off (a fourth line, after the text above it)."""
+    changes = variant(name) or left(name)
+    if not changes:
+        return ""
+    notes, text = dict(parts(name)), source(name)
+    words = []
+    for change in changes.split(","):
+        key, _, value = change.partition("=")
+        if not re.search(rf"^const \w+ {re.escape(key)} = ", text, re.M):
+            # the version running lacks it (a base from before the part): it runs whole there
+            words.append(f"{'without ' + key if value == 'false' else change} (not in this version)")
+        elif value == "false":
+            words.append(f"without {key}" + (f" ({notes[key]})" if notes.get(key) else ""))
+        else:
+            words.append(change)
+    # where C and X step: n of the parts, one switched off each
+    steps = [f"{key}=false" for key, _ in parts(name)]
+    at = f" {steps.index(changes) + 1}/{len(steps)}" if changes in steps else ""
+    head = f"◐ Variant{at}: " if variant(name) else f"◐ Whole effect; V back to{at}: "
+    return "\n" * (3 - above.count("\n")) + head + ", ".join(words)
+
+
 def describe(name):
     """What the alert shows: the effect, a star while its accents show, what
-    it costs under it, and for an edited effect which version runs."""
+    it costs under it, for an edited effect which version runs, and a variant."""
     if not name:
         return "Effects off"
     star = f" {STAR}" if has_accents(name) and accents_on(name) else ""
-    return label(name) + star + power_line(name) + version_line(name)
+    text = label(name) + star + power_line(name) + version_line(name)
+    return text + variant_line(name, text)
 
 
 def publish(name):
@@ -506,6 +578,7 @@ def publish(name):
     data["override"] = name if name and override(name) is not None else None
     # for an edited effect, which version runs: pushed or edited
     data["version"] = ("pushed" if pushed(name) else "edited") if edited(name) else None
+    data["variant"] = variant(name) or None
     write_atomic(page_state, f"ghosttyFxState({json.dumps(data)});\n")
 
 
@@ -516,7 +589,9 @@ def main(args):
     valid = ((len(args) <= 1 and args[:1] not in (["power"], ["display"])) or (args[0] == "power" and args[1:] in (["ac"], ["battery"]))
              or (args[0] == "display" and args[1:] in (["dense"], ["normal"]))
              or (args[0] == "accents" and args[1:] in (["on"], ["off"]))
-             or (args[0] == "version" and args[1:] in (["pushed"], ["edited"])))
+             or (args[0] == "version" and args[1:] in (["pushed"], ["edited"]))
+             or (args[0] == "variant" and len(args) == 2
+                 and (args[1] in ("next", "prev", "toggle", "off") or CHANGES.fullmatch(args[1]))))
     if not valid:
         raise ValueError(__doc__.splitlines()[0])
     names = available()
@@ -544,7 +619,40 @@ def main(args):
             return  # no effect with accents selected: nothing to do, nothing to show
         if command == "version" and not edited(current):
             return  # nothing edited selected: one version only
-        if command == "version":
+        if command == "variant" and not (current and parts(current)) and args[1:] != ["off"]:
+            return  # nothing to switch off
+        if command == "variant":
+            if args[1:] == ["toggle"]:
+                # between the variant and the whole effect, keeping the variant
+                now = variant(current)
+                if now:
+                    write_atomic(variant_left, f"{current} {now}\n")
+                chosen = "" if now else left(current)
+                if not now and not chosen:
+                    return  # no variant to come back to
+            elif args[1:] in ([], ["next"], ["prev"]):
+                steps = [""] + [f"{key}=false" for key, _ in parts(current)]
+                now = variant(current)
+                at = steps.index(now) if now in steps else 0
+                chosen = steps[(at + (-1 if args[1:] == ["prev"] else 1)) % len(steps)]
+            else:
+                chosen = "" if args[1] == "off" else args[1]
+                text = source(current) if current else ""
+                for change in filter(None, chosen.split(",")):
+                    key = change.partition("=")[0]
+                    if not re.search(rf"^const \w+ {re.escape(key)} = ", text, re.M):
+                        raise ValueError(f"{current}: no constant {key}")
+            if chosen:
+                write_atomic(variant_state, f"{current} {chosen}\n")
+            else:
+                variant_state.unlink(missing_ok=True)
+            if args[1:] != ["toggle"]:
+                variant_left.unlink(missing_ok=True)  # a new choice: none to come back to
+            if current:
+                write_atomic(state, effect_config(current))
+            name = current
+            result = describe(current)
+        elif command == "version":
             then = (args[1] == "pushed") if args[1:] else not pushed(current)
             # the accents stay as they show, to compare like with like (both
             # versions start them on while edited, but a choice made for one
@@ -582,6 +690,8 @@ def main(args):
         elif command == "off" or (command == "toggle" and raw):
             override_state.unlink(missing_ok=True)  # the next effect starts with its default
             version_state.unlink(missing_ok=True)  # and as edited
+            variant_state.unlink(missing_ok=True)  # and whole
+            variant_left.unlink(missing_ok=True)
             # While on, fx.conf itself remembers the selection. Save it before
             # clearing the config so interruption cannot lose that selection.
             if current:
@@ -611,6 +721,8 @@ def main(args):
             if name != current:
                 override_state.unlink(missing_ok=True)  # each effect starts with its default
                 version_state.unlink(missing_ok=True)  # and as edited
+                variant_state.unlink(missing_ok=True)  # and whole
+                variant_left.unlink(missing_ok=True)
             write_atomic(state, effect_config(name))
             result = describe(name)
         publish(name)

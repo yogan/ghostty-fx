@@ -24,7 +24,9 @@ M.bin = here:gsub("/hammerspoon/[^/]+$", "") .. "/bin/ghostty-fx"
 -- accents (marked text glowing; a star in the alert while they show) for the
 -- effect at hand: the next one starts with its default again. E switches an
 -- edited effect between the edited file and the one pushed, also for the
--- effect at hand. An alert shows the result, replacing the previous one.
+-- effect at hand. (Variant hotkeys C/X/V are commented out below until
+-- presets ship with switchable variants; `ghostty-fx variant` works from a
+-- shell and the alert shows the fourth line.) An alert shows the result, replacing the previous one.
 local fxAlert, fxTask
 local fxQueue = {}
 -- The alert's width, in points: the widest it gets (a warning on a dense display), so
@@ -49,8 +51,9 @@ local function showFxAlert(msg)
     msg = msg:gsub("%s+$", "")
     local lines = {}
     for line in (msg .. "\n"):gmatch("([^\n]*)\n") do table.insert(lines, line) end
-    -- a third line, for an edited effect: which version runs
-    local head, note, version = lines[1], lines[2], lines[3]
+    -- a third line, for an edited effect: which version runs; a fourth for a
+    -- variant: what it leaves out
+    local head, note, version, variant = lines[1], lines[2], lines[3], lines[4]
     local style = function(size, color, bold)
         local font = { size = size, name = bold and hs.styledtext.defaultFonts.boldSystem.name or nil }
         return { font = font, color = color, paragraphStyle = { alignment = "center" } }
@@ -71,6 +74,9 @@ local function showFxAlert(msg)
     if version and version ~= "" then
         text = text .. hs.styledtext.new("\n" .. version, style(15, version:find("^✎") and c.edited or c.cost))
     end
+    if variant and variant ~= "" then
+        text = text .. hs.styledtext.new("\n" .. variant, style(15, c.edited))
+    end
     -- hs.alert sizes to its text: an invisible line a point high, two
     -- characters spaced apart, sets the width
     text = text .. hs.styledtext.new("\n__", { font = { size = 1 }, kerning = FX_ALERT_WIDTH / 2,
@@ -79,7 +85,9 @@ local function showFxAlert(msg)
     -- on the screen Ghostty is on, not the one in front (the FX page's, on Apply)
     local app = hs.application.get("com.mitchellh.ghostty")
     local win = app and (app:focusedWindow() or app:mainWindow())
-    fxAlert = hs.alert.show(text, {}, win and win:screen() or hs.screen.mainScreen(), 3)
+    -- longer with a variant's line, which takes a while to read
+    local seconds = (variant and variant ~= "") and 6 or 3
+    fxAlert = hs.alert.show(text, {}, win and win:screen() or hs.screen.mainScreen(), seconds)
 end
 
 -- Preserve keypress order, including alerts, without blocking Hammerspoon.
@@ -271,6 +279,17 @@ local fxKeys = {
     hs.hotkey.new({ "ctrl", "shift", "cmd" }, "up", function() ghosttyFx("toggle") end),
     hs.hotkey.new({ "ctrl", "shift", "cmd" }, "down", function() ghosttyFx("accents") end),
     hs.hotkey.new({ "ctrl", "shift", "cmd" }, "e", function() ghosttyFx("version") end),
+    -- Variant keys (ready once presets ship with switchable variants;
+    -- `ghostty-fx variant` works from a shell meanwhile):
+    -- hs.hotkey.new({ "ctrl", "shift", "cmd" }, "c", function() ghosttyFx("variant") end),
+    -- hs.hotkey.new({ "ctrl", "shift", "cmd" }, "x", function()
+    --     table.insert(fxQueue, { args = { "variant", "prev" } })
+    --     runNextFx()
+    -- end),
+    -- hs.hotkey.new({ "ctrl", "shift", "cmd" }, "v", function()
+    --     table.insert(fxQueue, { args = { "variant", "toggle" } })
+    --     runNextFx()
+    -- end),
 }
 local function setFxKeys(on)
     for _, key in ipairs(fxKeys) do

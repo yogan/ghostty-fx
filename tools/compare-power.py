@@ -58,17 +58,44 @@ def presets():
     return [*shader().available(), "icy"]
 
 
+def parse_spec(spec):
+    """A --presets entry: a preset, or a variant of it with constants set, as
+    shader.py measure takes them ("abyss:COMB=false,SURGE=false"). Returns its
+    case name (the preset, or the preset and its changes but ACCENTS) and its
+    modes: with ACCENTS=false only plain, to measure a variant (or a preset)
+    in half the time."""
+    preset, _, changes = spec.partition(":")
+    if changes and not re.fullmatch(r"\w+=[\w.+-]+(,\w+=[\w.+-]+)*", changes):
+        raise ValueError(f"not a preset or a variant (preset:NAME=value,...): {spec!r}")
+    if preset not in presets():
+        raise ValueError(f"unknown preset '{preset}' in {spec}; choose from: {', '.join(presets())}")
+    kept = [c for c in changes.split(",") if c and c != "ACCENTS=false"]
+    accents = preset != "icy" and shader().has_accents(preset)
+    if kept:
+        if preset == "icy":
+            raise ValueError("icy has no variants")
+        shader().with_constants(shader().SHADERS.joinpath("fx", preset + ".glsl").read_text(), ",".join(kept), preset)
+    plain_only = "ACCENTS=false" in changes.split(",")
+    if plain_only and not accents:
+        raise ValueError(f"{preset} has no accents to switch off")
+    modes = ("plain",) if plain_only else ("plain", "accents") if accents else ("single",)
+    return preset + (":" + ",".join(kept) if kept else ""), modes
+
+
+def is_variant(case_name):
+    """Whether a case is a variant (constants set): measured for comparison
+    in its run only, never kept as a preset's figures."""
+    return ":" in case_name
+
+
 def cases_for(chosen):
-    """Each preset with and without accents where it has them, else once."""
-    return [
-        (p, mode)
-        for p in dict.fromkeys(chosen or presets())
-        for mode in (
-            ("plain", "accents")
-            if p != "icy" and shader().has_accents(p)
-            else ("single",)
-        )
-    ]
+    """Each preset (or variant) with and without accents where it has them,
+    else once."""
+    cases = []
+    for spec in dict.fromkeys(chosen or presets()):
+        name, modes = parse_spec(spec)
+        cases.extend((name, mode) for mode in modes if (name, mode) not in cases)
+    return cases
 
 
 @cache
@@ -92,7 +119,10 @@ def code_fingerprint(text):
 
 
 def compile_chain(read, preset, mode, save_cursor):
-    """Copy the revision's declared stages, including cursor-stage ACCENTS switches."""
+    """Copy the revision's declared stages, including cursor-stage ACCENTS
+    switches; for a variant ("preset:NAME=value,..."), the effect with those
+    constants set."""
+    preset, _, changes = preset.partition(":")
     effect = (
         "shaders/manga_frozen.glsl" if preset == "icy" else f"shaders/fx/{preset}.glsl"
     )
@@ -104,6 +134,8 @@ def compile_chain(read, preset, mode, save_cursor):
         if len(switches) > 1 or (final and bool(switches) != (mode != "single")):
             raise ValueError(f"{path}: unexpected ACCENTS declaration for {mode}")
         text = original
+        if final and changes:
+            text = shader().with_constants(text, changes, preset)
         if switches:
             text = SWITCH.sub(
                 "const bool ACCENTS = " + ("false;" if mode == "plain" else "true;"),
@@ -208,7 +240,9 @@ def stage_cases(fx, cleanup, cases, sources):
                 text, chains[key] = compile_chain(read, preset, mode, save_cursor)
             except NotInBaseline:
                 continue  # a new preset: measured on its own
-            path = stage_dir / f"{preset}-{mode}-{side}.glsl"
+            # a file name ghostty-fx takes while measuring: [a-z0-9-] only
+            stem = re.sub(r"[^a-z0-9]+", "-", preset.lower()).strip("-")
+            path = stage_dir / f"{stem}-{mode}-{side}.glsl"
             path.write_text(text)
             names[key] = str(path.relative_to(fx).with_suffix(""))
     return names, chains
@@ -1072,8 +1106,8 @@ def profile_record(source):
 
     rounds, extra, chains, codes, offs, baseline = {}, {}, {}, {}, [], {}
     for case in record["cases"]:
-        if case["preset"] == "icy":
-            continue  # the cursor effects-off runs, not a preset of its own
+        if case["preset"] == "icy" or is_variant(case["preset"]):
+            continue  # the cursor effects-off runs, not a preset of its own; a variant, an experiment
         spec = case["preset"] + (":ACCENTS=false" if case["mode"] == "plain" else "")
         pairs = []
         for r in case["rounds"]:
@@ -1452,6 +1486,49 @@ def keep(machine, presets, name):
                     print(f"{preset}: the code this run measured is neither its commit nor the tree now; no base version to switch to")
 
 
+def print_variants(machine, chosen=None):
+    """Per display, the newest run with variants (of the chosen presets): each
+    variant in W over effects off beside its preset in the same run and mode,
+    and what leaving its part out saves, in watts and GPU cycles."""
+    bases = {p.partition(":")[0] for p in chosen or []}
+    runs = sorted((ROOT / "tools/paired-runs").glob("*/*/comparison.json"),
+                  key=lambda p: p.parent.name, reverse=True)
+    shown = set()
+    for path in runs:
+        try:
+            record = json.loads(path.read_text())
+        except (OSError, ValueError):
+            continue
+        if record.get("machine") != machine or record.get("schema_version") != 1 or record["display"] in shown:
+            continue
+        cases = record.get("cases", [])
+        if not any(is_variant(c["preset"]) and (not bases or c["preset"].partition(":")[0] in bases) for c in cases):
+            continue
+        shown.add(record["display"])
+
+        def figures(case):
+            rounds = case["rounds"]
+            delta = lambda key: median(cycles(r["samples"]["new"]) - cycles(r["samples"]["off"]) for r in rounds) \
+                if all(cycles(r["samples"][a]) is not None for r in rounds for a in ("new", "off")) else None
+            return case["new_w"], [r["new_w"] for r in rounds], delta("cycles")
+
+        whole = {(c["preset"], c["mode"]): figures(c) for c in cases if not is_variant(c["preset"])}
+        print(f"{record['display']}, {record['date']} [{path.relative_to(ROOT)}]")
+        print(f"  {'case':38} {'W over off':>10} {'rounds':>18} {'cycles M/s':>11}   saved")
+        for c in cases:
+            name, mode = c["preset"], c["mode"]
+            if bases and name.partition(":")[0] not in bases:
+                continue
+            w, each, cyc = figures(c)
+            line = f"  {name + '/' + mode:38} {w:10.2f} {' '.join(f'{x:.2f}' for x in each):>18} {cyc or 0:11.0f}"
+            full = whole.get((name.partition(":")[0], mode))
+            if is_variant(name) and full:
+                line += f"   {full[0] - w:+.2f} W" + (f", {full[2] - cyc:+.0f} M/s" if None not in (full[2], cyc) else "")
+            print(line)
+    if not shown:
+        print(f"{machine}: no runs with variants" + (f" of {', '.join(sorted(bases))}" if bases else ""))
+
+
 def print_gaps(machine, table):
     kinds = {p: preset_kind(p) for p in dict.fromkeys(c[0] for t in table.values() for c in t)}
     displays = list(table)
@@ -1477,7 +1554,7 @@ def main():
     parser = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
-    parser.add_argument("command", choices=["plan", "run", "profile", "gaps", "follow", "trials", "keep"])
+    parser.add_argument("command", choices=["plan", "run", "profile", "gaps", "follow", "trials", "keep", "variants"])
     parser.add_argument(
         "--setup",
         choices=SETUPS,
@@ -1489,8 +1566,10 @@ def main():
     parser.add_argument(
         "--presets",
         nargs="+",
-        choices=presets(),
-        help="default: all, and icy (the default cursor alone); both accent modes where supported",
+        metavar="PRESET",
+        help="default: all, and icy (the default cursor alone); both accent modes where supported. "
+        "A variant sets constants, as shader.py measure takes them: abyss:COMB=false (variants: "
+        "see the variants command); with ACCENTS=false only plain: abyss:ACCENTS=false",
     )
     parser.add_argument(
         "--baseline",
@@ -1531,6 +1610,10 @@ def main():
     if args.command == "gaps":
         machine = args.machine or shader().chip()
         return print_gaps(machine, gaps(machine))
+    if args.command == "variants":
+        return print_variants(args.machine or shader().chip(), args.presets)
+    if args.command in ("trials", "keep") and args.presets and any(is_variant(parse_spec(p)[0]) for p in args.presets):
+        parser.error("variants are compared in their run only (the variants command): never kept, no trials")
     if args.command == "trials":
         return print_trials(args.machine or shader().chip(), args.presets)
     if args.command == "keep":

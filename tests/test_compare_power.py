@@ -67,6 +67,34 @@ class CompareTests(unittest.TestCase):
                 shader.measure(rig.args)
             self.assertEqual(len(rig.measured_chains), 2)
 
+    def test_variants_stage_with_their_constants_set(self):
+        import re
+        self.assertEqual(
+            campaign.cases_for(["abyss:ACCENTS=false", "abyss:COMB=false,ACCENTS=false", "abyss:SURGE=false"]),
+            [("abyss", "plain"), ("abyss:COMB=false", "plain"),
+             ("abyss:SURGE=false", "plain"), ("abyss:SURGE=false", "accents")],
+        )
+        with self.assertRaisesRegex(ValueError, "NOPE"):
+            campaign.cases_for(["abyss:NOPE=false"])
+        with self.assertRaisesRegex(ValueError, "unknown preset"):
+            campaign.cases_for(["nope:COMB=false"])
+        with self.assertRaisesRegex(ValueError, "not a preset or a variant"):
+            campaign.cases_for(["abyss:ACCENTS=false abyss:SURGE=false"])
+        read = lambda path: (campaign.ROOT / path).read_text()
+        with tempfile.TemporaryDirectory() as temp, ExitStack() as cleanup:
+            fx = Path(temp)
+            cases = [("abyss", "plain"), ("abyss:COMB=false", "plain")]
+            names, chains = campaign.stage_cases(fx, cleanup, cases, dict(new=read))
+            name = names["abyss:COMB=false/plain/new"]
+            # a name ghostty-fx selects while measuring
+            self.assertRegex(name, r"^\.paired-[a-z0-9_]+/[a-z0-9-]+-(plain|accents|single)-(old|new)$")
+            text = (fx / (name + ".glsl")).read_text()
+            self.assertRegex(text, re.compile(r"^const bool COMB = false;", re.M))
+            self.assertRegex(text, re.compile(r"^const bool ACCENTS = false;", re.M))
+            self.assertNotEqual(chains["abyss:COMB=false/plain/new"], chains["abyss/plain/new"])
+        self.assertTrue(campaign.is_variant("abyss:COMB=false"))
+        self.assertFalse(campaign.is_variant("abyss"))
+
     def test_lab_marker_blocks_before_any_sampling_or_setup(self):
         with tempfile.TemporaryDirectory() as temp:
             home = Path(temp)

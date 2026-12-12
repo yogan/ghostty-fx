@@ -1063,15 +1063,21 @@ def variant(spec):
         raise ValueError(f"unknown preset '{name}'")
     if not changes:
         return name, None
-    text = path.read_text()
+    text = with_constants(path.read_text(), changes, name)
+    first, rest = text.split("\n", 1)
+    return spec, f"{first} [{changes}] (while measuring)\n{rest}"
+
+
+def with_constants(text, changes, name="shader"):
+    """The shader's text with constants set, changes as in "FIZZ=false,FAR=false";
+    each must be declared once (const <type> NAME = ...;)."""
     for change in changes.split(","):
         key, _, value = change.partition("=")
         pattern = rf"^(const \w+ {re.escape(key)} = )[^;]+;"
         if len(re.findall(pattern, text, re.M)) != 1 or not value:
             raise ValueError(f"{name}: no single constant {key} to set, or no value")
-        text = re.sub(pattern, rf"\g<1>{value};", text, flags=re.M)
-    first, rest = text.split("\n", 1)
-    return spec, f"{first} [{changes}] (while measuring)\n{rest}"
+        text = re.sub(pattern, lambda m: f"{m[1]}{value};", text, flags=re.M)
+    return text
 
 
 # what measure --power accepts as a quiet Mac, with effects off: GPU power in mW

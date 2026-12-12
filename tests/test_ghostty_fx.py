@@ -300,6 +300,72 @@ class AccentsPolicy(unittest.TestCase):
         self.assertEqual(self.fx("accents", "on"), "")
         self.assertFalse((self.config / "fx.override").exists())
 
+    def test_variants_step_through_the_parts(self):
+        (self.fx_dir / "cheap.glsl").write_text(
+            CHEAP + "const bool FIZZ = true; // bubbles\nconst bool FAR = true;\nconst float K = 1.0;\n")
+        self.fx("power", "ac")
+        self.fx("cheap")
+        conf = lambda: (self.config / "fx.conf").read_text()
+        out = self.fx("variant")
+        self.assertEqual(out.splitlines()[-1], "◐ Variant 1/2: without FIZZ (bubbles)")
+        self.assertEqual(len(out.splitlines()), 4)  # the variant on the alert's fourth line
+        self.assertEqual(self.state()["variant"], "FIZZ=false")
+        run = self.config / "fx-run/cheap-FIZZ-false.glsl"
+        self.assertIn("fx-run/cheap-FIZZ-false.glsl", conf())
+        self.assertIn("const bool FIZZ = false; // bubbles", run.read_text())
+        self.assertIn("const bool FAR = true;", run.read_text())
+        self.assertEqual(self.fx("variant", "next").splitlines()[-1], "◐ Variant 2/2: without FAR")
+        self.assertNotIn("◐", self.fx("variant"))  # round to the whole effect
+        self.assertIn("shaders/fx/cheap.glsl", conf())
+        self.assertIsNone(self.state()["variant"])
+        self.assertIn("without FAR", self.fx("variant", "prev"))
+        self.fx("variant", "FIZZ=false,K=0.5")
+        self.assertIn("const float K = 0.5;", (self.config / "fx-run/cheap-FIZZ-false-K-0-5.glsl").read_text())
+        with self.assertRaises(ValueError):
+            self.fx("variant", "NOPE=1")
+        self.fx("costly")  # the next effect: whole again
+        self.assertIsNone(self.state()["variant"])
+        self.assertEqual(self.fx("variant"), "")  # costly has no parts
+        self.fx("cheap")
+        self.assertIn("shaders/fx/cheap.glsl", conf())
+
+    def test_toggle_between_a_variant_and_the_whole_effect(self):
+        (self.fx_dir / "cheap.glsl").write_text(CHEAP + "const bool FIZZ = true; // bubbles\nconst bool FAR = true;\n")
+        self.fx("power", "ac")
+        self.fx("cheap")
+        self.assertEqual(self.fx("variant", "toggle"), "")  # no variant yet: nothing to do
+        self.fx("variant", "next")
+        out = self.fx("variant", "toggle")
+        self.assertEqual(out.splitlines()[-1], "◐ Whole effect; V back to 1/2: without FIZZ (bubbles)")
+        self.assertIsNone(self.state()["variant"])
+        self.assertIn("shaders/fx/cheap.glsl", (self.config / "fx.conf").read_text())
+        self.assertEqual(self.fx("variant", "toggle").splitlines()[-1], "◐ Variant 1/2: without FIZZ (bubbles)")
+        self.assertEqual(self.state()["variant"], "FIZZ=false")
+        self.fx("variant", "toggle")
+        self.fx("variant", "next")  # stepping on: a new choice, from the whole effect
+        self.assertEqual(self.state()["variant"], "FIZZ=false")
+        self.fx("variant", "off")
+        self.assertEqual(self.fx("variant", "toggle"), "")  # off forgets it
+        self.fx("variant", "next")
+        self.fx("variant", "toggle")
+        self.fx("costly")
+        self.fx("cheap")
+        self.assertEqual(self.fx("variant", "toggle"), "")  # another effect forgets it too
+
+    def test_a_variant_holds_across_versions(self):
+        # pushed before FIZZ was a part: switched off there, it changes nothing
+        (self.fx_dir / "cheap.glsl").write_text(CHEAP + "const bool FIZZ = true; // bubbles\nconst bool FAR = true;\n")
+        then = {"cheap.glsl": CHEAP + "const bool FAR = true;\n"}
+        with patch.dict(self.main.__globals__, pushed_text=then.get):
+            self.fx("cheap")
+            self.fx("variant", "FIZZ=false,FAR=false")
+            self.assertEqual(self.fx("version").splitlines()[-1],
+                             "◐ Variant: without FIZZ (not in this version), without FAR")
+            self.assertEqual(self.state()["version"], "pushed")
+            text = (self.config / "fx-run/cheap-pushed-FIZZ-false-FAR-false.glsl").read_text()
+            self.assertIn("const bool FAR = false;", text)
+            self.assertEqual(self.fx("version").splitlines()[-1], "◐ Variant: without FIZZ (bubbles), without FAR")
+
 
 if __name__ == "__main__":
     unittest.main()
