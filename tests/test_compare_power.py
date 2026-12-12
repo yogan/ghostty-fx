@@ -258,6 +258,10 @@ class CompareTests(unittest.TestCase):
             campaign.validate_display("dual-external", screens + [screens[1]]),
             "external",
         )
+        # the panel with a monitor attached: the run moves Ghostty onto it
+        self.assertEqual(campaign.validate_display("builtin", screens), "builtin")
+        with self.assertRaises(ValueError):
+            campaign.validate_display("builtin", screens[1:])
 
     def rig(self, mocks, home, setup="builtin"):
         root = home / ".config/ghostty"

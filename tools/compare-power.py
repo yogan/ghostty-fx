@@ -169,10 +169,13 @@ def display_inventory():
 
 
 def validate_display(setup, screens):
+    """The kind of display a setup measures on. builtin also with monitors
+    attached: the run then moves Ghostty onto the panel, as both does."""
     external = sum(not s["builtin"] for s in screens)
+    if setup == "builtin" and any(s["builtin"] for s in screens):
+        return "builtin"
     if (
-        (setup == "builtin" and len(screens) == 1 and not external)
-        or (setup == "external" and external >= 1)
+        (setup == "external" and external >= 1)
         or (setup == "dual-external" and external == 2)
     ):
         return "external" if external else "builtin"
@@ -850,7 +853,8 @@ def run(args, cases, wanted=None):
             todo = remaining[display]
             if not todo:
                 continue
-            if display == "builtin" and args.setup == "both":
+            # onto the panel, the monitors left attached (as in a both run)
+            if display == "builtin" and any(not s["builtin"] for s in before):
                 hammerspoon(HS_TO_BUILTIN)
                 moved.append(True)
                 time.sleep(3)
