@@ -210,9 +210,18 @@ function M.fitFont(w)
 end
 -- The screen each window last got its size for, by window id.
 local fxFontScreens = {}
+-- While the screen is locked a key goes to the lock screen, not to Ghostty:
+-- a check then would note windows as done that never got their size (a
+-- monitor unplugged during sleep, the Mac woken to the lock screen).
+local function fxScreenLocked()
+    local p = hs.caffeinate.sessionProperties()
+    return p and p.CGSSessionScreenIsLocked == true
+end
 -- The windows on another screen than they got their size for (or new), in
 -- turn: each brought to front for its key, then the window in front before.
+-- Not while the screen is locked: the check on unlock (below) catches up.
 local function fxFontCheck(noteOnly)
+    if not noteOnly and fxScreenLocked() then return end
     local app = hs.application.get(GHOSTTY)
     local todo = {}
     for _, w in ipairs(app and app:allWindows() or {}) do
@@ -242,6 +251,14 @@ end
 fxFontCheck(true)
 M.fxFontDelay = hs.timer.delayed.new(0.6, function() fxFontCheck(false) end)
 M.fxFontScreenWatcher = hs.screen.watcher.new(function() M.fxFontDelay:start() end):start()
+-- On unlock and wake, for the screen changes made while asleep or locked. A
+-- monitor that shows up later is the screen watcher's, as any other.
+M.fxFontWakeWatcher = hs.caffeinate.watcher.new(function(event)
+    local e = hs.caffeinate.watcher
+    if event == e.screensDidUnlock or event == e.systemDidWake or event == e.screensDidWake then
+        M.fxFontDelay:start()
+    end
+end):start()
 M.fxWindowFilter:subscribe({ hs.window.filter.windowMoved, hs.window.filter.windowCreated },
     function() M.fxFontDelay:start() end)
 
