@@ -552,10 +552,16 @@ def seated(scene):
     if subprocess.run(["/usr/bin/pgrep", "-x", "ScreenSaverEngine"], capture_output=True).returncode == 0:
         return "the screen saver runs"
     front = out("/usr/bin/lsappinfo", "front")
-    bundle = out("/usr/bin/lsappinfo", "info", "-only", "bundleid", front)
-    if bundle != '"CFBundleIdentifier"="com.mitchellh.ghostty"':
-        app = re.search(r'="(.*)"', out("/usr/bin/lsappinfo", "info", "-only", "name", front))
-        return f"{app[1] if app else 'another app'} is in front"
+    # macOS 27 prints the whole record (bundleID="…", the name first in quotes);
+    # before, only the key: "CFBundleIdentifier"="…", "LSDisplayName"="…"
+    bundle = re.search(
+        r'(?:"CFBundleIdentifier"|bundleID)="([^"]*)"',
+        out("/usr/bin/lsappinfo", "info", "-only", "bundleid", front),
+    )
+    if not bundle or bundle[1] != "com.mitchellh.ghostty":
+        name = out("/usr/bin/lsappinfo", "info", "-only", "name", front)
+        app = re.search(r'^"([^"]+)" ASN:|="([^"]*)"', name)
+        return f"{(app[1] or app[2]) if app else 'another app'} is in front"
     if scene:
         shown = out("tmux", "display", "-p", "-t", scene[0], "#{window_active} #{session_attached}")
         if shown.split()[:1] != ["1"] or shown.split()[1:] == ["0"]:

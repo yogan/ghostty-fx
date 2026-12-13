@@ -78,9 +78,13 @@ def output(*command):
 
 def seat():
     front = output("/usr/bin/lsappinfo", "front")
-    bundle = output("/usr/bin/lsappinfo", "info", "-only", "bundleid", front)
-    if bundle != '"CFBundleIdentifier"="com.mitchellh.ghostty"':
-        raise RuntimeError(f"Ghostty lost focus: {bundle or 'unknown application'}")
+    # macOS 27 prints the whole record, bundleID="…"; before, "CFBundleIdentifier"="…"
+    bundle = re.search(
+        r'(?:"CFBundleIdentifier"|bundleID)="([^"]*)"',
+        output("/usr/bin/lsappinfo", "info", "-only", "bundleid", front),
+    )
+    if not bundle or bundle[1] != "com.mitchellh.ghostty":
+        raise RuntimeError(f"Ghostty lost focus: {bundle[1] if bundle else 'unknown application'}")
     session = output("/usr/sbin/ioreg", "-n", "Root", "-d1")
     if re.search(r'CGSSessionScreenIsLocked"\s*=\s*(?:Yes|true)', session):
         raise RuntimeError("screen locked")
