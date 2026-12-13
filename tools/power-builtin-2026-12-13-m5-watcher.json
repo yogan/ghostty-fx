@@ -1,0 +1,109 @@
+{
+ "date": "2026-12-13",
+ "machine": "M5 Pro",
+ "battery_wh": 71.13594,
+ "source": "ac",
+ "display": "builtin",
+ "paired": {
+  "run": "/Users/yogan/src/ghostty-fx/tools/paired-runs/builtin/20261213T155151Z-d6rplbkr/comparison.json",
+  "baseline": "94e1bb5ad933166902284116c3208e07727d83e5"
+ },
+ "scene": "150x36",
+ "revision": "78daa265aefda44955fe0e1819c2dcd56b2688bf",
+ "rounds": {
+  "watcher": [
+   {
+    "gpu": 4226.5,
+    "cpu": 1176.0,
+    "mac": 32451.0,
+    "active": 70.74000000000001,
+    "clock": 949.0,
+    "cycles": 671.3
+   },
+   {
+    "gpu": 4049.0,
+    "cpu": 1138.5,
+    "mac": 13386.0,
+    "active": 71.145,
+    "clock": 928.5,
+    "cycles": 660.6
+   },
+   {
+    "gpu": 4124.0,
+    "cpu": 1152.5,
+    "mac": 17353.0,
+    "active": 74.10499999999999,
+    "clock": 925.5,
+    "cycles": 685.8
+   }
+  ],
+  "off": [
+   {
+    "gpu": 1511.5,
+    "cpu": 8140.5,
+    "mac": 19529.0,
+    "active": 64.89999999999999,
+    "clock": 470.0,
+    "cycles": 305.0
+   },
+   {
+    "gpu": 1584.0,
+    "cpu": 1173.0,
+    "mac": 32451.0,
+    "active": 59.61,
+    "clock": 534.5,
+    "cycles": 318.6
+   },
+   {
+    "gpu": 1547.5,
+    "cpu": 1110.5,
+    "mac": 29135.0,
+    "active": 61.065,
+    "clock": 517.5,
+    "cycles": 316.0
+   }
+  ]
+ },
+ "median": {
+  "watcher": {
+   "gpu": 4124.0,
+   "cpu": 1152.5,
+   "mac": 17353.0,
+   "active": 71.145,
+   "clock": 928.5,
+   "cycles": 671.3
+  },
+  "off": {
+   "gpu": 1547.5,
+   "cpu": 1173.0,
+   "mac": 29135.0,
+   "active": 61.065,
+   "clock": 517.5,
+   "cycles": 316.0
+  }
+ },
+ "extra": {
+  "watcher": {
+   "gpu": 2576.5,
+   "active": 11.5,
+   "cycles": 366.3,
+   "gpu_range": [
+    2465.0,
+    2715.0
+   ]
+  }
+ },
+ "chains": {
+  "watcher": [
+   "3d9dc2087d68a9846524432f898057133cb7c1c79773ec10eb8be59db22a51ef",
+   "440d8fcdffa561f093f862849b35b6f42d36deba24d47785bca8ebe5b99c9e54"
+  ]
+ },
+ "codes": {
+  "watcher": [
+   "020055f31e9ca84f53de1b0a620f68c3e373ffcfda95edd045f4230681f3e2ea",
+   "96014f5c3c05005c43f82cab3519016d0aa2598638c5a0818aac5d996cff6bc3"
+  ]
+ },
+ "baseline": {}
+}

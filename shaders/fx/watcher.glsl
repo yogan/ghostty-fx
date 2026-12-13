@@ -1,7 +1,7 @@
 // ghostty-fx: Watcher
 // ghostty-fx-cursor: cursor/gaze.glsl
-// Power (GPU over effects off; M5 Pro, December 2026; see fx/README.md, Battery cost):
-// external not measured; built-in 2.00 W.
+// Power (GPU over effects off; M5 Pro, December 2026; code 254dbbec; see fx/README.md, Battery cost):
+// external 0.41 W; built-in 2.58 W.
 // Power (GPU over effects off; M4 Pro, December 2026; see fx/README.md, Battery cost):
 // external not measured; built-in not measured.
 // No accents: text the apps mark looks as any other (its split colors
