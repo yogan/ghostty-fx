@@ -41,22 +41,30 @@ From the start until the run ends, the GPU stays idle: no previews, benches, pag
 
 Done when no `compare-power.py run` process is left.
 
-## 5. Report
+## 5. Put it on the page
 
-`watch-power.py` has rebuilt the FX page; the Measurements tab shows the trial over the base for each release candidate. In chat, give:
+Every run ends on the FX page: that is what the user measures for.
 
-- **A table** per preset: trial against base (`compare-power.py trials`), or the new run against pushed for an edited preset, plain and with accents, on both displays, with the change in W and %.
+- A release candidate's run shows there on its own, as a trial beside its base.
+- Every other measured preset's run is kept right away, no asking: `python3 tools/compare-power.py keep --presets <ids> --name <name>`, then `python3 tools/shader.py headers`, and a `data: …` commit (the commit's hook rebuilds the page). Name the preset's change in `--name` (`keep` refuses a name and date whose profile holds another run).
+
+Done when the page, rebuilt after the commit, shows each measured preset's new figures on every display measured.
+
+## 6. Report
+
+The Measurements tab shows the same graphically. In chat, give:
+
+- **A table** per preset: trial against base (`compare-power.py trials`), or the new run against its previous figures (the profile it replaced) or pushed for an edited preset, plain and with accents, on both displays, with the change in W and %.
 - **The verdict** against the budget: about ≤ 3 W built-in for an everyday preset. When something moved a lot, name the cause the readings show: GPU busy share and clock from the run's comparison (a GPU near its limit clocks up, and power climbs faster than the work).
 - **Recommendations:** keep, trim, or hold. A trim that changes the look needs the user's yes; name the parts and what each would save, in W and % (never in ms per frame, see [Talking cost](../../../AGENTS.md)).
 
 Done when every measured preset and display is in the table and has a recommendation.
 
-## 6. Keep
+## 7. Keep a release candidate's trial
 
-Only with the user's yes:
+Only with the user's yes, as it replaces the base the trial compares against:
 
-1. `python3 tools/compare-power.py keep --presets <ids> --name <name>`, then `python3 tools/shader.py headers`.
-2. Commit as `data: …`.
-3. A release candidate's data belongs on `fx-rc`: `python3 tools/rc.py sink`.
+1. `keep` and `headers` as in step 5, and a `data: …` commit.
+2. A release candidate's data belongs on `fx-rc`: `python3 tools/rc.py sink`.
 
 Done when the kept profiles and headers are committed on the right branch.
