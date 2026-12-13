@@ -1318,6 +1318,9 @@ def trials(machine, presets=None):
     base, tree = measured(machine), (lambda path: (ROOT / path).read_text())
     runs = sorted((ROOT / "tools/paired-runs").glob("*/*/comparison.json"),
                   key=lambda p: p.parent.name, reverse=True)
+    # a mode the preset has now: an old run of a preset that has lost (or
+    # gained) accents is no trial of it
+    modes = {p: ("plain", "accents") if shader().has_accents(p) else ("single",) for p in presets}
     out, seen, records = {}, set(), {}
     for path in runs:
         try:
@@ -1329,7 +1332,7 @@ def trials(machine, presets=None):
         display, stamp = record["display"], path.parent.name[:16]
         for case in record.get("cases", []):
             key = (case["preset"], case["mode"])
-            if key[0] not in presets or (display, key) in seen:
+            if key[0] not in presets or key[1] not in modes[key[0]] or (display, key) in seen:
                 continue
             seen.add((display, key))  # the newest run only, kept or not
             had = base.get(display, {}).get(key)
@@ -1472,24 +1475,37 @@ def keep(machine, presets, name):
     chip = machine.split()[0].lower()
     if not tried:
         raise ValueError(f"no trials of {', '.join(presets)} to keep")
+    # every profile to write, checked before any is: a file that holds
+    # another run is someone's kept figures, never replaced
+    plan = []
     for display, cases in tried.items():
-        stale = [f"{p}/{m}" for (p, m), t in cases.items() if t["stale"]]
-        if stale:
-            print(f"{display}: keeping figures of code changed since: {', '.join(stale)}")
         for run in sorted({t["run"] for t in cases.values()}):
             date = json.loads((ROOT / run).read_text())["date"][:10]
             dest = ROOT / "tools" / f"power-{display}-{date}-{chip}-{name}.json"
             ran = {p for (p, _), t in cases.items() if t["run"] == run}
-            profile(ROOT / run, dest, keep=ran)
-            # the code the new base measured, for the page and ghostty-fx to
-            # switch to (a release candidate's base version); a local ref
-            commit = measured_commit(ROOT / run, ran)
-            for preset in sorted(ran):
-                if commit:
-                    git("update-ref", BASE_REF.format(preset), commit)
-                    print(f"{BASE_REF.format(preset)}: {commit[:8]}")
-                else:
-                    print(f"{preset}: the code this run measured is neither its commit nor the tree now; no base version to switch to")
+            plan.append((display, cases, run, dest, ran))
+    dests = [d for *_, d, _ in plan]
+    taken = sorted({str(d.relative_to(ROOT)) for d in dests if dests.count(d) > 1} | {
+        str(d.relative_to(ROOT)) for _, _, run, d, _ in plan
+        if d.exists() and (ROOT / json.loads(d.read_text()).get("paired", {}).get("run", "")).resolve() != (ROOT / run).resolve()
+    })
+    if taken:
+        raise ValueError(f"would replace the kept figures of another run in {', '.join(taken)}; "
+                         "keep under another --name")
+    for display, cases, run, dest, ran in plan:
+        stale = [f"{p}/{m}" for (p, m), t in cases.items() if t["stale"] and p in ran]
+        if stale:
+            print(f"{display}: keeping figures of code changed since: {', '.join(stale)}")
+        profile(ROOT / run, dest, keep=ran)
+        # the code the new base measured, for the page and ghostty-fx to
+        # switch to (a release candidate's base version); a local ref
+        commit = measured_commit(ROOT / run, ran)
+        for preset in sorted(ran):
+            if commit:
+                git("update-ref", BASE_REF.format(preset), commit)
+                print(f"{BASE_REF.format(preset)}: {commit[:8]}")
+            else:
+                print(f"{preset}: the code this run measured is neither its commit nor the tree now; no base version to switch to")
 
 
 def print_variants(machine, chosen=None):

@@ -569,6 +569,48 @@ class CompareTests(unittest.TestCase):
         self.assertTrue(found["builtin"][("a", "plain")]["stale"])
         self.assertEqual(wanted["builtin"], [("a", "plain")])
 
+    def test_keep_takes_modes_the_preset_has_and_replaces_no_other_run(self):
+        # a, without accents now: its run T1 (single) is a trial; an older run
+        # T0 from when it had accents is none; a profile of another run, named
+        # as T1's would be, stays as it is
+        def comparison(mode, code):
+            sample = lambda g: dict(gpu=g, cpu=1, mac=1, active=50.0, clock=1000.0)
+            return dict(schema_version=1, machine="M5 Pro", display="builtin", source="ac",
+                        date="2026-12-13", baseline_revision="b", new_head="h", scene="150x36",
+                        chains={f"a/{mode}/new": [dict(path="a.glsl", configured_sha256="x", code_sha256=code)]},
+                        cases=[dict(preset="a", mode=mode, rounds=[
+                            dict(samples=dict(off=sample(1000), new=sample(1700))) for _ in range(3)])])
+
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            (root / "tools").mkdir()
+            for stamp, mode in (("20261213T080000Z-x", "accents"), ("20261213T230000Z-x", "single")):
+                d = root / "tools/paired-runs/builtin" / stamp
+                d.mkdir(parents=True)
+                (d / "comparison.json").write_text(json.dumps(comparison(mode, "A1")))
+            other = root / "tools/power-builtin-2026-12-13-m5-a.json"
+            other.write_text(json.dumps(dict(
+                machine="M5 Pro", display="builtin", source="ac", date="2026-12-10", revision="r",
+                median={"a": {}}, chains={"a": ["A0"]}, codes={"a": ["A0"]}, extra={"a": dict(gpu=9000)},
+                paired=dict(run=str(root / "tools/paired-runs/builtin/20261210T000000Z-y/comparison.json")))))
+            before = other.read_text()
+            fake = SimpleNamespace(available=lambda: ["a"], has_accents=lambda p: False, battery_wh=lambda: 70)
+            hashes = lambda read, case: dict(configured=["A1"], code=["A1"])
+            with patch.object(campaign, "ROOT", root), patch.object(campaign, "shader", lambda: fake), \
+                    patch.object(campaign, "cases_for", lambda _: [("a", "single")]), \
+                    patch.object(campaign, "at_revision", lambda rev: "rev"), \
+                    patch.object(campaign, "chain_hashes", hashes), \
+                    patch.object(campaign, "measured_commit", lambda *_: None), \
+                    redirect_stdout(io.StringIO()):
+                self.assertEqual(list(campaign.trials("M5 Pro", ["a"])["builtin"]), [("a", "single")])
+                with self.assertRaises(ValueError):
+                    campaign.keep("M5 Pro", ["a"], "a")
+                self.assertEqual(other.read_text(), before)
+                campaign.keep("M5 Pro", ["a"], "lean")
+            kept = sorted(p.name for p in (root / "tools").glob("power-*.json"))
+            self.assertEqual(kept, ["power-builtin-2026-12-13-m5-a.json", "power-builtin-2026-12-13-m5-lean.json"])
+            self.assertIn("20261213T230000Z", json.loads((root / "tools" / kept[1]).read_text())["paired"]["run"])
+
     def test_code_fingerprint_ignores_comments_and_spacing(self):
         a = "// Power: external 0.48 W\nfloat x = 1.0; /* note */\n"
         b = "// Power: external 0.00 W\nfloat  x = 1.0;\n"
