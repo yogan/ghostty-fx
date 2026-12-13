@@ -11,7 +11,7 @@
   "scene": "196x43",
   "revision": "2a008f74bca296d24b55930fdc076b6f2a8ec09d",
   "rounds": {
-    "bio-abyss:ACCENTS=false": [
+    "abyss:ACCENTS=false": [
       {
         "gpu": 893.5,
         "cpu": 642.0,
@@ -37,7 +37,7 @@
         "cycles": 210.3
       }
     ],
-    "bio-abyss": [
+    "abyss": [
       {
         "gpu": 1131.5,
         "cpu": 656.0,
@@ -143,7 +143,7 @@
     ]
   },
   "median": {
-    "bio-abyss:ACCENTS=false": {
+    "abyss:ACCENTS=false": {
       "gpu": 893.5,
       "cpu": 605.5,
       "mac": 10498.0,
@@ -151,7 +151,7 @@
       "clock": 357.5,
       "cycles": 213.7
     },
-    "bio-abyss": {
+    "abyss": {
       "gpu": 1131.5,
       "cpu": 656.0,
       "mac": 10688.0,
@@ -185,7 +185,7 @@
     }
   },
   "extra": {
-    "bio-abyss:ACCENTS=false": {
+    "abyss:ACCENTS=false": {
       "gpu": 491.5,
       "active": 29.4,
       "cycles": 108.8,
@@ -194,7 +194,7 @@
         538.0
       ]
     },
-    "bio-abyss": {
+    "abyss": {
       "gpu": 729.5,
       "active": 24.2,
       "cycles": 144.9,
@@ -223,10 +223,10 @@
     }
   },
   "chains": {
-    "bio-abyss:ACCENTS=false": [
+    "abyss:ACCENTS=false": [
       "70c2bd3f6cde092c3234046015497f8bc5afff21a0a9ae7c8905a9e5eef93a02"
     ],
-    "bio-abyss": [
+    "abyss": [
       "2f4583db4f23759f55e446004ae8bc6b1db8290c6f0b07eef2bb092975d41f30"
     ],
     "aurora:ACCENTS=false": [
@@ -239,10 +239,10 @@
     ]
   },
   "codes": {
-    "bio-abyss:ACCENTS=false": [
+    "abyss:ACCENTS=false": [
       "105f346825740019a40c368c897369d2611f7a5493913094cae85cd1a23fa3bd"
     ],
-    "bio-abyss": [
+    "abyss": [
       "3c8ca0fa77978640a4ac4530a1dafca42b430dc35d28638406332a1ecc34ab54"
     ],
     "aurora:ACCENTS=false": [

@@ -739,7 +739,7 @@
     "cycles": 746.5
    }
   ],
-  "bio-abyss:ACCENTS=false": [
+  "abyss:ACCENTS=false": [
    {
     "gpu": 3549.0,
     "cpu": 7500.0,
@@ -765,7 +765,7 @@
     "cycles": 589.9
    }
   ],
-  "bio-abyss": [
+  "abyss": [
    {
     "gpu": 3806.0,
     "cpu": 7514.0,
@@ -1095,7 +1095,7 @@
    "clock": 961.0,
    "cycles": 746.5
   },
-  "bio-abyss:ACCENTS=false": {
+  "abyss:ACCENTS=false": {
    "gpu": 3501.0,
    "cpu": 1084.0,
    "mac": 17400.0,
@@ -1103,7 +1103,7 @@
    "clock": 831.0,
    "cycles": 583.8
   },
-  "bio-abyss": {
+  "abyss": {
    "gpu": 3806.0,
    "cpu": 2703.0,
    "mac": 17400.0,
@@ -1389,7 +1389,7 @@
     3911.5
    ]
   },
-  "bio-abyss:ACCENTS=false": {
+  "abyss:ACCENTS=false": {
    "gpu": 2452.5,
    "active": 11.2,
    "cycles": 328.6,
@@ -1398,7 +1398,7 @@
     2555.5
    ]
   },
-  "bio-abyss": {
+  "abyss": {
    "gpu": 2812.5,
    "active": 13.7,
    "cycles": 370.9,
@@ -1537,11 +1537,11 @@
    "288f0a1ed10060ce833d079083bd38fcb144edff12b2387c5f93f478a5bf701c",
    "43f900bbc8550ee931692bf410be4dc51c6e249a6a2caa297e412efef7676905"
   ],
-  "bio-abyss:ACCENTS=false": [
+  "abyss:ACCENTS=false": [
    "ac56b2cdb73de1e29d7063fe49ead1870d299d87b2628ad69b22da8e020573d8",
    "cf7d46826d0cf73b79b69152ef59ebfa4d665e3ac428b1a8ca237ee729080537"
   ],
-  "bio-abyss": [
+  "abyss": [
    "ac56b2cdb73de1e29d7063fe49ead1870d299d87b2628ad69b22da8e020573d8",
    "f21c378b9a4b1dbfc2dad63d5fd8f58b5273624a6db39538c0b7e0f1f085abb3"
   ],
@@ -1665,11 +1665,11 @@
    "a09bd25e62bed510865a656745c76196019b3875c8ab386eb1108cfa12bed1d4",
    "35eac773e47549adad1b38e64f1ac751ecd455e0fc1775704db32ce718642614"
   ],
-  "bio-abyss:ACCENTS=false": [
+  "abyss:ACCENTS=false": [
    "d1f7a628186adb1fb4d5b261882ab07c4213f014571160dc3e91df603e88a93e",
    "e67b1bf1c2c0018021b21295581c2526d72245271638c152e3dae0e3be8aff3f"
   ],
-  "bio-abyss": [
+  "abyss": [
    "d1f7a628186adb1fb4d5b261882ab07c4213f014571160dc3e91df603e88a93e",
    "de8cae8ffa79bc506a4c5970aeb71e84f90561bcd44951e54cf3ae074d0f35e1"
   ],

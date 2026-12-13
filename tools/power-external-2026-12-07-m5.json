@@ -687,7 +687,7 @@
     "cycles": 289.9
    }
   ],
-  "bio-abyss:ACCENTS=false": [
+  "abyss:ACCENTS=false": [
    {
     "gpu": 989.0,
     "cpu": 1074.5,
@@ -713,7 +713,7 @@
     "cycles": 220.1
    }
   ],
-  "bio-abyss": [
+  "abyss": [
    {
     "gpu": 984.5,
     "cpu": 978.0,
@@ -1079,7 +1079,7 @@
    "clock": 415.5,
    "cycles": 286.3
   },
-  "bio-abyss:ACCENTS=false": {
+  "abyss:ACCENTS=false": {
    "gpu": 986.0,
    "cpu": 1032.0,
    "mac": 12733.0,
@@ -1087,7 +1087,7 @@
    "clock": 381.5,
    "cycles": 223.7
   },
-  "bio-abyss": {
+  "abyss": {
    "gpu": 997.5,
    "cpu": 1097.5,
    "mac": 12733.0,
@@ -1371,7 +1371,7 @@
     752.5
    ]
   },
-  "bio-abyss:ACCENTS=false": {
+  "abyss:ACCENTS=false": {
    "gpu": 475.5,
    "active": 19.7,
    "cycles": 92.3,
@@ -1380,7 +1380,7 @@
     495.0
    ]
   },
-  "bio-abyss": {
+  "abyss": {
    "gpu": 487.0,
    "active": 24.5,
    "cycles": 99.9,
@@ -1529,11 +1529,11 @@
    "288f0a1ed10060ce833d079083bd38fcb144edff12b2387c5f93f478a5bf701c",
    "118b3081cb4f2d21c42f4d3cad07e1963133c135c81e9d84348a5cf725dc8dd9"
   ],
-  "bio-abyss:ACCENTS=false": [
+  "abyss:ACCENTS=false": [
    "ac56b2cdb73de1e29d7063fe49ead1870d299d87b2628ad69b22da8e020573d8",
    "4dea79899d172da4d92f35cbe63692907adfb46560aa421e4e83aacdb852bd5e"
   ],
-  "bio-abyss": [
+  "abyss": [
    "ac56b2cdb73de1e29d7063fe49ead1870d299d87b2628ad69b22da8e020573d8",
    "0fac6ad418d8ccc29df9a2ee22385171714b1c4a8297de188a15e3b3f99e2ae8"
   ],
@@ -1657,11 +1657,11 @@
    "a09bd25e62bed510865a656745c76196019b3875c8ab386eb1108cfa12bed1d4",
    "215ca716a9dc8d1a868294564ce79cee93dc8d9b8e3978713e463d7c0b71a28e"
   ],
-  "bio-abyss:ACCENTS=false": [
+  "abyss:ACCENTS=false": [
    "d1f7a628186adb1fb4d5b261882ab07c4213f014571160dc3e91df603e88a93e",
    "dd71c4bac2414c197aebeed74f154abff2d34fb2323cc884b43b6f1e7bb40772"
   ],
-  "bio-abyss": [
+  "abyss": [
    "d1f7a628186adb1fb4d5b261882ab07c4213f014571160dc3e91df603e88a93e",
    "0d5520254d1fbac4b0815c9da08cd8602e37ee431c931c61facecca6323d247d"
   ],
