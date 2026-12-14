@@ -485,6 +485,13 @@ class CompareTests(unittest.TestCase):
             self.assertEqual(records["external"]["single_arm"], ["fresh/single"])
             self.assertEqual([c["preset"] for c in records["builtin"]["cases"]], ["icy"])
 
+    def test_fill_keeps_the_variants_asked_for(self):
+        cases = [("a", "single"), ("a:SKY=0", "single"), ("b", "single")]
+        found = dict(builtin=[("b", "single")], external=[])
+        self.assertEqual(campaign.fill_cases(cases, found),
+                         dict(builtin=[("a:SKY=0", "single"), ("b", "single")],
+                              external=[("a:SKY=0", "single")]))
+
     def test_gaps_tell_measured_changed_and_missing(self):
         # one preset (a, plain): measured from a tree not committed (its chain
         # unlike the revision's), then its header rewritten (configured hash

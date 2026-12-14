@@ -1572,6 +1572,12 @@ def wanted_cases(machine, displays):
             for d, rows in table.items()}
 
 
+def fill_cases(cases, found):
+    """For --fill: per display, the cases asked for that it lacks (found), and
+    every variant asked for: a variant is never kept, so none is ever found."""
+    return {d: [c for c in cases if c in lacking or is_variant(c[0])] for d, lacking in found.items()}
+
+
 def main():
     parser = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
@@ -1656,10 +1662,7 @@ def main():
     if args.fill:
         machine = shader().chip()
         displays = [d for d, _ in phases_for(args.setup, display_inventory())]
-        wanted = {
-            d: [c for c in found if c in cases]
-            for d, found in wanted_cases(machine, displays).items()
-        }
+        wanted = fill_cases(cases, wanted_cases(machine, displays))
         cases = [c for c in cases if any(c in w for w in wanted.values())]
         for d, w in wanted.items():
             print(f"{d}: {len(w)} without a measurement of the shaders there now"
