@@ -329,6 +329,22 @@ class AccentsPolicy(unittest.TestCase):
         self.fx("cheap")
         self.assertIn("shaders/fx/cheap.glsl", conf())
 
+    def test_variants_step_through_a_choices_other_options(self):
+        (self.fx_dir / "cheap.glsl").write_text(
+            CHEAP + "const bool FIZZ = true; // bubbles\nconst int SKY = 1; // the sky: plain | gradient | clouds\n")
+        self.fx("power", "ac")
+        self.fx("cheap")
+        self.assertEqual(self.fx("variant").splitlines()[-1], "◐ Variant 1/3: without FIZZ (bubbles)")
+        self.assertEqual(self.fx("variant").splitlines()[-1], "◐ Variant 2/3: the sky: plain")
+        self.assertEqual(self.state()["variant"], "SKY=0")
+        self.assertIn("const int SKY = 0;", (self.config / "fx-run/cheap-SKY-0.glsl").read_text())
+        self.assertEqual(self.fx("variant").splitlines()[-1], "◐ Variant 3/3: the sky: clouds")
+        whole = self.fx("variant")  # round to the whole effect, the sky it has
+        self.assertNotIn("◐", whole)
+        self.assertEqual(whole.splitlines()[-1], "Whole effect: the sky: gradient")
+        self.assertEqual(self.fx("variant", "SKY=2,FIZZ=false").splitlines()[-1],
+                         "◐ Variant: the sky: clouds, without FIZZ (bubbles)")
+
     def test_toggle_between_a_variant_and_the_whole_effect(self):
         (self.fx_dir / "cheap.glsl").write_text(CHEAP + "const bool FIZZ = true; // bubbles\nconst bool FAR = true;\n")
         self.fx("power", "ac")

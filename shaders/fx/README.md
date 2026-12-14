@@ -12,14 +12,16 @@ switches between the edited file and the pushed one (`ghostty-fx version`,
 run from a copy in `fx-run/`), for the effect at hand, as Down does; a third
 line says which runs ("✎ Edited version" or "Pushed version"), and the cost
 line reads "not measured" while the edited file still carries the pushed
-figures for this Mac. C steps through the effect's variants, to see what a
+figures for this Mac. `ghostty-fx variant` steps through an effect's variants, to see what a
 part adds before giving it up: each part switched off on its own (every
-`const bool NAME = true` but `ACCENTS`), then the whole effect again (X steps
-back, V toggles between the variant and the whole effect; `ghostty-fx variant next|prev|off`, or `ghostty-fx variant
-COMB=false,SURGE=false` for any constants), from a copy in `fx-run/`, for the
+`const bool NAME = true` but `ACCENTS`) and each other option of a choice
+(`const int SKY = 1; // the sky: plain | gradient | clouds`, options numbered
+from 0; "◐ Variant 2/4: the sky: plain"), in the file's order, then the whole effect again (`next|prev|toggle|off`, or `ghostty-fx variant
+COMB=false,SURGE=false` for any constants; Hammerspoon's C/X/V bindings are
+commented out until presets ship with user-facing variants), from a copy in `fx-run/`, for the
 effect at hand; a fourth line names the part left out, with its comment from
-the shader ("◐ Variant 1/4: without COMB (a comb jelly's rainbow)", where C
-and X stand among the parts). A
+the shader ("◐ Variant 1/4: without COMB (a comb jelly's rainbow)", with its
+position among the parts). A
 variant holds across E, so a part can be compared in the edited version and
 the pushed (or base) one; a part the version running lacks, it marks "(not
 in this version)": that version runs whole there. The

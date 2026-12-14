@@ -92,6 +92,9 @@ page_state = config / "fx-state.js"
 SWITCH = re.compile(r"^const bool ACCENTS = (true|false);", re.M)
 # A part that can be switched off, with its comment.
 PART = re.compile(r"^const bool (\w+) = true;[ \t]*(?://[ \t]*(.*?))?[ \t]*$", re.M)
+# a choice: "const int SKY = 1; // the sky: plain | gradient | clouds", its
+# options numbered from 0 in the comment's order
+CHOICE = re.compile(r"^const int (\w+) = (\d+);[ \t]*//[ \t]*(.*?):[ \t]*(\S[^|\n]*(?:\|[^|\n]*)+?)[ \t]*$", re.M)
 CHANGES = re.compile(r"\w+=[\w.+-]+(,\w+=[\w.+-]+)*")
 STAR = "✦"
 
@@ -265,6 +268,23 @@ def source(name, relative=None):
 def parts(name):
     """The effect's parts that can be switched off, in order, with their comments."""
     return [(m[1], m[2] or "") for m in PART.finditer(source(name)) if m[1] != "ACCENTS"]
+
+
+def choices(text):
+    """The text's choices: name, the option it has, what it chooses and the options."""
+    return [(m[1], int(m[2]), m[3], [o.strip() for o in m[4].split("|")]) for m in CHOICE.finditer(text)]
+
+
+def variant_steps(name):
+    """Where C and X step, in the file's order: each part switched off, and
+    each other option of a choice; with what each shows."""
+    found = [(m.start(), f"{m[1]}=false", f"without {m[1]}" + (f" ({m[2]})" if m[2] else ""))
+             for m in PART.finditer(source(name)) if m[1] != "ACCENTS"]
+    for m in CHOICE.finditer(source(name)):
+        options = [o.strip() for o in m[4].split("|")]
+        found += [(m.start() + i / 100, f"{m[1]}={i}", f"{m[3]}: {o}")
+                  for i, o in enumerate(options) if i != int(m[2])]
+    return [(change, label) for _, change, label in sorted(found)]
 
 
 def variant(name):
@@ -537,9 +557,12 @@ def variant_line(name, above):
     """For a variant: what it changes, the part's comment beside one switched
     off (a fourth line, after the text above it)."""
     changes = variant(name) or left(name)
-    if not changes:
-        return ""
     notes, text = dict(parts(name)), source(name)
+    if not changes:
+        # the whole effect: which option each choice shows
+        shown = [f"{what}: {opts[at]}" for _, at, what, opts in choices(text) if at < len(opts)]
+        return "\n" * (3 - above.count("\n")) + "Whole effect: " + ", ".join(shown) if shown else ""
+    options = {key: (what, opts) for key, _, what, opts in choices(text)}
     words = []
     for change in changes.split(","):
         key, _, value = change.partition("=")
@@ -548,11 +571,13 @@ def variant_line(name, above):
             words.append(f"{'without ' + key if value == 'false' else change} (not in this version)")
         elif value == "false":
             words.append(f"without {key}" + (f" ({notes[key]})" if notes.get(key) else ""))
+        elif key in options and value.isdigit() and int(value) < len(options[key][1]):
+            words.append(f"{options[key][0]}: {options[key][1][int(value)]}")
         else:
             words.append(change)
-    # where C and X step: n of the parts, one switched off each
-    steps = [f"{key}=false" for key, _ in parts(name)]
-    at = f" {steps.index(changes) + 1}/{len(steps)}" if changes in steps else ""
+    # where C and X step: n of the parts switched off and choices' options
+    at_steps = [change for change, _ in variant_steps(name)]
+    at = f" {at_steps.index(changes) + 1}/{len(at_steps)}" if changes in at_steps else ""
     head = f"◐ Variant{at}: " if variant(name) else f"◐ Whole effect; V back to{at}: "
     return "\n" * (3 - above.count("\n")) + head + ", ".join(words)
 
@@ -619,8 +644,8 @@ def main(args):
             return  # no effect with accents selected: nothing to do, nothing to show
         if command == "version" and not edited(current):
             return  # nothing edited selected: one version only
-        if command == "variant" and not (current and parts(current)) and args[1:] != ["off"]:
-            return  # nothing to switch off
+        if command == "variant" and not (current and variant_steps(current)) and args[1:] != ["off"]:
+            return  # nothing to switch off or choose
         if command == "variant":
             if args[1:] == ["toggle"]:
                 # between the variant and the whole effect, keeping the variant
@@ -631,10 +656,10 @@ def main(args):
                 if not now and not chosen:
                     return  # no variant to come back to
             elif args[1:] in ([], ["next"], ["prev"]):
-                steps = [""] + [f"{key}=false" for key, _ in parts(current)]
+                ring = [""] + [change for change, _ in variant_steps(current)]
                 now = variant(current)
-                at = steps.index(now) if now in steps else 0
-                chosen = steps[(at + (-1 if args[1:] == ["prev"] else 1)) % len(steps)]
+                at = ring.index(now) if now in ring else 0
+                chosen = ring[(at + (-1 if args[1:] == ["prev"] else 1)) % len(ring)]
             else:
                 chosen = "" if args[1] == "off" else args[1]
                 text = source(current) if current else ""
