@@ -16,6 +16,8 @@ A preset's power or battery cost, a new preset, or the FX page (live previews, m
 
 **Measuring** live GPU power is one tool chain: `tools/watch-power.py` → `compare-power.py` → `shader.py measure`, for an optimization, a check of a new effect and an FX page update alike. When a measurement needs something new, extend these tools: one sampler keeps every result comparable and importable into the FX page. The user runs them in their own terminal (root); give them the command. Offline `shader.py bench` timings rank shaders, never stand in for watts.
 
+**Talking cost with the user:** never in milliseconds per frame; they mean nothing to them. Give watts where measured, otherwise the GPU's busy share (`bench` prints it as "% of a second at 120 fps"), and always in relation: "+0.2 W, 7% more than without it", "about 3% more GPU than Synthwave without the moon". Milliseconds stay in code, commits and tool output.
+
 - While a run is going (`pgrep -fl "compare-power.py run"`), keep the GPU idle: no previews, benches or page builds, and no commits or rebases either, as the hook below rebuilds the page whenever refs move.
 - Measuring scenes open files only in `tools/measure-scene/`.
 

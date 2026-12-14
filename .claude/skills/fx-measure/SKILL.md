@@ -47,7 +47,7 @@ Done when no `compare-power.py run` process is left.
 
 - **A table** per preset: trial against base (`compare-power.py trials`), or the new run against pushed for an edited preset, plain and with accents, on both displays, with the change in W and %.
 - **The verdict** against the budget: about ≤ 3 W built-in for an everyday preset. When something moved a lot, name the cause the readings show: GPU busy share and clock from the run's comparison (a GPU near its limit clocks up, and power climbs faster than the work).
-- **Recommendations:** keep, trim, or hold. A trim that changes the look needs the user's yes; name the parts and what each would save.
+- **Recommendations:** keep, trim, or hold. A trim that changes the look needs the user's yes; name the parts and what each would save, in W and % (never in ms per frame, see [Talking cost](../../../AGENTS.md)).
 
 Done when every measured preset and display is in the table and has a recommendation.
 
