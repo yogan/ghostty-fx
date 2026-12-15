@@ -1,7 +1,7 @@
 // ghostty-fx: Rain
 // ghostty-fx-cursor: cursor/raindrops.glsl
-// Power (GPU over effects off; M5 Pro, December 2026; code 261e9002; see fx/README.md, Battery cost):
-// external 0.40 W, with accents 0.70 W; built-in 2.55 W, with accents 4.46 W.
+// Power (GPU over effects off; M5 Pro, December 2026; code 703f1c75; see fx/README.md, Battery cost):
+// external 0.41 W, with accents 0.76 W; built-in 2.28 W, with accents 4.03 W.
 // Power (GPU over effects off; M4 Pro, December 2026; see fx/README.md, Battery cost):
 // external not measured, with accents not measured; built-in not measured, with accents not measured.
 // Accents: text the apps mark glows or stands out (see "Marked text"
