@@ -5,6 +5,9 @@
 // - a soft glow in its color around it, and its light running down the water
 //   film below it, faintly rippling; both follow how lit the cursor cell is,
 //   so they blink with it, whoever makes it blink,
+// - in a window without focus, Ghostty's hollow block: its outline in the
+//   amber, with the same glow and light down the glass and a faint glow just
+//   inside, the box itself left empty, so focus stays plain to see,
 // - a glassy sheen on a block cursor: a highlight up left, darker toward its
 //   bottom, like a wet tile,
 // - resting, a drop gathers on its lower edge, swells for a few seconds and
@@ -142,6 +145,16 @@ float cursorLit(vec2 cc, vec4 c) {
     return smoothstep(0.3, 0.8, lit);
 }
 
+// Without focus a block is hollow, Ghostty's outline: by shape, as a block,
+// in a window without focus. Its light is read at its very corner (the
+// points inside the cell are empty) and it is drawn all rim, as a bar is.
+bool hollowCursor(vec4 c) {
+    return iFocus == 0 && c.z < c.w && c.z > 0.3 * c.w;
+}
+vec2 cornerProbe(vec4 c) {
+    return hollowCursor(c) ? vec2(c.x + 0.5, c.y - c.w + 0.5) : vec2(c.x + 0.5 * min(c.z, 2.0), c.y - c.w + 1.0);
+}
+
 // The cursor in CURSOR, a little see-through (CURSOR_ALPHA): its pixels in
 // the cursor's color take it, edges blended toward the letter under a block
 // (or toward the glass, beside a bar or an underline) keep their share of it.
@@ -156,12 +169,12 @@ float recolorCursor(inout vec4 color, vec2 fragCoord) {
     if (iCursorVisible == 0 || min(c.z, c.w) <= 0.0) return 0.0;
     if (fragCoord.x < c.x || fragCoord.x >= c.x + c.z || fragCoord.y < c.y - c.w || fragCoord.y >= c.y) return 0.0;
     vec3 bg = iBackgroundColor;
-    vec4 corner = texture(iChannel0, (vec2(c.x + 0.5 * min(c.z, 2.0), c.y - c.w + 1.0)) / iResolution.xy);
+    vec4 corner = texture(iChannel0, cornerProbe(c) / iResolution.xy);
     vec3 to = corner.rgb + bg * (1.0 - corner.a);
     if (distance(to, bg) < 0.25) return 0.0;
     bool under = c.z > c.w;
     float fh = under ? c.z * 2.2 : c.w;
-    bool block = !under && c.z > 0.3 * fh;
+    bool block = !under && c.z > 0.3 * fh && !hollowCursor(c);
     vec3 from = block ? iCursorText : bg; // what the rest of the pixel is
     vec3 shown = color.rgb + bg * (1.0 - color.a);
     vec3 line = to - from;
@@ -220,6 +233,10 @@ void drawCursor(out vec4 fragColor, in vec2 fragCoord)
     bool reflected = below > 0.0 && below < REFLECT_LENGTH * row && abs(fragCoord.x - cc.x) < halfWidth * 1.8 + 2.0 * ps;
     if ((d > 0.0 && d < glowReach) || reflected) {
         float lit = cursorLit(cc, c);
+        if (hollowCursor(c)) {
+            vec4 o = texture(iChannel0, cornerProbe(c) / iResolution.xy);
+            lit = smoothstep(0.3, 0.8, distance(o.rgb + bg * (1.0 - o.a), bg) / max(distance(iCursorColor, bg), 0.2));
+        }
         if (d > 0.0) light += neon * GLOW * lit * exp(-d / (fh * GLOW_RADIUS)) * (1.0 - ink);
         if (reflected) {
             // broken into short horizontal ripples, each shifted a little,
@@ -239,7 +256,12 @@ void drawCursor(out vec4 fragColor, in vec2 fragCoord)
                    * strength * gap * (1.0 - ink);
         }
     }
-    if (d < 0.0 && !under && c.z > 0.3 * fh && isCursor > 0.5) {
+    if (d < 0.0 && hollowCursor(c) && isCursor < 0.5) {
+        // inside the outline: a faint glow along it, the middle dark
+        vec4 o = texture(iChannel0, cornerProbe(c) / iResolution.xy);
+        float lit = smoothstep(0.3, 0.8, distance(o.rgb + bg * (1.0 - o.a), bg) / max(distance(iCursorColor, bg), 0.2));
+        light += neon * GLOW * 0.6 * lit * exp(d / (0.08 * fh)) * (1.0 - ink);
+    } else if (d < 0.0 && !under && c.z > 0.3 * fh && isCursor > 0.5) {
         vec2 q = (fragCoord - vec2(c.x, c.y - c.w)) / c.zw; // 0..1 across the block, y down
         vec2 h = (q - vec2(0.32, 0.2)) / vec2(0.3, 0.13);
         light += vec3(SHEEN * exp(-dot(h, h)));

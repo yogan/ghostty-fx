@@ -5,6 +5,9 @@
 // under a block shows as the night through it. Around it:
 // - a soft glow in its color, following how lit the cursor cell is, so it
 //   blinks with it, whoever makes it blink,
+// - in a window without focus, Ghostty's hollow block: its outline in the
+//   same green as a rim of light, the same glow around it and a faint one
+//   just inside, the box itself left empty, so focus stays plain to see,
 // - typing: one soft glow of aurora light trails behind the cursor over the
 //   last few letters, green at its foot and violet above, with faint rays
 //   fixed on the screen; it holds while typing goes on and, once it stops,
@@ -27,6 +30,8 @@ const float PANE = 0.58; // a block cursor's light: the night shows through the 
 const float BAR = 0.95; // a bar's or an underline's, thin, so brighter
 const float GLOW = 0.2; // the glow around it at its edge
 const float GLOW_RADIUS = 0.3; // its falloff, in font heights
+const float RIM_GLOW = 0.14; // without focus: the glow just inside the outline
+const float RIM_GLOW_RADIUS = 0.08; // its falloff, in font heights: the middle stays dark
 
 // typing
 const float WAKE_HOLD = 0.35; // seconds it holds after a key, so steady typing keeps it steady
@@ -157,17 +162,27 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord)
     vec4 kept = ink > 0.0 ? src : vec4(0.0); // empty background hands on nothing but the light
 
     // ---- the cursor: a see-through pane, its glow ----
-    float lit = d < glowReach ? cursorLit(cc, c) : 0.0;
+    // without focus a block is hollow, an outline: how lit it is, read at
+    // its very corner, as the points inside the cell are empty
+    bool hollow = iFocus == 0 && !under && c.z > 0.3 * fh;
+    vec2 probe = hollow ? vec2(c.x + 0.5, c.y - c.w + 0.5) : vec2(c.x + 0.5 * min(c.z, 2.0), c.y - c.w + 1.0);
+    float lit = 0.0;
+    if (d < glowReach) {
+        if (hollow) {
+            vec4 o = texture(iChannel0, probe / iResolution.xy);
+            lit = smoothstep(0.3, 0.8, distance(o.rgb + bg * (1.0 - o.a), bg) / max(distance(iCursorColor, bg), 0.2));
+        } else lit = cursorLit(cc, c);
+    }
     bool inRect = iCursorVisible != 0 && fragCoord.x >= c.x && fragCoord.x < c.x + c.z
                && fragCoord.y >= c.y - c.w && fragCoord.y < c.y;
     if (inRect) {
         // its color read from the screen at the rectangle's corner (Ghostty
         // hands colors in Display P3, iCurrentCursorColor need not match it),
         // only while it stands out, so a blink's dark phase changes nothing
-        vec4 corner = texture(iChannel0, (vec2(c.x + 0.5 * min(c.z, 2.0), c.y - c.w + 1.0)) / iResolution.xy);
+        vec4 corner = texture(iChannel0, probe / iResolution.xy);
         vec3 to = corner.rgb + bg * (1.0 - corner.a);
         if (distance(to, bg) >= 0.25) {
-            bool block = !under && c.z > 0.3 * fh;
+            bool block = !under && c.z > 0.3 * fh && !hollow; // an outline is drawn as a bar is
             vec3 from = block ? iCursorText : bg; // what the rest of the pixel is
             vec3 line = to - from;
             float k = clamp(dot(shown - from, line) / max(dot(line, line), 1e-4), 0.0, 1.0);
@@ -192,6 +207,7 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord)
         }
     }
     if (d > 0.0 && lit > 0.0) light += tint * GLOW * lit * exp(-d / (fh * GLOW_RADIUS));
+    if (hollow && inRect && lit > 0.0) light += tint * RIM_GLOW * lit * exp(d / (fh * RIM_GLOW_RADIUS));
 
     // ---- moves: typing leaves a glow, a jump blooms where it lands ----
     if (moved) {

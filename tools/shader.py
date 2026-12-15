@@ -337,7 +337,10 @@ def synthetic(args, scale=1):
     ]:
         draw.text(pos, text, font=font, fill=color)
     cursor_width = 2 if args.cursor == "bar" else cell_w
-    if args.cursor != "hidden":
+    # hollow: a block in a window without focus, as Ghostty draws it (an outline)
+    if args.cursor == "hollow":
+        draw.rectangle((x, y, x + cursor_width - 1, y + cell_h - 1), outline="#80faff")
+    elif args.cursor != "hidden":
         draw.rectangle((x, y, x + cursor_width - 1, y + cell_h - 1), fill="#80faff")
     draw.text((x, y), "s: glyph under cursor", font=font, fill="#cdd6f4")
     if args.cursor == "block":
@@ -369,7 +372,7 @@ def synthetic(args, scale=1):
         iForegroundColor=(0.80, 0.84, 0.96),
         iBackgroundColor=(0.118, 0.118, 0.180),
         iCursorText=(0.118, 0.118, 0.180),
-        iFocus=1,
+        iFocus=int(args.cursor != "hollow"),
         iChannel0=0,
     )
     return image, values
@@ -1762,7 +1765,10 @@ if __name__ == "__main__":
             help="movement in cells",
         )
         command.add_argument(
-            "--cursor", choices=["block", "bar", "hidden"], default="block"
+            "--cursor",
+            choices=["block", "hollow", "bar", "hidden"],
+            default="block",
+            help="hollow: a block in a window without focus",
         )
     # Bench defaults to an idle cursor, the steady state; --age 0.1 times a move.
     timing.set_defaults(age=1000.0)

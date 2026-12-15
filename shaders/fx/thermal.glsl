@@ -26,6 +26,8 @@ const float BLOBS = 0.14; // drifting warm blobs on the background
 const float SHIMMER = 0.0004; // heat shimmer, in screen sizes
 const float NOISE = 0.025; // sensor noise
 const float CURSOR_HEAT = 0.15; // gentle warmth around the cursor
+const float BLOCK_HEAT = 0.6; // a block cursor's temperature: orange, apart from text's yellow and white
+const float BLOCK_LETTER = 0.04; // the letter in a block: cold, nearly black
 const float RESIDUE = 0.45; // heat left behind where the cursor was
 const float COOL_DOWN = 0.6; // seconds for the residue to cool to about a third
 const float RETICLE = 0.7; // opacity of the spot-meter crosshair
@@ -83,8 +85,11 @@ float blobsAt(vec2 p1, float t) {
 }
 
 // Heat of the terminal content at a point: how far from the background it is.
-// Inside a block cursor it's inverted: the block is drawn bright with the letter
-// dark, so without this the cell turns into one white blob.
+// Inside a lit block cursor it's inverted: the block is drawn bright with the
+// letter dark, so without this it would radiate as one white blob into the
+// text around it (mainImage paints the cell itself). Only with focus: without
+// it Ghostty draws a hollow block, an outline that radiates as text does.
+bool CURSOR_LIT = false; // the cursor drawn now, not in its blink's dark phase (set in mainImage)
 float heatAt(vec2 uv) {
     vec4 c = texture(iChannel0, uv);
     vec3 rgb = c.rgb + iBackgroundColor * (1.0 - c.a);
@@ -94,7 +99,7 @@ float heatAt(vec2 uv) {
     vec4 cur = iCurrentCursor;
     // a block by its shape (taller than wide, more than a bar): the style
     // switches before the rectangle does
-    bool inCursor = iCursorVisible != 0 && cur.z < cur.w && cur.z > 0.3 * cur.w
+    bool inCursor = CURSOR_LIT && iFocus != 0 && cur.z < cur.w && cur.z > 0.3 * cur.w
         && q.x > cur.x && q.x < cur.x + cur.z && q.y < cur.y && q.y > cur.y - cur.w;
     return inCursor ? 1.0 - h : h;
 }
@@ -177,6 +182,14 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord)
 {
     vec2 res = iResolution.xy;
     float t = iTime;
+    // whether the cursor is drawn now: its top-left pixel, which a filled
+    // and a hollow block both cover, lit (dark while it blinks off)
+    vec4 cur = iCurrentCursor;
+    if (iCursorVisible != 0 && min(cur.z, cur.w) > 0.0) {
+        vec4 c = texture(iChannel0, (vec2(cur.x, cur.y - cur.w) + 0.5) / res);
+        float range = max(distance(iForegroundColor, iBackgroundColor), 0.2);
+        CURSOR_LIT = distance(c.rgb + iBackgroundColor * (1.0 - c.a), iBackgroundColor) / range > 0.5;
+    }
 
     // low sensor resolution; sensor pixels, glow and the noise's sizes are
     // in pixels of a 1x screen (p1)
@@ -276,6 +289,18 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord)
         stir = smoothstep(0.04, 0.32, stir);
         temp += STIR_HEAT * near * stir * (1.0 - marked) * (1.0 - ink);
         temp = mix(temp, MARK_HEAT, marked);
+    }
+    // a lit block cursor, painted rather than measured, so the glow of the
+    // text around cannot wash it out: with focus filled, its letter cold;
+    // without, Ghostty's outline in the same color, the letter as any text
+    if (CURSOR_LIT && cur.z < cur.w && cur.z > 0.3 * cur.w) {
+        vec2 dc = abs(fragCoord - (cur.xy + vec2(cur.z, -cur.w) * 0.5)) - cur.zw * 0.5;
+        float inCell = max(dc.x, dc.y);
+        if (inCell < 0.0) {
+            // heat here is inverted: 1 on the letter, 0 on the block
+            if (iFocus != 0) temp = mix(BLOCK_HEAT, BLOCK_LETTER, heat);
+            else if (inCell > -2.0 * pixelScale()) temp = mix(temp, BLOCK_HEAT, heat);
+        }
     }
     vec3 color = ironbow(temp);
 

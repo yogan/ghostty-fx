@@ -35,8 +35,9 @@
 // - all of it behind text, never over it, with a dark seam around every
 //   letter (four reads), so text stays as readable as without the effect.
 // The cursor is a lure: a neon sign slowly changing through the jellyfish's
-// colors, see-through with a bright rim as a jellyfish's (a bar or an
-// underline all rim), the letter under a block glowing, softly lighting the
+// colors, a block filled half with it, the water showing through, with a
+// bright rim as a jellyfish's (a bar or an underline all rim; a window
+// without focus keeps Ghostty's hollow block), the letter glowing, softly lighting the
 // water around it; typing stirs plankton that sparkles around the letter;
 // Enter and line moves stir the plankton around the new cell, and
 // a jump (two rows and more, or far across, as to another pane) darts a
@@ -923,7 +924,10 @@ const vec3 NEON[NEONS] = vec3[](
     vec3(0.25, 0.6, 1.0), vec3(0.3, 0.85, 1.0), vec3(0.35, 0.95, 0.65), vec3(0.3, 0.85, 1.0));
 const float NEON_HOLD = 12.5; // (NEONS times it divides 600)
 vec3 CURSOR = vec3(0.25, 0.6, 1.0); // the cursor's color now (set in mainImage)
-const float CURSOR_ALPHA = 0.14; // how opaque a block is inside its tube: the water shows through
+// how opaque a block is inside its tube: filled, so it reads as a window with
+// focus (Ghostty draws a hollow block in one without), the water showing
+// through and the letter glowing over it
+const float CURSOR_ALPHA = 0.45;
 const vec3 TUBE_LIGHT = vec3(0.7, 0.9, 1.0); // its rim's light, as a jellyfish's, nearly white
 const float TUBE_PX = 0.8; // the rim's width, in pixels of a 1x screen
 const float CURSOR_LETTER = 0.75; // the letter under a block, glowing: how near white, from the cursor's color
@@ -1327,8 +1331,12 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord0)
     float toCursor = sdBox(fragCoord, cc, cur.zw * 0.5);
     bool cursorOn = false;
     vec3 cursorShown = vec3(0.0);
+    // without focus a block is hollow (Ghostty's outline): read at its very
+    // corner, drawn all rim as a bar is, the box left empty
+    bool hollow = iFocus == 0 && cur.z < cur.w && cur.z > 0.3 * fh;
     if (LURE && iCursorVisible != 0 && min(cur.z, cur.w) > 0.0 && toCursor < HALO_REACH * fh * 3.0) {
-        vec4 corner = markTexel(vec2(cur.x + 0.5 * min(cur.z, 2.0), cur.y - cur.w + 1.0));
+        vec4 corner = markTexel(hollow ? vec2(cur.x + 0.5, cur.y - cur.w + 0.5)
+                                       : vec2(cur.x + 0.5 * min(cur.z, 2.0), cur.y - cur.w + 1.0));
         cursorShown = overBackground(corner);
         cursorOn = distance(cursorShown, bg) > 0.25;
     }
@@ -1357,7 +1365,7 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord0)
         // their share of it
         if (toCursor < 0.0) {
             bool under = cur.z > cur.w;
-            bool block = !under && cur.z > 0.3 * fh;
+            bool block = !under && cur.z > 0.3 * fh && !hollow;
             vec3 from = block ? iCursorText : bg;
             vec3 line = cursorShown - from;
             float kc = clamp(dot(col0 - from, line) / max(dot(line, line), 1e-4), 0.0, 1.0);
@@ -1365,14 +1373,17 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord0)
             // color the app gives the letter): how far it is from the cursor's
             if (block) kc = 1.0 - clamp(distance(col0, cursorShown) / max(distance(from, cursorShown), 0.1), 0.0, 1.0);
             if (block || (distance(col0, from + line * kc) < 0.08 && kc >= 0.05)) {
-                // a block: see-through, a neon rim along its edge and a
-                // little light inside it, the letter under it glowing;
+                // a block: filled half with the neon, the water showing
+                // through, a rim along its edge, the letter under it glowing;
                 // a bar or an underline: all rim
                 float inside = -toCursor / ps;
                 float rim = exp(-pow(inside / TUBE_PX, 2.0)) + 0.1 * exp(-inside / 3.0);
                 vec3 tube = mix(CURSOR, TUBE_LIGHT, 0.5) * (0.85 + 0.15 * breathe);
                 vec3 paint = block ? mix(water, CURSOR, CURSOR_ALPHA) + tube * min(rim, 1.0) : tube;
                 col = mix(block ? mix(CURSOR, vec3(1.0), CURSOR_LETTER) : water, paint, kc);
+            } else if (hollow && dark > 0.5) {
+                // inside the outline: a faint glow along it, the middle dark
+                col += CURSOR * HALO * breathe * exp(toCursor / (0.08 * fh)) * (1.0 - ink);
             }
         }
     }

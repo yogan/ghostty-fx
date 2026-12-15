@@ -6,6 +6,8 @@ Ghostty FX: full-screen effect shaders for Ghostty, switched by `bin/ghostty-fx`
 
 **Changing a shader:** see [Changing a shader](shaders/fx/README.md#changing-a-shader) for the offline preview and the macOS coordinate, long-uptime and transparency pitfalls.
 
+**Focus shows in the cursor:** in every preset a block with focus is filled and one without is hollow, so a lure, pane or inverted cell keeps a visible fill and the letter readable. Check both with `tools/shader.py preview --cursor block` and `--cursor hollow`; details under "Focus is the block's fill" in [Changing a shader](shaders/fx/README.md#changing-a-shader).
+
 **Hidden cursor:** Ghostty passes the cursor (and with it every shader's scale) only while one is drawn; screenshots from an app that hides it can show the old display's scale. Claude Code shows it with `CLAUDE_CODE_ACCESSIBILITY=1` (see `pixelScale()` in [shaders/fx/README.md](shaders/fx/README.md)).
 
 **Marked text** comes from other apps' configs: tmux, fish, nvim and Claude's statusline draw "markers", theme colors moved a few steps in blue, which the presets' `MARKERS` tables detect. A marker change touches those configs too: your dotfiles, or wherever these apps are configured. For this user: `~/env` (`.tmux.conf`, `.config/fish/conf.d/glow.fish`, `.claude/hooks/statusline.js`) and `~/dotfiles/nvim`.
