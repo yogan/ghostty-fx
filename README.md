@@ -103,6 +103,8 @@ While Ghostty is frontmost, with Hammerspoon:
 | Ctrl+Shift+Cmd+Up | effects off and back on |
 | Ctrl+Shift+Cmd+Down | accents on or off for this effect |
 | Ctrl+Shift+Cmd+E | an edited effect: the edited or the pushed version |
+| Ctrl+Shift+Cmd+C / X | the effect's next / previous variant: a part left out, or another option |
+| Ctrl+Shift+Cmd+V | back and forth between that variant and the whole effect |
 
 From a shell: `ghostty-fx list`, `ghostty-fx matrix`, `ghostty-fx next`,
 `ghostty-fx off`, `ghostty-fx accents off`. `ghostty-fx --help` lists all.

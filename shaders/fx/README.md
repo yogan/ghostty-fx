@@ -16,12 +16,16 @@ figures for this Mac. `ghostty-fx variant` steps through an effect's variants, t
 part adds before giving it up: each part switched off on its own (every
 `const bool NAME = true` but `ACCENTS`) and each other option of a choice
 (`const int SKY = 1; // the sky: plain | gradient | clouds`, options numbered
-from 0; "◐ Variant 2/4: the sky: plain"), in the file's order, then the whole effect again (`next|prev|toggle|off`, or `ghostty-fx variant
-COMB=false,SURGE=false` for any constants; Hammerspoon's C/X/V bindings are
-commented out until presets ship with user-facing variants), from a copy in `fx-run/`, for the
-effect at hand; a fourth line names the part left out, with its comment from
-the shader ("◐ Variant 1/4: without COMB (a comb jelly's rainbow)", with its
-position among the parts). A
+from 0; "Variant 2: plain"), in the file's order, then the whole effect again (`next|prev|toggle|off`, or `ghostty-fx variant
+COMB=false,SURGE=false` for any constants; Ctrl+Shift+Cmd
+with C for the next, X for the one before, V for toggle), from a copy in `fx-run/`, for the
+effect at hand; a fourth line says, briefly, what runs: "Variant N:", its
+place among the steps, then the option's own words or the part left out, by
+its comment from the shader ("Variant 1: without a comb jelly's rainbow");
+"Variant 0:" is the effect as it is, with its options (so write the options
+as short labels a glance can read, "(as now)" on the current one). An effect that names its variants
+(`// ghostty-fx-variants: SEAM_LOOK`, constants apart by spaces) steps through
+those alone, such as two looks to compare live while a trim is decided. A
 variant holds across E, so a part can be compared in the edited version and
 the pushed (or base) one; a part the version running lacks, it marks "(not
 in this version)": that version runs whole there. The

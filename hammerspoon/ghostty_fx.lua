@@ -24,9 +24,8 @@ M.bin = here:gsub("/hammerspoon/[^/]+$", "") .. "/bin/ghostty-fx"
 -- accents (marked text glowing; a star in the alert while they show) for the
 -- effect at hand: the next one starts with its default again. E switches an
 -- edited effect between the edited file and the one pushed, also for the
--- effect at hand. (Variant hotkeys C/X/V are commented out below until
--- presets ship with switchable variants; `ghostty-fx variant` works from a
--- shell and the alert shows the fourth line.) An alert shows the result, replacing the previous one.
+-- effect at hand. C and X step through its variants, forward and back, and V
+-- switches between one and the whole effect (the alert's fourth line). An alert shows the result, replacing the previous one.
 local fxAlert, fxTask
 local fxQueue = {}
 -- The alert's width, in points: the widest it gets (a warning on a dense display), so
@@ -323,17 +322,17 @@ local fxKeys = {
     hs.hotkey.new({ "ctrl", "shift", "cmd" }, "up", function() ghosttyFx("toggle") end),
     hs.hotkey.new({ "ctrl", "shift", "cmd" }, "down", function() ghosttyFx("accents") end),
     hs.hotkey.new({ "ctrl", "shift", "cmd" }, "e", function() ghosttyFx("version") end),
-    -- Variant keys (ready once presets ship with switchable variants;
-    -- `ghostty-fx variant` works from a shell meanwhile):
-    -- hs.hotkey.new({ "ctrl", "shift", "cmd" }, "c", function() ghosttyFx("variant") end),
-    -- hs.hotkey.new({ "ctrl", "shift", "cmd" }, "x", function()
-    --     table.insert(fxQueue, { args = { "variant", "prev" } })
-    --     runNextFx()
-    -- end),
-    -- hs.hotkey.new({ "ctrl", "shift", "cmd" }, "v", function()
-    --     table.insert(fxQueue, { args = { "variant", "toggle" } })
-    --     runNextFx()
-    -- end),
+    -- an effect's variants (a part left out, another option of a choice): the
+    -- next, the one before, and back and forth between one and the whole effect
+    hs.hotkey.new({ "ctrl", "shift", "cmd" }, "c", function() ghosttyFx("variant") end),
+    hs.hotkey.new({ "ctrl", "shift", "cmd" }, "x", function()
+        table.insert(fxQueue, { args = { "variant", "prev" } })
+        runNextFx()
+    end),
+    hs.hotkey.new({ "ctrl", "shift", "cmd" }, "v", function()
+        table.insert(fxQueue, { args = { "variant", "toggle" } })
+        runNextFx()
+    end),
 }
 local function setFxKeys(on)
     for _, key in ipairs(fxKeys) do

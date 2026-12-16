@@ -41,7 +41,8 @@ through the full effect and each part switched off on its own (every const
 bool NAME = true but ACCENTS), off goes back to the full effect, and
 NAME=value,... sets any constants; toggle switches between the variant and
 the whole effect, keeping the variant to come back to. Like version, it lasts for the effect at
-hand; the alert names the part, with its comment from the shader. Its cost
+hand; the alert says "Variant N: ..." (0 the effect as it is), with the
+option's words or the part's comment from the shader. Its cost
 line stays the full effect's.
 
 GHOSTTY_FX_ACCENTS=on or off overrides the saved state, as
@@ -275,12 +276,23 @@ def choices(text):
     return [(m[1], int(m[2]), m[3], [o.strip() for o in m[4].split("|")]) for m in CHOICE.finditer(text)]
 
 
+# the constants C and X step through, where an effect names them
+# ("// ghostty-fx-variants: SEAM_LOOK"); else every part and choice
+VARIANTS = re.compile(r"^// ghostty-fx-variants:(.*)$", re.M)
+
+
 def variant_steps(name):
     """Where C and X step, in the file's order: each part switched off, and
-    each other option of a choice; with what each shows."""
+    each other option of a choice; with what each shows. Only the constants
+    the effect names, where it names any."""
+    text = source(name)
+    named = VARIANTS.search(text)
+    keep = (lambda key: key in named[1].split()) if named else (lambda key: True)
     found = [(m.start(), f"{m[1]}=false", f"without {m[1]}" + (f" ({m[2]})" if m[2] else ""))
-             for m in PART.finditer(source(name)) if m[1] != "ACCENTS"]
-    for m in CHOICE.finditer(source(name)):
+             for m in PART.finditer(text) if m[1] != "ACCENTS" and keep(m[1])]
+    for m in CHOICE.finditer(text):
+        if not keep(m[1]):
+            continue
         options = [o.strip() for o in m[4].split("|")]
         found += [(m.start() + i / 100, f"{m[1]}={i}", f"{m[3]}: {o}")
                   for i, o in enumerate(options) if i != int(m[2])]
@@ -554,15 +566,20 @@ def version_line(name):
 
 
 def variant_line(name, above):
-    """For a variant: what it changes, the part's comment beside one switched
-    off (a fourth line, after the text above it)."""
-    changes = variant(name) or left(name)
-    notes, text = dict(parts(name)), source(name)
+    """The variant running, on the alert's fourth line: "Variant N: what it
+    shows", N its place where C and X step (0 the effect as it is), what it
+    shows the option's own words or the part it leaves out."""
+    pad = "\n" * (3 - above.count("\n"))
+    text = source(name)
+    options = {key: opts for key, _, _, opts in choices(text)}
+    changes = variant(name)
     if not changes:
-        # the whole effect: which option each choice shows
-        shown = [f"{what}: {opts[at]}" for _, at, what, opts in choices(text) if at < len(opts)]
-        return "\n" * (3 - above.count("\n")) + "Whole effect: " + ", ".join(shown) if shown else ""
-    options = {key: (what, opts) for key, _, what, opts in choices(text)}
+        # the effect as it is: its choices' options, if it has any
+        shown = [opts[at] for _, at, _, opts in choices(text) if at < len(opts)]
+        if shown:
+            return pad + "Variant 0: " + ", ".join(shown)
+        return pad + "Variant 0: whole effect" if left(name) else ""
+    notes = dict(parts(name))
     words = []
     for change in changes.split(","):
         key, _, value = change.partition("=")
@@ -570,16 +587,14 @@ def variant_line(name, above):
             # the version running lacks it (a base from before the part): it runs whole there
             words.append(f"{'without ' + key if value == 'false' else change} (not in this version)")
         elif value == "false":
-            words.append(f"without {key}" + (f" ({notes[key]})" if notes.get(key) else ""))
-        elif key in options and value.isdigit() and int(value) < len(options[key][1]):
-            words.append(f"{options[key][0]}: {options[key][1][int(value)]}")
+            words.append(f"without {notes.get(key) or key}")
+        elif key in options and value.isdigit() and int(value) < len(options[key]):
+            words.append(options[key][int(value)])
         else:
             words.append(change)
-    # where C and X step: n of the parts switched off and choices' options
-    at_steps = [change for change, _ in variant_steps(name)]
-    at = f" {at_steps.index(changes) + 1}/{len(at_steps)}" if changes in at_steps else ""
-    head = f"◐ Variant{at}: " if variant(name) else f"◐ Whole effect; V back to{at}: "
-    return "\n" * (3 - above.count("\n")) + head + ", ".join(words)
+    steps = [change for change, _ in variant_steps(name)]
+    at = f" {steps.index(changes) + 1}" if changes in steps else ""
+    return pad + f"Variant{at}: " + ", ".join(words)
 
 
 def describe(name):
