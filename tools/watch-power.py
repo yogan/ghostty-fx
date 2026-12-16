@@ -76,6 +76,10 @@ def output(*command):
     return subprocess.check_output(command, text=True, timeout=4).strip()
 
 
+class NotStarted(RuntimeError):
+    pass
+
+
 def seat():
     front = output("/usr/bin/lsappinfo", "front")
     # macOS 27 prints the whole record, bundleID="…"; before, "CFBundleIdentifier"="…"
@@ -98,7 +102,10 @@ def seat():
 
 
 def main(topic=None):
-    seat()
+    try:
+        seat()
+    except RuntimeError as err:
+        raise NotStarted(str(err)) from None
     # Refresh local user activity periodically. caffeinate -u alone expires
     # after five seconds; do not change the user's persistent lock settings.
     cf = ctypes.CDLL(
@@ -186,6 +193,9 @@ def main(topic=None):
 
 
 if __name__ == "__main__":
+    if {"-h", "--help"} & set(sys.argv[1:]):
+        print(__doc__, "\n", flush=True)
+        sys.exit(subprocess.call([sys.executable, str(Path(__file__).with_name("compare-power.py")), "--help"]))
     # An observer can follow this small status file without drawing anything
     # in the measuring terminal or needing access to the privileged sampler.
     status = Path.home() / "Library/Caches/ghostty-power-watch.log"
@@ -216,6 +226,10 @@ if __name__ == "__main__":
     except KeyboardInterrupt:
         report("interrupted")
         sys.exit(130)
+    except NotStarted as err:
+        report(f"not started: {err}")
+        notify(topic, "Ghostty FX measurement did not start", f"{err}. Nothing was measured; start it again.", 4, "warning")
+        sys.exit(f"Not started: {err}")
     except (RuntimeError, OSError, subprocess.SubprocessError) as err:
         report(f"failed: {err}")
         finish("Ghostty FX measurement failed", str(err), 4, "warning")

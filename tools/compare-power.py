@@ -611,6 +611,31 @@ def client_grid():
     return tmux("display", "-p", "#{client_width}x#{client_height}")
 
 
+def restore_windows(layout):
+    """Ghostty's windows back to their saved frames, checked: macOS limits a
+    window on its way to another display to the size of the one it leaves, so a
+    frame may need setting again once it is there. Whether all are back."""
+    def frames(text):
+        return {f[0]: [float(v) for v in f[1:]] for f in map(str.split, text.splitlines()) if len(f) == 5}
+
+    want = frames(layout)
+    for _ in range(6):
+        try:
+            hammerspoon(HS_RESTORE % layout)
+            time.sleep(0.5)
+            now = frames(hammerspoon(HS_SAVE))
+        except ValueError as err:
+            print(err, file=sys.stderr)
+            continue
+        if all(abs(a - b) <= 2 for w in want.keys() & now.keys() for a, b in zip(want[w], now[w])):
+            # a window on another screen gets that screen's font size a moment
+            # later (ghostty_fx.lua); tmux then takes the new grid
+            time.sleep(1.5)
+            return True
+    print("Ghostty's windows are not back at their size from before the run.", flush=True)
+    return False
+
+
 def restore_font(saved):
     """The run set each display's font size (HS_FIT): step it back until the
     terminal has the width in cells it had before."""
@@ -636,7 +661,13 @@ def close_scene(window, back):
 
 def hammerspoon(script):
     hs = next((p for p in ("/opt/homebrew/bin/hs", "/usr/local/bin/hs") if Path(p).exists()), "hs")
-    out = subprocess.run([hs, "-c", script], capture_output=True, text=True, timeout=20)
+    try:
+        # without a stdin: hs waits for an open one to end
+        out = subprocess.run(
+            [hs, "-c", script], stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=20
+        )
+    except subprocess.TimeoutExpired:
+        raise ValueError("Hammerspoon did not answer within 20 s") from None
     if out.returncode or "error" in out.stderr.lower() or "assert" in out.stdout.lower():
         raise ValueError(f"Hammerspoon: {(out.stderr or out.stdout).strip()}")
     return out.stdout.strip()
@@ -846,18 +877,21 @@ def run(args, cases, wanted=None):
         if not layout_path.exists():
             layout_path.write_text(hammerspoon(HS_SAVE) + "\n")
         layout = layout_path.read_text().strip()
+        moved, astray = [], []
+
+        def put_back():
+            if moved:
+                astray[:] = [] if restore_windows(layout) else [True]
+                moved.clear()
+
         if args.scene and any(remaining.values()):
             # the font size before HS_FIT, kept from the first start of a resumed run
             grid_path = state / "font-grid.txt"
             if not grid_path.exists():
                 grid_path.write_text(client_grid() + "\n")
-            cleanup.callback(restore_font, grid_path.read_text().strip())
-        moved = []
-
-        def put_back():
-            if moved:
-                hammerspoon(HS_RESTORE % layout)
-                moved.clear()
+            grid_before = grid_path.read_text().strip()
+            # by the grid's width, so only in a window as wide as before
+            cleanup.callback(lambda: astray or restore_font(grid_before))
 
         cleanup.callback(put_back)
         scene = None

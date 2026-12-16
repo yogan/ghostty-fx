@@ -407,9 +407,10 @@ class CompareTests(unittest.TestCase):
             # only the run's first stretch checks that the GPU is quiet
             self.assertEqual([c[2] for c in calls], [False, False, True])
             self.assertEqual(len(list(home.glob("*/*/comparison.json"))), 2)
-            # windows went to the built-in display and back
+            # windows went to the built-in display and back, then were checked
             self.assertTrue(any("Built" in m for m in moves))
-            self.assertEqual(moves[-1].count("setFrame"), 1)
+            self.assertEqual(moves[-2].count("setFrame"), 1)
+            self.assertEqual(moves[-1], campaign.HS_SAVE)
 
     def test_away_from_the_scene_pauses_and_continues(self):
         with tempfile.TemporaryDirectory() as temp, ExitStack() as mocks:
@@ -623,6 +624,26 @@ class CompareTests(unittest.TestCase):
         b = "// Power: external 0.00 W\nfloat  x = 1.0;\n"
         self.assertEqual(campaign.code_fingerprint(a), campaign.code_fingerprint(b))
         self.assertNotEqual(campaign.code_fingerprint(a), campaign.code_fingerprint("float x = 2.0;"))
+
+    def test_windows_go_back_until_their_frames_are_right(self):
+        # the width stays the panel's until the window is on the monitor
+        widths, tries = [1512, 2560], []
+
+        def hs(script):
+            if script == campaign.HS_SAVE:
+                return f"77 -0.0 30.0 {widths[min(len(tries), 2) - 1]:.1f} 1410.0\n80 0.0 0.0 9.0 9.0"
+            tries.append(script)
+            return "ok"
+
+        layout = "77 0.0 30.0 2560.0 1410.0\n78 5.0 5.0 100.0 100.0"  # 78 closed since
+        with ExitStack() as mocks:
+            mocks.enter_context(patch.object(campaign, "hammerspoon", side_effect=hs))
+            mocks.enter_context(patch.object(campaign.time, "sleep", lambda _: None))
+            self.assertTrue(campaign.restore_windows(layout))
+            self.assertEqual(len(tries), 2)
+            widths[1], output = 1512, mocks.enter_context(redirect_stdout(io.StringIO()))
+            self.assertFalse(campaign.restore_windows(layout))
+            self.assertIn("not back", output.getvalue())
 
     def test_font_size_steps_back_to_the_grid_before_the_run(self):
         sizes = {0: 213, 1: 204, 2: 196}  # zoom steps above the config's size
