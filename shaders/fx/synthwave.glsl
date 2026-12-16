@@ -1,7 +1,7 @@
 // ghostty-fx: Synthwave
 // ghostty-fx-cursor: cursor/neon.glsl
-// Power (GPU over effects off; M5 Pro, December 2026; code 8df21641; see fx/README.md, Battery cost):
-// external 0.51 W; built-in 3.24 W.
+// Power (GPU over effects off; M5 Pro, December 2026; code de4567ab; see fx/README.md, Battery cost):
+// external 0.49 W; built-in 3.65 W.
 // Power (GPU over effects off; M4 Pro, December 2026; see fx/README.md, Battery cost):
 // external not measured; built-in not measured.
 // No accents: text the apps mark looks as any other; a glow around it was
