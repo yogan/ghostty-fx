@@ -1,7 +1,7 @@
 // ghostty-fx: Singularity
 // ghostty-fx-cursor: cursor/probe.glsl
-// Power (GPU over effects off; M5 Pro, December 2026; see fx/README.md, Battery cost):
-// external not measured; built-in 1.82 W.
+// Power (GPU over effects off; M5 Pro, December 2026; code 8f5512fc; see fx/README.md, Battery cost):
+// external 0.38 W; built-in 2.22 W.
 // Power (GPU over effects off; M4 Pro, December 2026; see fx/README.md, Battery cost):
 // external not measured; built-in not measured.
 // No accents: text the apps mark looks as any other. Instead the hole bends

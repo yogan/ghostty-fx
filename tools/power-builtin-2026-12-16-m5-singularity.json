@@ -1,0 +1,109 @@
+{
+ "date": "2026-12-16",
+ "machine": "M5 Pro",
+ "battery_wh": null,
+ "source": "ac",
+ "display": "builtin",
+ "paired": {
+  "run": "/Users/yogan/src/ghostty-fx/tools/paired-runs/builtin/20261216T131007Z-z788awzv/comparison.json",
+  "baseline": "d76c88f0ed74307cc8704e65074c2e2d6afd14ff"
+ },
+ "scene": "150x36",
+ "revision": "2c650ac1cd1a0f7a197b5ae43d7ce3d7ff1e1b86",
+ "rounds": {
+  "singularity": [
+   {
+    "gpu": 3200.5,
+    "cpu": 1061.5,
+    "mac": 12580.0,
+    "active": 73.825,
+    "clock": 836.0,
+    "cycles": 617.2
+   },
+   {
+    "gpu": 3145.5,
+    "cpu": 975.0,
+    "mac": 12903.0,
+    "active": 74.75,
+    "clock": 818.5,
+    "cycles": 611.8
+   },
+   {
+    "gpu": 2994.0,
+    "cpu": 905.0,
+    "mac": 11669.0,
+    "active": 76.175,
+    "clock": 761.5,
+    "cycles": 580.1
+   }
+  ],
+  "off": [
+   {
+    "gpu": 897.0,
+    "cpu": 1631.0,
+    "mac": 12580.0,
+    "active": 63.485,
+    "clock": 391.0,
+    "cycles": 248.2
+   },
+   {
+    "gpu": 926.5,
+    "cpu": 1634.0,
+    "mac": 12580.0,
+    "active": 62.64,
+    "clock": 408.5,
+    "cycles": 255.9
+   },
+   {
+    "gpu": 884.0,
+    "cpu": 1512.5,
+    "mac": 12903.0,
+    "active": 64.39500000000001,
+    "clock": 380.5,
+    "cycles": 245.0
+   }
+  ]
+ },
+ "median": {
+  "singularity": {
+   "gpu": 3145.5,
+   "cpu": 975.0,
+   "mac": 12580.0,
+   "active": 74.75,
+   "clock": 818.5,
+   "cycles": 611.8
+  },
+  "off": {
+   "gpu": 897.0,
+   "cpu": 1631.0,
+   "mac": 12580.0,
+   "active": 63.485,
+   "clock": 391.0,
+   "cycles": 248.2
+  }
+ },
+ "extra": {
+  "singularity": {
+   "gpu": 2219.0,
+   "active": 11.8,
+   "cycles": 355.9,
+   "gpu_range": [
+    2110.0,
+    2303.5
+   ]
+  }
+ },
+ "chains": {
+  "singularity": [
+   "276f5e5512c226eec1dc64114ce7cb583d82f94563483976af183080282706c8",
+   "a5e874f8ba133c8e6dfa9a9ee87ed61e3a79be59091a9f67bc68c694b5794eea"
+  ]
+ },
+ "codes": {
+  "singularity": [
+   "080ccc5a0ff254f817940026a40feffa1e8a7e86899163a7fade4e5bc92a30ab",
+   "8e6c03f4b53ffe4b82a857b07d67a0bb0ee65ae3b78731af5d1a137b71a04896"
+  ]
+ },
+ "baseline": {}
+}
