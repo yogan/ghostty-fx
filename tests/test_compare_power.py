@@ -625,6 +625,24 @@ class CompareTests(unittest.TestCase):
         self.assertEqual(campaign.code_fingerprint(a), campaign.code_fingerprint(b))
         self.assertNotEqual(campaign.code_fingerprint(a), campaign.code_fingerprint("float x = 2.0;"))
 
+    def test_measures_on_with_the_pointer_on_another_mac(self):
+        front, top = ["com.apple.universalcontrol"], ["com.mitchellh.ghostty"]
+
+        def run(command, **kwargs):
+            out = {"lsappinfo": f'"App" ASN:0x0-0x1: (in front)\n    bundleID="{front[0]}"'}
+            return SimpleNamespace(stdout=out.get(command[0].rsplit("/", 1)[1], ""), returncode=1)
+
+        with ExitStack() as mocks:
+            mocks.enter_context(patch.object(campaign.subprocess, "run", side_effect=run))
+            mocks.enter_context(patch.object(campaign, "hammerspoon", side_effect=lambda _: top[0]))
+            self.assertIsNone(campaign.seated(None))
+            top[0] = "com.apple.Safari"  # Ghostty may be covered
+            self.assertIn("topmost", campaign.seated(None))
+            front[0] = "com.apple.Safari"
+            self.assertEqual(campaign.seated(None), "App is in front")
+            front[0] = "com.mitchellh.ghostty"
+            self.assertIsNone(campaign.seated(None))
+
     def test_windows_go_back_until_their_frames_are_right(self):
         # the width stays the panel's until the window is on the monitor
         widths, tries = [1512, 2560], []

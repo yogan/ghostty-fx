@@ -351,6 +351,9 @@ local w = app:focusedWindow() or app:mainWindow()
 if w then w:focus() end
 hs.eventtap.keyStroke({"cmd"}, "%s", 0, app)
 print("ok")"""
+# The app of the topmost window.
+HS_TOP = """local w = hs.window.orderedWindows()[1]
+print(w and w:application():bundleID() or "none")"""
 SCENE = ROOT / "tools/measure-scene"
 
 
@@ -542,7 +545,9 @@ PAUSED = 75
 
 def seated(scene):
     """None while the run can measure: Ghostty in front, the screen unlocked
-    and, with the scene, its tmux window the one shown; else why not."""
+    and, with the scene, its tmux window the one shown; else why not. With the
+    pointer on another Mac, macOS at times has Universal Control in front here,
+    which has no windows: fine while Ghostty's is still the topmost."""
     def out(*command):
         return subprocess.run(command, capture_output=True, text=True, timeout=4).stdout.strip()
 
@@ -558,7 +563,13 @@ def seated(scene):
         r'(?:"CFBundleIdentifier"|bundleID)="([^"]*)"',
         out("/usr/bin/lsappinfo", "info", "-only", "bundleid", front),
     )
-    if not bundle or bundle[1] != "com.mitchellh.ghostty":
+    if bundle and bundle[1] == "com.apple.universalcontrol":
+        try:
+            if hammerspoon(HS_TOP).splitlines()[-1:] != ["com.mitchellh.ghostty"]:
+                return "the pointer is on another Mac and Ghostty not the topmost window here"
+        except ValueError as err:
+            return str(err)
+    elif not bundle or bundle[1] != "com.mitchellh.ghostty":
         name = out("/usr/bin/lsappinfo", "info", "-only", "name", front)
         app = re.search(r'^"([^"]+)" ASN:|="([^"]*)"', name)
         return f"{(app[1] or app[2]) if app else 'another app'} is in front"

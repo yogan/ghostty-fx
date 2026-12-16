@@ -1546,7 +1546,8 @@ def measure(args):
                         raise SystemExit(
                             "power source or display changed during measurement; discarding mixed run"
                         )
-                    ok = front.lower() == "ghostty"
+                    # Universal Control has no windows: the pointer is on another Mac
+                    ok = front.lower().replace(" ", "") in ("ghostty", "universalcontrol")
                     if ok:
                         results[spec].append(sample)
                     if getattr(args, "partial", None):

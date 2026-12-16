@@ -1,6 +1,7 @@
 """Keeps a user-launched macOS compare-power.py campaign going: the sudo ticket
 renewed and the Mac awake. Away from Ghostty or its fx-measure window, the run
-pauses itself and continues on return.
+pauses itself and continues on return; with the pointer on another Mac
+(Universal Control) it goes on.
 
 When it ends, it rebuilds the FX page (so the run's figures show there, as
 trials of the release candidates) and sends an ntfy.sh message; also one when
@@ -87,7 +88,9 @@ def seat():
         r'(?:"CFBundleIdentifier"|bundleID)="([^"]*)"',
         output("/usr/bin/lsappinfo", "info", "-only", "bundleid", front),
     )
-    if not bundle or bundle[1] != "com.mitchellh.ghostty":
+    # Universal Control: the pointer is on another Mac already (compare-power.py
+    # sees to it that Ghostty is the topmost window here)
+    if not bundle or bundle[1] not in ("com.mitchellh.ghostty", "com.apple.universalcontrol"):
         raise RuntimeError(f"Ghostty lost focus: {bundle[1] if bundle else 'unknown application'}")
     session = output("/usr/sbin/ioreg", "-n", "Root", "-d1")
     if re.search(r'CGSSessionScreenIsLocked"\s*=\s*(?:Yes|true)', session):
