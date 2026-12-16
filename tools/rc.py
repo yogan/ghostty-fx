@@ -307,7 +307,8 @@ def demote(args):
 def place(args):
     """Move a preset's line in shaders/fx/order right after another's (or
     first), in every commit of fx-rc and fx-candidates that has both: the
-    place it gets once released, with no rebase to resolve."""
+    place it gets once released, with no rebase to resolve. One already
+    released moves in a commit of its own, at the end of fx-rc."""
     ready()
     preset, after = args.preset, args.after
     tip, rc = git("rev-parse", CANDIDATES), git("rev-parse", RC)
@@ -320,13 +321,24 @@ def place(args):
         ids.insert(ids.index(after) + 1 if after else 0, preset)
         return "\n".join(ids) + "\n"
 
-    head, new_rc = git("rev-parse", MAIN), None
+    main = git("rev-parse", MAIN)
+    released = moved(show(main, "shaders/fx/order") or "") is not None
+    head, new_rc = main, None
+    on_rc = git("rev-list", f"{MAIN}..{RC}").split()
+
+    def move_released(head):
+        where = f"after {after}" if after else "first"
+        return commit(tree(head, {"shaders/fx/order": moved(show(head, "shaders/fx/order"))}), head,
+                      f"feat: {preset} {where} in the rotation")
+
+    if released and rc == main:
+        head = new_rc = move_released(head)
     for c in git("rev-list", "--reverse", f"{MAIN}..{tip}").split():
-        order = moved(show(c, "shaders/fx/order") or "")
+        order = None if released and c in on_rc else moved(show(c, "shaders/fx/order") or "")
         t = tree(c, {"shaders/fx/order": order}) if order else treeid(c)
         head = commit(t, head, git("log", "-1", "--format=%B", c), like=c)
         if c == rc:
-            new_rc = head
+            head = new_rc = move_released(head) if released else head
     ref = backup()
     git("update-ref", f"refs/heads/{RC}", new_rc, rc)
     git("update-ref", f"refs/heads/{CANDIDATES}", head, tip)
