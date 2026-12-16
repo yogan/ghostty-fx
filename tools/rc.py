@@ -154,7 +154,9 @@ if into:
     at = next(i for i, l in enumerate(rest) if sha(l) == into) + 1
     moved = [("fixup -C " if {args.reword!r} else "fixup ") + l.split(None, 1)[1] for l in moved]
 else:
-    at = next(i for i, l in enumerate(rest) if l.strip() == "update-ref refs/heads/{RC}")
+    at = next((i for i, l in enumerate(rest) if l.strip() == "update-ref refs/heads/{RC}"), 0)
+    if at == 0:  # nothing on it yet (after a release): git leaves its line out
+        moved.append("update-ref refs/heads/{RC}")
 rest[at:at] = moved
 open(path, "w").write("\\n".join(rest) + "\\n")
 ''')
