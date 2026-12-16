@@ -2,10 +2,10 @@
 // ghostty-fx-config: cursor-color = #f5c2e7
 // ghostty-fx-config: cursor-text = #1e1e2e
 // ghostty-fx-cursor: cursor/sprout.glsl
-// Power (GPU over effects off; M5 Pro, December 2026; code 0ac4822e; see fx/README.md, Battery cost):
-// external 0.70 W, with accents 0.84 W; built-in 5.27 W, with accents 7.20 W.
+// Power (GPU over effects off; M5 Pro, December 2026; code ba26d337; see fx/README.md, Battery cost):
+// external 0.45 W; built-in 3.60 W.
 // Power (GPU over effects off; M4 Pro, December 2026; see fx/README.md, Battery cost):
-// external not measured, with accents not measured; built-in not measured, with accents not measured.
+// external not measured; built-in not measured.
 // No accents: text the apps mark looks as any other.
 // A living, bioluminescent night garden behind the terminal, opaque (own shader):
 // - the garden goes on upward as a misty glade, out of focus: moonlight falls
