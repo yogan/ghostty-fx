@@ -61,8 +61,10 @@ const vec3 DUSK_TOP = vec3(0.024, 0.036, 0.088); // deep moonlit indigo at the t
 const vec3 DUSK_MID = vec3(0.026, 0.070, 0.106); // blue mist in the middle
 const vec3 DUSK_LOW = vec3(0.020, 0.072, 0.080); // cool mossy teal at the bottom
 const float PLANTS = 0.94; // how solid stems, leaves and flowers are
-const float SEAM = 1.6; // the dark seam around letters, in pixels of a 1x screen
-const float SEAM_DARK = 0.13; // the brightest the garden gets in it
+const float SEAM = 2.0; // the dark seam around letters, in pixels of a 1x screen
+const float SEAM_FADE = 3.6; // how far its softer outer edge reaches
+const float SEAM_DARK = 0.06; // the brightest the garden gets in it
+const vec2 SEAM_FROM = vec2(0.09, 0.15); // garden this bright steps back, more and more, beside letters
 
 // Master loop clock: every cycle, drift and wind wave divides LOOP
 // cleanly so wrapping at 600 s never jumps and iTime never loses precision.
@@ -2000,15 +2002,27 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord)
     float time = mod(iTime, LOOP);
 
     vec3 col = garden(f1, res1, time, aa);
-    // beside letters (the four pixels a seam's width away) the garden steps
-    // back; where it is dark anyway there is nothing to hide
-    if (max(col.r, max(col.g, col.b)) > SEAM_DARK) {
-        float sd = max(1.0, floor(SEAM * ps + 0.5));
-        float seam = max(max(inkOf(overBackground(texel(fragCoord + vec2(sd, 0.0)))),
-                             inkOf(overBackground(texel(fragCoord - vec2(sd, 0.0))))),
-                         max(inkOf(overBackground(texel(fragCoord + vec2(0.0, sd)))),
-                             inkOf(overBackground(texel(fragCoord - vec2(0.0, sd))))));
-        col *= mix(1.0, min(1.0, SEAM_DARK / max(col.r, max(col.g, col.b))), max(seam, ink));
+    // beside letters (eight pixels a seam's width away, and fainter eight
+    // further out) the garden steps back; where it is dark anyway there is
+    // nothing to hide
+    float bright = max(col.r, max(col.g, col.b));
+    if (bright > SEAM_FROM.x) {
+        float seam = ink;
+        for (int ring = 0; ring < 2; ring++) {
+            float sd = max(1.0, floor((ring == 0 ? SEAM : SEAM_FADE) * ps + 0.5));
+            float dg = max(1.0, floor(0.72 * sd + 0.5)); // the diagonals, about as far
+            float near = max(max(max(inkOf(overBackground(texel(fragCoord + vec2(sd, 0.0)))),
+                                     inkOf(overBackground(texel(fragCoord - vec2(sd, 0.0))))),
+                                 max(inkOf(overBackground(texel(fragCoord + vec2(0.0, sd)))),
+                                     inkOf(overBackground(texel(fragCoord - vec2(0.0, sd)))))),
+                             max(max(inkOf(overBackground(texel(fragCoord + vec2(dg, dg)))),
+                                     inkOf(overBackground(texel(fragCoord - vec2(dg, dg))))),
+                                 max(inkOf(overBackground(texel(fragCoord + vec2(dg, -dg)))),
+                                     inkOf(overBackground(texel(fragCoord - vec2(dg, -dg)))))));
+            seam = max(seam, ring == 0 ? near : 0.6 * near);
+            if (seam > 0.999) break;
+        }
+        col *= mix(1.0, min(1.0, SEAM_DARK / bright), seam * smoothstep(SEAM_FROM.x, SEAM_FROM.y, bright));
     }
     col += (fract(52.9829189 * fract(dot(fragCoord, vec2(0.06711056, 0.00583715)))) - 0.5) / 255.0; // against banding in the mist
     // letters as they were drawn; what is left of the pixel the garden
