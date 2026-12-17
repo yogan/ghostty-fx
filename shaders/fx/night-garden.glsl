@@ -36,8 +36,10 @@
 // - two layers of swaying grass with arching feathery seed plumes line the
 //   bottom edge,
 // - travelling gusts roll across the garden, bowing grasses, fronds, shrubs
-//   and hanging clusters in turn; petals fall, glowing spores drift upward,
-//   fireflies and small moths wander and blink, and dew glints briefly,
+//   and hanging clusters in turn; petals fall, glowing spores drift upward
+//   far back behind the giant mushrooms, fireflies and small moths wander and
+//   blink, some of them and of the petals in front of the mushrooms, some
+//   behind, and dew glints briefly,
 // - all of it behind text, never over it, with a dark seam around every
 //   letter, so text stays as readable as without the effect.
 // Text never moves and keeps its colors.
@@ -1320,8 +1322,11 @@ const float PETAL_CELL = 80.0; // one petal at most in each
 const float PETAL_FALL = 16.0; // 1x pixels a second
 const float PETAL_SHARE = 0.11; // of the cells have one
 const float PETAL_ROWS = 60.0;
+const float PETALS_FAR = 0.4; // the share behind the giant mushrooms
 
-vec4 petals(vec2 f, float time, float aa) {
+// far: the smaller ones, which fall behind the giant mushrooms.
+vec4 petals(vec2 f, float time, float aa, out bool far) {
+    far = false;
     float fall = PETAL_FALL * time; // 120 cells in LOOP, twice PETAL_ROWS
     vec2 q = vec2(f.x, f.y - fall);
     vec2 cell = floor(q / PETAL_CELL);
@@ -1334,6 +1339,7 @@ vec4 petals(vec2 f, float time, float aa) {
     vec2 d = q - center;
     if (dot(d, d) > 49.0) return vec4(0.0);
     float near = hash(id + 6.1);
+    far = near < PETALS_FAR;
     float turn = onScreen / (PETAL_CELL * 0.9) * (hash(id + 2.2) < 0.5 ? 1.0 : -1.0) + hash(id + 3.3) * TAU;
     float flip = 0.2 + 0.8 * abs(cos(onScreen / (PETAL_CELL * 0.6) + hash(id + 5.5) * TAU));
     d = mat2(cos(turn), sin(turn), -sin(turn), cos(turn)) * d;
@@ -1342,7 +1348,7 @@ vec4 petals(vec2 f, float time, float aa) {
     float cov = 1.0 - smoothstep(1.0 - 2.0 * aa / r, 1.0 + 2.0 * aa / r, length(e));
     vec3 pc = blossomPalette(hash(id + 6.6));
     vec3 c = mix(pc, vec3(1.0, 0.96, 0.98), 0.32) * (0.65 + 0.35 * flip);
-    return vec4(c, 1.0) * (cov * mix(0.6, 1.0, near));
+    return vec4(c * (far ? 0.7 : 1.0), 1.0) * (cov * mix(0.6, 1.0, near));
 }
 
 // ---------- Spores, fireflies, small moths & dew glints (FIREFLIES) ----------
@@ -1354,9 +1360,14 @@ const float DRIFT_ROWS = 54.0; // cells it rises in LOOP
 const float SPORES = 0.38; // the share of cells with a spore,
 const float FLIES = 0.14; // a firefly,
 const float SMALL_MOTHS = 0.07; // a small moth
+const float FLIES_FAR = 0.5; // the share of fireflies and small moths behind the giant mushrooms
 
-vec3 drifters(vec2 f1, vec2 res1, float y1, float time, float aa) {
+// The light in front of the garden; in far what is behind the giant mushrooms:
+// every spore, and some of the fireflies and small moths, dimmer.
+
+vec3 drifters(vec2 f1, vec2 res1, float y1, float time, float aa, out vec3 far) {
     vec3 outLight = vec3(0.0);
+    far = vec3(0.0);
     vec2 g = vec2(f1.x, f1.y + DRIFT_CELL * DRIFT_ROWS * time / LOOP) / DRIFT_CELL;
     vec2 id = floor(g);
     vec2 at = (g - id - 0.5) * DRIFT_CELL; // from the cell's middle
@@ -1371,7 +1382,7 @@ vec3 drifters(vec2 f1, vec2 res1, float y1, float time, float aa) {
             r = sqrt(r);
             float pulse = 0.45 + 0.55 * sin((15.0 + floor(h * 15.0)) * k + h2 * TAU);
             vec3 sc = h < 0.58 ? BIO_CYAN : (h < 0.84 ? GOLD : BLOSSOM_PINK);
-            outLight = sc * pulse * smoothstep(0.06, 0.35, f1.y / res1.y) * (0.55 * softGlow(r, 1.1, 6.0) + 0.16 * softGlow(r, 4.0, 12.0));
+            far = sc * pulse * smoothstep(0.06, 0.35, f1.y / res1.y) * (0.55 * softGlow(r, 1.1, 6.0) + 0.16 * softGlow(r, 4.0, 12.0));
         }
     } else if (h < SPORES + FLIES) {
         h = (h - SPORES) / FLIES;
@@ -1383,6 +1394,10 @@ vec3 drifters(vec2 f1, vec2 res1, float y1, float time, float aa) {
             float blink = pow(max(0.0, sin(TAU * time / period + h * TAU)), 8.0);
             vec3 fc = h < 0.72 ? mix(FIREFLY, GOLD, 0.35 * h) : BIO_CYAN;
             outLight = fc * blink * smoothstep(0.06, 0.35, f1.y / res1.y) * (0.48 * softGlow(r, 5.5, 24.0) + 0.95 * softGlow(r, 1.3, 8.0));
+            if (more(h, 23.7) < FLIES_FAR) {
+                far = 0.6 * outLight;
+                outLight = vec3(0.0);
+            }
         }
     } else if (h < SPORES + FLIES + SMALL_MOTHS) {
         // Delicate glowing small moths in slow figure-8s
@@ -1405,6 +1420,10 @@ vec3 drifters(vec2 f1, vec2 res1, float y1, float time, float aa) {
             float body = exp(-length(mp / vec2(3.0, 0.75)));
             vec3 wingCol = mh < 0.5 ? vec3(0.76, 0.98, 0.96) : vec3(0.98, 0.84, 0.94);
             outLight = (wingCol * (0.62 * max(fore, hind * 0.85) + 0.14 * softGlow(mDist, 7.0, 22.0)) + GOLD * (0.48 * body)) * smoothstep(0.06, 0.35, f1.y / res1.y);
+            if (more(mh, 23.7) < FLIES_FAR) {
+                far = 0.6 * outLight;
+                outLight = vec3(0.0);
+            }
         }
     }
 
@@ -1632,7 +1651,9 @@ vec4 creatures(inout vec3 c, vec2 f1, vec2 res1, float y1, float unit, float tim
     return vec4(shade * cover + vec3(0.62, 0.95, 0.80) * min(eyes * 1.5, 0.75) + vec3(0.12, 0.42, 0.44) * sparks * 0.5, cover);
 }
 
-vec3 glade(vec2 f1, vec2 res1, float y1, float time) {
+// far: what drifts behind the giant mushrooms (premultiplied; lights with no
+// coverage), hidden by them as the creature is.
+vec3 glade(vec2 f1, vec2 res1, float y1, float time, vec4 far) {
     vec2 uv = f1 / res1;
     float H = res1.y;
     // through the three colors, at the top, the middle and the bottom
@@ -1672,15 +1693,20 @@ vec3 glade(vec2 f1, vec2 res1, float y1, float time) {
             if (e.y > -1.2) {
                 float round1 = length(vec2(e.x, e.y / view));
                 float under = smoothstep(0.0, 1.0, 0.5 + (1.0 - round1) * 0.6 * soft);
-                float edge = view * sqrt(max(0.0, 1.0 - ax * ax));
                 float up = max(e.y, 0.0) / G.w;
+                // the cap takes over exactly where the underside lets go along
+                // the rim, so the two are one surface with no seam to see through
                 float cap = smoothstep(0.0, 1.0, 0.5 + (1.0 - length(vec2(e.x * (1.0 + B.x * up), up))) * soft)
-                          * smoothstep(0.0, 1.0, 0.5 + (e.y - edge) * soft);
-                // darker around the stem, where it grows in
-                float shut = 1.0 - 0.60 * smoothstep(3.4 * B.z, 0.8 * B.z, round1);
-                c = mix(c, body + glow * (pulse * (0.56 - 0.36 * ax) * shut), under * solid);
-                c = mix(c, body + glow * (0.09 + 0.22 * up + 0.10 * e.x * up), cap * solid);
-                seen *= (1.0 - under) * (1.0 - cap);
+                          * (1.0 - under) * smoothstep(0.0, 1.0, 0.5 + e.y * soft);
+                float head = under + cap;
+                if (head > 0.0) {
+                    // darker around the stem, where it grows in
+                    float shut = 1.0 - 0.60 * smoothstep(3.4 * B.z, 0.8 * B.z, round1);
+                    vec3 below = body + glow * (pulse * (0.56 - 0.36 * ax) * shut);
+                    vec3 above = body + glow * (0.09 + 0.22 * up + 0.10 * e.x * up);
+                    c = mix(c, mix(below, above, cap / head), head * solid);
+                    seen *= 1.0 - head;
+                }
             }
             // The stem stands before the underside's far half and grows into
             // its middle, so it hides what is drawn there already.
@@ -1701,6 +1727,7 @@ vec3 glade(vec2 f1, vec2 res1, float y1, float time) {
     }
 
     c = c * (1.0 - beast.a * seen) + beast.rgb * seen;
+    c = c * (1.0 - far.a * seen) + far.rgb * seen;
 
     if (SHAFTS) c += HAZE * 0.26 * shaft(f1, res1, time);
 
@@ -1928,17 +1955,25 @@ vec3 garden(vec2 f1, vec2 res1, float time, float aa) {
     // 4. Foreground swaying grass, feathery seed plumes along bottom edge
     if (GRASS && y1 < 66.0) plant = overPm(plant, grass(f1, y1, time, aa, light));
 
-    // 5. Falling petals
+    // 5. Falling petals, the far ones behind the giant mushrooms
+    vec4 far = vec4(0.0);
     if (PETALS) {
-        plant = overPm(plant, petals(f1, time, aa));
+        bool behind;
+        vec4 petal = petals(f1, time, aa, behind);
+        if (behind) far = petal;
+        else plant = overPm(plant, petal);
     }
 
-    // 6. Rising spores, fireflies, small moths & dew glints
-    if (FIREFLIES) light += drifters(f1, res1, y1, time, aa);
+    // 6. Rising spores (far back), fireflies, small moths & dew glints
+    if (FIREFLIES) {
+        vec3 farLight;
+        light += drifters(f1, res1, y1, time, aa, farLight);
+        far.rgb += farLight;
+    }
 
     // The glade behind it all
-    vec3 back = GLADE ? glade(f1, res1, y1, time)
-                      : mix(DUSK_TOP, DUSK_LOW, f1.y / res1.y);
+    vec3 back = GLADE ? glade(f1, res1, y1, time, far)
+                      : mix(DUSK_TOP, DUSK_LOW, f1.y / res1.y) * (1.0 - far.a) + far.rgb;
     return mix(back * (1.0 - PLANTS * plant.a) + plant.rgb * PLANTS + light, BOUGH, shade);
 }
 
