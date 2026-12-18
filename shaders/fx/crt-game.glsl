@@ -322,6 +322,22 @@ float pixelScale() {
     return max(1.0, floor(h / CURSOR_HEIGHT_1X + 0.5));
 }
 
+// The four pixels of a 2x2 block share their work through the screen-space
+// derivatives: which neighbour is after this pixel, per axis,
+// and the sum of a value over the block.
+vec2 blockSide(vec2 fragCoord) { // per axis: +1 if the neighbour is after this pixel
+    vec2 p = mod(floor(fragCoord), 2.0);
+    float sx = (p.x == (dFdx(p.x) > 0.0 ? 0.0 : 1.0)) ? 1.0 : -1.0;
+    float sy = (p.y == (dFdy(p.y) > 0.0 ? 0.0 : 1.0)) ? 1.0 : -1.0;
+    return vec2(sx, sy);
+}
+
+vec3 quadSum(vec3 v, vec2 fragCoord) {
+    vec2 s = blockSide(fragCoord);
+    vec3 pair = 2.0 * v + s.x * dFdx(v);
+    return 2.0 * pair + s.y * dFdy(pair);
+}
+
 void mainImage(out vec4 fragColor, in vec2 fragCoord) {
     // Get texture coordinates; sizes in pixels are at 1x, as are the mask's
     // and the noise's coordinates
@@ -438,40 +454,56 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
     float cb = gt * MARK_GHOST_JUMP_RATE * 0.77 + 0.6 * sin(gt * 1.3 + 2.0) + 0.3 * sin(gt * 3.7);
     vec3 jumpA = glitch(floor(ca)), jumpB = glitch(floor(cb) + 3571.0);
     vec3 jitterG = glitch(floor(gt * 40.0) + 7919.0);
+    // the ghosts a 2x2 block shares: each of its pixels reads every fourth,
+    // from its own place in the block on
+    vec2 bc = mod(floor(fragCoord), 2.0);
+    int mine = int(bc.x + 2.0 * bc.y);
+    vec3 ghosts = vec3(0.0);
     for (int i = 0; i < 24; i++) {
         vec3 bloomSample = bloomSamples[i];
         vec4 neighbor = screen( uv + bloomSample.xy * step);
         float luminance = 0.299 * neighbor.r + 0.587 * neighbor.g + 0.114 * neighbor.b;
 
         fragColor += luminance * bloomSample.z * neighbor * BLOOM_STRENGTH;
-        // marked text's ghosts: each of the nearer taps on a marked stem
-        // adds one, in its color, the tap drifting on a small circle at a
-        // pace and phase of its own (sine and cosine of one angle, which the
-        // GPU works out together), now and then snapping off or jittering
-        if (ACCENTS && i >= MARK_GHOST_FIRST && i < MARK_GHOSTS) {
-            float f = float(i);
-            float a = gt * MARK_GHOST_SPEED * (1.0 + 0.13 * f) + f * 2.1;
-            vec2 drift = vec2(sin(a), cos(a)) * MARK_GHOST_DRIFT;
-            // its own turn of the moment's glitch: whether it jumps or
-            // jitters (a share of the ghosts each moment), and which way: the
-            // moment's direction turned by the tap's own
-            vec3 g = (i & 1) == 0 ? jumpA : jumpB;
-            // each moment its mood: calm, a few jumps, or many jumping, and
-            // jitter the more the fewer jump
-            float mood = fract(g.z * 31.7), pick = fract(g.z + f * 0.618);
-            bool jumps = pick < on * MARK_GHOST_JUMP_SHARE * (0.1 + 1.8 * mood);
-            bool jitters = pick > 1.0 - on * MARK_GHOST_JITTER_SHARE * (1.9 - 1.8 * mood);
-            vec2 o = jumps ? g.xy * MARK_GHOST_JUMP : jitters ? jitterG.xy * MARK_GHOST_JITTER : vec2(0.0);
-            // some of the jittering ones flare up, flickering with the jitter
-            float flare = jitters && fract(pick * 13.1) < MARK_GHOST_FLARE_SHARE
-                        ? mix(1.0, MARK_GHOST_FLARE, jitterG.z) : 1.0;
-            // (the tap's weight, 1 over its distance, keeps far ghosts' jumps as short)
-            o *= bloomSample.z;
-            drift += o.x * bloomSample.xy + o.y * vec2(-bloomSample.y, bloomSample.x);
-            vec2 tap = uv + (bloomSample.xy + drift) * step;
-            vec4 P = markTexel(tap * iResolution.xy);
-            if (isMarker(P)) fragColor.rgb += flare * P.rgb * pow(bloomSample.z, MARK_GHOST_FADE) * MARK_BLOOM;
-        }
+    }
+    // marked text's ghosts: each of the nearer taps on a marked stem
+    // adds one, in its color, the tap drifting on a small circle at a
+    // pace and phase of its own (sine and cosine of one angle, which the
+    // GPU works out together), now and then snapping off or jittering
+    // The four pixels of a 2x2 block read a quarter of them each, and the
+    // block adds them up: a ghost shows in 2-pixel steps, the same to the
+    // eye, for a quarter of the reads (-35% with accents offline). Each pixel
+    // loops over its own share alone: pixels run in step, so skipping the
+    // others' would cost as much as reading them.
+    for (int k = 0; k < (MARK_GHOSTS - MARK_GHOST_FIRST + 3) / 4; k++) {
+        int i = MARK_GHOST_FIRST + 4 * k + mine;
+        if (!ACCENTS || i >= MARK_GHOSTS) break;
+        vec3 bloomSample = bloomSamples[i];
+        float f = float(i);
+        float a = gt * MARK_GHOST_SPEED * (1.0 + 0.13 * f) + f * 2.1;
+        vec2 drift = vec2(sin(a), cos(a)) * MARK_GHOST_DRIFT;
+        // its own turn of the moment's glitch: whether it jumps or
+        // jitters (a share of the ghosts each moment), and which way: the
+        // moment's direction turned by the tap's own
+        vec3 g = (i & 1) == 0 ? jumpA : jumpB;
+        // each moment its mood: calm, a few jumps, or many jumping, and
+        // jitter the more the fewer jump
+        float mood = fract(g.z * 31.7), pick = fract(g.z + f * 0.618);
+        bool jumps = pick < on * MARK_GHOST_JUMP_SHARE * (0.1 + 1.8 * mood);
+        bool jitters = pick > 1.0 - on * MARK_GHOST_JITTER_SHARE * (1.9 - 1.8 * mood);
+        vec2 o = jumps ? g.xy * MARK_GHOST_JUMP : jitters ? jitterG.xy * MARK_GHOST_JITTER : vec2(0.0);
+        // some of the jittering ones flare up, flickering with the jitter
+        float flare = jitters && fract(pick * 13.1) < MARK_GHOST_FLARE_SHARE
+                    ? mix(1.0, MARK_GHOST_FLARE, jitterG.z) : 1.0;
+        // (the tap's weight, 1 over its distance, keeps far ghosts' jumps as short)
+        o *= bloomSample.z;
+        drift += o.x * bloomSample.xy + o.y * vec2(-bloomSample.y, bloomSample.x);
+        vec2 tap = uv + (bloomSample.xy + drift) * step;
+        vec4 P = markTexel(tap * iResolution.xy);
+        if (isMarker(P)) ghosts += flare * P.rgb * pow(bloomSample.z, MARK_GHOST_FADE);
+    }
+    if (ACCENTS) {
+        fragColor.rgb += quadSum(ghosts, fragCoord) * MARK_BLOOM;
     }
 
 
