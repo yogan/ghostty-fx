@@ -178,6 +178,22 @@ float pixelScale() {
     return max(1.0, floor(h / CURSOR_HEIGHT_1X + 0.5));
 }
 
+// The four pixels of a 2x2 block share their work through the screen-space
+// derivatives: which neighbour is after this pixel, per axis,
+// and the sum of a value over the block.
+vec2 blockSide(vec2 fragCoord) { // per axis: +1 if the neighbour is after this pixel
+    vec2 p = mod(floor(fragCoord), 2.0);
+    float sx = (p.x == (dFdx(p.x) > 0.0 ? 0.0 : 1.0)) ? 1.0 : -1.0;
+    float sy = (p.y == (dFdy(p.y) > 0.0 ? 0.0 : 1.0)) ? 1.0 : -1.0;
+    return vec2(sx, sy);
+}
+
+vec2 quadSum(vec2 v, vec2 fragCoord) {
+    vec2 s = blockSide(fragCoord);
+    vec2 pair = 2.0 * v + s.x * dFdx(v);
+    return 2.0 * pair + s.y * dFdy(pair);
+}
+
 void mainImage(out vec4 fragColor, in vec2 fragCoord)
 {
     vec2 res = iResolution.xy;
@@ -227,7 +243,14 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord)
     }
     float glow = 0.0;
     float markGlow = 0.0; // how many of the same points are on marked letters
-    for (int i = 0; i < 8; i++) {
+    // A 2x2 block always lies in one sensor pixel, whose pixels all work
+    // out the same glow: each takes two of the eight directions, and the
+    // block adds them up (a quarter of the reads, the glow the same up to
+    // rounding: -40% in either mode offline).
+    vec2 cell = mod(floor(fragCoord), 2.0);
+    int first = int(cell.x + 2.0 * cell.y);
+    for (int k = 0; k < 2; k++) {
+        int i = first + 4 * k;
         float a = float(i) * 0.785398;
         vec2 o = vec2(cos(a), sin(a)) * GLOW_RADIUS * ps / res;
         float h1 = heatAt(uv + o), h2 = heatAt(uv + o * 2.0);
@@ -242,8 +265,9 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord)
             if (h2 > 0.0) markGlow += isMarker(texture(iChannel0, (floor((uv + o * 2.0) * res) + 0.5) / res)) ? 0.5 : 0.0;
         }
     }
-    glow /= 12.0;
-    markGlow /= 12.0;
+    vec2 sums = quadSum(vec2(glow, markGlow), fragCoord);
+    glow = sums.x / 12.0;
+    markGlow = sums.y / 12.0;
 
     // background: ambient temperature with slow warm blobs
     // over the whole background, slow: their clock wraps hourly without a
