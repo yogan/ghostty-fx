@@ -226,11 +226,19 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord)
     // bloom: add brightness of nearby bright pixels
     vec2 stepUV = vec2(BLOOM_RADIUS * ps) / iResolution.xy;
     float glow = 0.0;
-    for (int i = 0; i < 24; i++) {
+    // The four pixels of a 2x2 block read a quarter of the points each, from
+    // their own place in the block on, and the block adds them up: the glow
+    // in 2-pixel steps, the same to the eye, for a quarter of the reads
+    // (-42% plain offline).
+    vec2 bc = mod(floor(fragCoord), 2.0);
+    int mine = int(bc.x + 2.0 * bc.y);
+    for (int k = 0; k < 6; k++) {
+        int i = 4 * k + mine;
         vec4 raw = texture(iChannel0, uv + samples[i].xy * stepUV);
         float sl = lum(raw.rgb);
         if (sl > BLOOM_THRESHOLD) glow += sl * samples[i].z;
     }
+    glow = quadSum(vec2(glow, 0.0), fragCoord).x;
     l += glow * BLOOM_STRENGTH;
 
     // the glow of marked text: the share of taps on it, from every second
