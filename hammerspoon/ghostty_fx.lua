@@ -224,10 +224,17 @@ local function fxFontKey(screen)
     if m and m.w == 1920 and m.h == 1080 and fxMirroring() then return "f19" end
     return "f18"
 end
+local fxFontLog = hs.logger.new("ghostty-fx", "info")
 -- The size for w's screen, in w, which must be the window in front.
 function M.fitFont(w)
     local app = hs.application.get(GHOSTTY)
-    if app and w then hs.eventtap.keyStroke({}, fxFontKey(w:screen()), 0, app) end
+    if not (app and w) then return end
+    local screen = w:screen()
+    local key = fxFontKey(screen)
+    local m = screen and screen:currentMode()
+    fxFontLog.i(string.format("font %s for %s (%s)", key, screen and screen:name() or "no screen",
+        m and (m.w .. "x" .. m.h .. "@" .. m.scale .. "x") or "no mode"))
+    hs.eventtap.keyStroke({}, key, 0, app)
 end
 -- The screen each window last got its size for, by window id.
 local fxFontScreens = {}
@@ -270,18 +277,34 @@ local function fxFontCheck(noteOnly)
     step()
 end
 fxFontCheck(true)
-M.fxFontDelay = hs.timer.delayed.new(0.6, function() fxFontCheck(false) end)
-M.fxFontScreenWatcher = hs.screen.watcher.new(function() M.fxFontDelay:start() end):start()
+-- Screens change in bursts: a receiver renegotiating HDMI drops its display
+-- and brings it back, with a stand-in display between, for several seconds.
+-- A size for each would make the window jump, so a check waits until the
+-- screens have been still for a while, also one that the window moves such
+-- a change causes ask for. start always passes its delay: delayed keeps it.
+local FONT_SETTLE = 3 -- seconds
+local fxScreensSettle = 0 -- time the screens count as settled
+local function fxFontCheckSettled()
+    local wait = fxScreensSettle - hs.timer.secondsSinceEpoch()
+    if wait > 0 then return M.fxFontDelay:start(wait) end
+    fxFontCheck(false)
+end
+local FONT_SOON = 0.6 -- seconds, after a window move or wake
+M.fxFontDelay = hs.timer.delayed.new(FONT_SOON, fxFontCheckSettled)
+M.fxFontScreenWatcher = hs.screen.watcher.new(function()
+    fxScreensSettle = hs.timer.secondsSinceEpoch() + FONT_SETTLE
+    M.fxFontDelay:start(FONT_SETTLE)
+end):start()
 -- On unlock and wake, for the screen changes made while asleep or locked. A
 -- monitor that shows up later is the screen watcher's, as any other.
 M.fxFontWakeWatcher = hs.caffeinate.watcher.new(function(event)
     local e = hs.caffeinate.watcher
     if event == e.screensDidUnlock or event == e.systemDidWake or event == e.screensDidWake then
-        M.fxFontDelay:start()
+        M.fxFontDelay:start(FONT_SOON)
     end
 end):start()
 M.fxWindowFilter:subscribe({ hs.window.filter.windowMoved, hs.window.filter.windowCreated },
-    function() M.fxFontDelay:start() end)
+    function() M.fxFontDelay:start(FONT_SOON) end)
 
 -- The hotkeys are live only while Ghostty is frontmost; elsewhere the keys go
 -- to the focused app as usual. (Ghostty itself cannot bind a key to a script.)
