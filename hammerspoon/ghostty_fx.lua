@@ -305,6 +305,14 @@ M.fxFontWakeWatcher = hs.caffeinate.watcher.new(function(event)
 end):start()
 M.fxWindowFilter:subscribe({ hs.window.filter.windowMoved, hs.window.filter.windowCreated },
     function() M.fxFontDelay:start(FONT_SOON) end)
+-- And on coming to front: a window in another Space (behind a full-screen
+-- game) is not listed when the screens change, so it gets its size when it
+-- comes back, quickly, as it shows the old size till then. The app's
+-- activation comes first; the window's focus is for after the Space switch,
+-- should the window not be listed yet then.
+local FONT_FRONT = 0.1 -- seconds
+M.fxWindowFilter:subscribe(hs.window.filter.windowFocused,
+    function() M.fxFontDelay:start(FONT_FRONT) end)
 
 -- The hotkeys are live only while Ghostty is frontmost; elsewhere the keys go
 -- to the focused app as usual. (Ghostty itself cannot bind a key to a script.)
@@ -334,7 +342,9 @@ local function setFxKeys(on)
 end
 M.ghosttyFxWatcher = hs.application.watcher.new(function(_, event, app)
     if event == hs.application.watcher.activated then
-        setFxKeys(app and app:bundleID() == GHOSTTY)
+        local ghostty = app and app:bundleID() == GHOSTTY
+        setFxKeys(ghostty)
+        if ghostty then M.fxFontDelay:start(FONT_FRONT) end
     end
 end):start()
 local front = hs.application.frontmostApplication()
