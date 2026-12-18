@@ -175,11 +175,12 @@ undecidable, Bloom falls back to 2×. The original halo kernel is unchanged.
 ## Font size per display
 
 A size that reads well on a 1x monitor looks large on the built-in Retina
-display, and Ghostty keeps one size per window. So the Ghostty config binds two
+display, and Ghostty keeps one size per window. So the Ghostty config binds
 keys nobody presses, F17 to `set_font_size:17` (Retina screens) and F18 to
-`set_font_size:22` (1x screens), and `hammerspoon/ghostty_fx.lua` presses the one
-for a window's screen when the window opens, when it lands on another screen and
-on Cmd+0 (`fitFont`); Cmd +/- in between stay. Measuring runs fit each display
+`set_font_size:22` (1x screens), plus F19 to `set_font_size:23` for mirroring
+to a Full HD screen (a projector, read from across the room), and
+`hammerspoon/ghostty_fx.lua` presses the one for a window's screen when the
+window opens, when it lands on another screen and on Cmd+0 (`fitFont`); Cmd +/- in between stay. Measuring runs fit each display
 the same way, and the FX page previews each display at its size; both read
 the two sizes from those keybinds (`display_font_sizes()` in `tools/shader.py`).
 The config's `font-size` is the monitors' size, what a window opens with

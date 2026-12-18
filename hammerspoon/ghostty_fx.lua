@@ -200,16 +200,29 @@ local GHOSTTY = "com.mitchellh.ghostty"
 
 -- Font size by screen: a size that reads well on a 1x monitor looks large on
 -- a Retina screen, and Ghostty keeps one size per window. The Ghostty config
--- binds F17 to the size for Retina (2x) screens and F18 to the one for 1x
--- screens (set_font_size; see the comment there). A window gets its
+-- binds F17 to the size for Retina (2x) screens, F18 to the one for 1x
+-- screens and F19 to the one for mirroring to Full HD (set_font_size; see
+-- the comment there). A window gets its
 -- screen's size when it opens, when it lands on another screen (dragged
 -- there, or a screen comes or goes) and on Cmd+0 (below), which in Ghostty
 -- alone resets to font-size; Cmd +/- in between stay. When this loads, it
 -- only notes where the windows are, so a reload keeps their sizes. Measuring
 -- (tools/compare-power.py) uses fitFont too.
+-- Mirroring to a Full HD screen (a projector, a TV) is read from across the
+-- room, so it gets F19, a size up from a 1x monitor's. A mirrored built-in
+-- screen is not listed, so mirroring shows as one external screen, as a
+-- closed lid does; only the lid tells them apart.
+local function fxMirroring()
+    local all = hs.screen.allScreens()
+    if #all ~= 1 or (all[1]:name() or ""):find("^Built%-in") then return false end
+    local out = hs.execute("/usr/sbin/ioreg -r -k AppleClamshellState -d 1")
+    return out:find('"AppleClamshellState" = No', 1, true) ~= nil
+end
 local function fxFontKey(screen)
     local m = screen and screen:currentMode()
-    return (m and m.scale >= 2) and "f17" or "f18"
+    if m and m.scale >= 2 then return "f17" end
+    if m and m.w == 1920 and m.h == 1080 and fxMirroring() then return "f19" end
+    return "f18"
 end
 -- The size for w's screen, in w, which must be the window in front.
 function M.fitFont(w)
