@@ -1553,6 +1553,109 @@ def keep(machine, presets, name):
                 print(f"{preset}: the code this run measured is neither its commit nor the tree now; no base version to switch to")
 
 
+# About the most an everyday preset should add on the built-in display; the
+# FX page turns a figure yellow from there, red from FAR_OVER_W.
+BUDGET_W = 3.0
+FAR_OVER_W = 8.0
+DISPLAY_LABELS = {"external": "Monitors", "builtin": "Built-in", "dual-external": "Two monitors"}
+
+
+def summary(machine, since):
+    """The runs whose folders start at or after since (a UTC stamp such as
+    20261218T190000Z) as an ntfy message, (title, body): per display, each
+    measured preset's GPU power over effects off, against the figures kept
+    before (what the FX page showed) and, for an edited preset, its pushed
+    version from the same rounds, with a verdict against BUDGET_W. None when
+    no run of this machine ended since."""
+    profiles = []
+    for prof_path in (ROOT / "tools").glob("power*.json"):
+        try:
+            kept = json.loads(prof_path.read_text())
+        except (OSError, ValueError):
+            continue
+        if kept.get("machine") == machine:
+            profiles.append(kept | dict(path=prof_path))
+    profiles.sort(key=newest, reverse=True)
+
+    def kept_run(kept):
+        run = (kept.get("paired") or {}).get("run")
+        return run and (ROOT / run).resolve()
+
+    def before(path, display, spec):
+        """The newest kept figure of spec on display from another run: what the
+        page showed before this run was kept, (W, date) or None."""
+        for kept in profiles:
+            if kept["display"] == display and spec in kept.get("extra", {}) and kept_run(kept) != path.resolve():
+                gpu = kept["extra"][spec].get("gpu")
+                if gpu is not None:
+                    return gpu / 1000, kept["date"][:10]
+        return None
+
+    kept_now = True
+    paths = sorted((p for p in (ROOT / "tools/paired-runs").glob("*/*/comparison.json")
+                    if p.parent.name[:16] >= since), key=lambda p: p.parent.name)
+    order = list(DISPLAY_LABELS)
+    sections, names = {}, []
+    for path in paths:
+        try:
+            record = json.loads(path.read_text())
+            prof = profile_record(path)
+        except (OSError, ValueError):
+            continue
+        if record.get("machine") != machine:
+            continue
+        display = record["display"]
+        kept_now = kept_now and any(kept_run(k) == path.resolve() for k in profiles)
+        lines = sections.setdefault(display, [])
+        for spec, e in sorted(prof["extra"].items()):
+            if e.get("gpu") is None:
+                continue
+            preset, mode = spec_case(spec)
+            name = shader().label(ROOT / "shaders/fx" / f"{preset}.glsl")
+            if name not in names:
+                names.append(name)
+            name += {"plain": " plain", "accents": " with accents"}.get(mode, "")
+            gpu = e["gpu"] / 1000
+            low, high = (e.get("gpu_range") or [None, None])
+            line = f"{name} +{gpu:.2f} W"  # what it adds
+            if low is not None and low <= 0:
+                line += " (within noise)"
+            if gpu >= FAR_OVER_W:
+                line += ", far over budget"
+            elif gpu >= BUDGET_W:
+                line += f", over the {BUDGET_W:g} W budget" if display == "builtin" else f", over {BUDGET_W:g} W"
+            elif display == "builtin":
+                line += ", within budget"
+
+            def against(label, was, when=""):
+                diff = gpu - was
+                if abs(diff) < 0.1:
+                    verdict = "about the same"
+                else:
+                    verdict = "better" if diff < 0 else "worse"
+                pct = f" ({diff / was * 100:+.0f}%)" if was > 0.05 else ""
+                return f"; {label} {was:.2f} W{when}: {diff:+.2f} W{pct}, {verdict}"
+
+            pushed = (prof.get("baseline") or {}).get(spec)
+            if pushed and pushed.get("gpu") is not None:
+                line += against("pushed", pushed["gpu"] / 1000)
+            had = before(path, display, spec)
+            if had:
+                line += against("was", had[0], f" ({had[1][5:]})")
+            elif not pushed:
+                line += "; first figure"
+            lines.append(line)
+    if not sections:
+        return None
+    body = []
+    for display in sorted(sections, key=lambda d: order.index(d) if d in order else len(order)):
+        body.append(f"{DISPLAY_LABELS.get(display, display)}:")
+        body += [f"- {line}" for line in sections[display]] or ["- nothing measured"]
+    body.append("Kept on the FX page." if kept_now else "Not on the FX page until kept (/fx-measure).")
+    title = f"Ghostty FX measured: {', '.join(names)}" if names else "Ghostty FX measurement finished"
+    return title, "\n".join(body)
+
+
 def print_variants(machine, chosen=None):
     """Per display, the newest run with variants (of the chosen presets): each
     variant in W over effects off beside its preset in the same run and mode,
@@ -1627,7 +1730,7 @@ def main():
     parser = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
-    parser.add_argument("command", choices=["plan", "run", "profile", "gaps", "follow", "trials", "keep", "variants"])
+    parser.add_argument("command", choices=["plan", "run", "profile", "gaps", "follow", "trials", "keep", "variants", "summary"])
     parser.add_argument(
         "--setup",
         choices=SETUPS,
@@ -1673,6 +1776,9 @@ def main():
         "--name", help="keep: the profiles' name suffix (tools/power-<display>-<date>-<chip>-<name>.json)"
     )
     parser.add_argument(
+        "--since", help="summary: the runs whose folders start at or after this UTC stamp (20261218T190000Z)"
+    )
+    parser.add_argument(
         "--fill",
         action="store_true",
         help="plan, run: per display, only the presets this Mac has no measurement of as they are now",
@@ -1683,6 +1789,14 @@ def main():
     if args.command == "gaps":
         machine = args.machine or shader().chip()
         return print_gaps(machine, gaps(machine))
+    if args.command == "summary":
+        if not args.since:
+            parser.error("summary needs --since")
+        found = summary(args.machine or shader().chip(), args.since)
+        if not found:
+            sys.exit(f"no runs since {args.since}")
+        print("\n".join(found))
+        return
     if args.command == "variants":
         return print_variants(args.machine or shader().chip(), args.presets)
     if args.command in ("trials", "keep") and args.presets and any(is_variant(parse_spec(p)[0]) for p in args.presets):

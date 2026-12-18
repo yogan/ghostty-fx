@@ -685,3 +685,47 @@ class CompareTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class SummaryTests(unittest.TestCase):
+    def test_summary_gives_watts_against_kept_figures_and_budget(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            run = root / "tools/paired-runs/builtin/20261218T200000Z-abc"
+            run.mkdir(parents=True)
+            (run / "comparison.json").write_text(json.dumps(dict(machine="M5 Pro", display="builtin")))
+            old = root / "tools/paired-runs/builtin/20261201T000000Z-old"
+            old.mkdir(parents=True)
+            (old / "comparison.json").write_text(json.dumps(dict(machine="M5 Pro", display="builtin")))
+            kept = dict(machine="M5 Pro", display="builtin", median={},
+                        paired=dict(run=str(old / "comparison.json")))
+            (root / "tools/power-builtin.json").write_text(
+                json.dumps(kept | dict(date="2026-12-16", extra={"night-garden": dict(gpu=3600.0)}))
+            )
+            prof = dict(
+                extra={
+                    "night-garden": dict(gpu=3100.0, gpu_range=[3000.0, 3300.0]),
+                    "unknown-pleasures": dict(gpu=1700.0, gpu_range=[1650.0, 1720.0]),
+                },
+                baseline={},
+            )
+            names = {"night-garden": "Night Garden", "unknown-pleasures": "Unknown Pleasures"}
+            with patch.object(campaign, "ROOT", root), \
+                    patch.object(campaign, "profile_record", return_value=prof) as record, \
+                    patch.object(campaign, "spec_case", side_effect=lambda s: (s, "single")), \
+                    patch.object(campaign, "shader", return_value=SimpleNamespace(label=lambda p: names[p.stem])):
+                title, body = campaign.summary("M5 Pro", "20261218T190000Z")
+                self.assertIsNone(campaign.summary("M5 Pro", "20261219T000000Z"))
+                record.assert_called_once()  # the old run is left out
+                # once kept, still against the figures before it
+                (root / "tools/power-builtin-new.json").write_text(json.dumps(
+                    kept | dict(date="2026-12-18", paired=dict(run=str(run / "comparison.json")),
+                                extra={"night-garden": dict(gpu=3100.0)})))
+                _, after = campaign.summary("M5 Pro", "20261218T190000Z")
+        self.assertEqual(title, "Ghostty FX measured: Night Garden, Unknown Pleasures")
+        self.assertIn("Built-in:\n", body)
+        self.assertIn("- Night Garden +3.10 W, over the 3 W budget; was 3.60 W (12-16): -0.50 W (-14%), better", body)
+        self.assertIn("- Unknown Pleasures +1.70 W, within budget; first figure", body)
+        self.assertIn("Not on the FX page until kept", body)
+        self.assertIn("was 3.60 W (12-16): -0.50 W (-14%), better", after)
+        self.assertIn("Kept on the FX page.", after)

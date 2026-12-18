@@ -4,7 +4,9 @@ pauses itself and continues on return; with the pointer on another Mac
 (Universal Control) it goes on.
 
 When it ends, it rebuilds the FX page (so the run's figures show there, as
-trials of the release candidates) and sends an ntfy.sh message; also one when
+trials of the release candidates) and sends an ntfy.sh message with the
+results (compare-power.py summary: each preset's watts per display, against
+the figures kept before and the budget); also one when
 the run stays paused for a minute after measuring began. The topic: env
 GHOSTTY_FX_NTFY, else git config ghostty-fx.ntfy, else
 ~/.config/agent-notify/ntfy-topic; --no-notify sends none. Other arguments go
@@ -71,6 +73,18 @@ def rebuild_page():
         cwd=ROOT, capture_output=True, text=True,
     )
     return out if done.returncode == 0 else None
+
+
+def results(since):
+    """compare-power.py summary of the runs since the stamp, (title, body), or None."""
+    done = subprocess.run(
+        [sys.executable, str(ROOT / "tools/compare-power.py"), "summary", "--since", since],
+        cwd=ROOT, capture_output=True, text=True, timeout=300,
+    )
+    if done.returncode != 0 or not done.stdout.strip():
+        return None
+    title, _, body = done.stdout.strip().partition("\n")
+    return title, body
 
 
 def output(*command):
@@ -215,16 +229,24 @@ if __name__ == "__main__":
         notify(topic, title, body + ("" if page else " The FX page did not rebuild."), priority, tags)
 
     report("starting")
+    # the runs this one writes: their folders start with a UTC stamp, later than this
+    since = time.strftime("%Y%m%dT%H%M%SZ", time.gmtime())
     try:
         code = main(topic)
         report("finished" if code == 0 else f"failed: sampler exit {code}")
         m = progress()
+        try:
+            found = results(since)
+        except (OSError, subprocess.SubprocessError):
+            found = None
         if code == 0:
-            finish("Ghostty FX measurement finished",
-                   f"{m.get('done')}/{m.get('total')} pairs. Results on the FX page; ask Claude for the summary.",
-                   3, "white_check_mark")
+            title, body = found or ("Ghostty FX measurement finished",
+                                    f"{m.get('done')}/{m.get('total')} pairs; no results to sum up (see the FX page).")
+            finish(title, body, 3, "white_check_mark")
         else:
-            finish("Ghostty FX measurement failed", f"compare-power.py exit {code}, {m.get('done')}/{m.get('total')} pairs.", 4, "warning")
+            # a display's results are written when it is done: those that are
+            body = f"compare-power.py exit {code}, {m.get('done')}/{m.get('total')} pairs."
+            finish("Ghostty FX measurement failed", body + (f"\n{found[1]}" if found else ""), 4, "warning")
         sys.exit(code)
     except KeyboardInterrupt:
         report("interrupted")

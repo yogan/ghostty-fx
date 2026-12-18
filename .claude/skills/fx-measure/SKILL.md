@@ -37,7 +37,7 @@ sudo -v && caffeinate -di python3 tools/watch-power.py --setup both --fill --pre
 From the start until the run ends, the GPU stays idle: no previews, benches, page builds, commits or rebases (moving refs rebuilds the page).
 
 - Start a background wait, `while pgrep -f "compare-power.py run" >/dev/null; do sleep 15; done`, so its exit wakes you when the run ends.
-- `watch-power.py` sends the ntfy messages itself: one when the run ends, one when it stays paused for a minute. When the user asks, read the progress from `~/.config/ghostty/fx-measure.js`. Its `paused` field gives the reason, e.g. tmux showing another window than `fx-measure`; tell them what brings it back.
+- `watch-power.py` sends the ntfy messages itself: one when the run ends, with the results (`compare-power.py summary`: watts per preset and display, against the figures before and the budget), one when it stays paused for a minute. When the user asks, read the progress from `~/.config/ghostty/fx-measure.js`. Its `paused` field gives the reason, e.g. tmux showing another window than `fx-measure`; tell them what brings it back.
 
 Done when no `compare-power.py run` process is left.
 
