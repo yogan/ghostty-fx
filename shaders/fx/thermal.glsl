@@ -230,14 +230,16 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord)
     for (int i = 0; i < 8; i++) {
         float a = float(i) * 0.785398;
         vec2 o = vec2(cos(a), sin(a)) * GLOW_RADIUS * ps / res;
-        glow += heatAt(uv + o) + 0.5 * heatAt(uv + o * 2.0);
+        float h1 = heatAt(uv + o), h2 = heatAt(uv + o * 2.0);
+        glow += h1 + 0.5 * h2;
         // whether the same points are on marked letters: a letter's stem,
         // its marker's own color, read at a pixel's center, as between pixels
-        // the screen reads as a blend. The screen there is read already, so
-        // this costs next to nothing.
+        // the screen reads as a blend. A read of its own, so only where the
+        // heat there is above the background's: a marked letter always is
+        // (on the background, most points, it saved a third of the accents).
         if (ACCENTS) {
-            markGlow += (isMarker(texture(iChannel0, (floor((uv + o) * res) + 0.5) / res)) ? 1.0 : 0.0)
-                      + 0.5 * (isMarker(texture(iChannel0, (floor((uv + o * 2.0) * res) + 0.5) / res)) ? 1.0 : 0.0);
+            if (h1 > 0.0) markGlow += isMarker(texture(iChannel0, (floor((uv + o) * res) + 0.5) / res)) ? 1.0 : 0.0;
+            if (h2 > 0.0) markGlow += isMarker(texture(iChannel0, (floor((uv + o * 2.0) * res) + 0.5) / res)) ? 0.5 : 0.0;
         }
     }
     glow /= 12.0;
@@ -283,11 +285,15 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord)
         // near, in areas that well up and drift, as at the cursor while
         // typing; it takes the place of the background only, so other text
         // stays sharp. The letters themselves white-hot.
+        // The areas' noise only where it shows: near marked letters, a few
+        // pixels in a hundred, as every pixel that works it out pays for it.
         float near = clamp(markGlow * STIR_REACH, 0.0, 1.0);
-        float stir = noise(p1 / STIR_SIZE + vec2(ts * 0.3, ts * STIR_RISE))
-                   * noise(p1 / (STIR_SIZE * 1.9) - vec2(ts * 0.2, ts * STIR_RISE * 0.6));
-        stir = smoothstep(0.04, 0.32, stir);
-        temp += STIR_HEAT * near * stir * (1.0 - marked) * (1.0 - ink);
+        if (near > 0.0 && marked < 1.0 && ink < 1.0) {
+            float stir = noise(p1 / STIR_SIZE + vec2(ts * 0.3, ts * STIR_RISE))
+                       * noise(p1 / (STIR_SIZE * 1.9) - vec2(ts * 0.2, ts * STIR_RISE * 0.6));
+            stir = smoothstep(0.04, 0.32, stir);
+            temp += STIR_HEAT * near * stir * (1.0 - marked) * (1.0 - ink);
+        }
         temp = mix(temp, MARK_HEAT, marked);
     }
     // a lit block cursor, painted rather than measured, so the glow of the
