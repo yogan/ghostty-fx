@@ -1,0 +1,155 @@
+{
+ "date": "2026-12-18",
+ "machine": "M5 Pro",
+ "battery_wh": null,
+ "source": "ac",
+ "display": "builtin",
+ "paired": {
+  "run": "/Users/yogan/src/ghostty-fx/tools/paired-runs/builtin/20261218T204641Z-k8nhej6g/comparison.json",
+  "baseline": "d46d82bbc4a8b0408971be2b6edac1c5fb428e35"
+ },
+ "scene": "150x36",
+ "revision": "d9090f7ec7785edafa1022c94c574b36902a451d",
+ "rounds": {
+  "night-garden": [
+   {
+    "gpu": 5667.0,
+    "cpu": 746.0,
+    "mac": 10030.0,
+    "active": 75.82,
+    "clock": 1114.0,
+    "cycles": 844.6
+   },
+   {
+    "gpu": 5199.5,
+    "cpu": 756.0,
+    "mac": 16991.0,
+    "active": 72.4,
+    "clock": 1062.5,
+    "cycles": 769.3
+   },
+   {
+    "gpu": 5047.0,
+    "cpu": 777.0,
+    "mac": 17509.0,
+    "active": 74.68,
+    "clock": 1069.0,
+    "cycles": 798.3
+   },
+   {
+    "gpu": 5037.0,
+    "cpu": 722.0,
+    "mac": 10200.0,
+    "active": 73.33,
+    "clock": 1057.5,
+    "cycles": 775.5
+   },
+   {
+    "gpu": 4853.0,
+    "cpu": 740.5,
+    "mac": 20894.0,
+    "active": 74.845,
+    "clock": 1028.5,
+    "cycles": 769.8
+   }
+  ],
+  "off": [
+   {
+    "gpu": 891.5,
+    "cpu": 1049.5,
+    "mac": 10030.0,
+    "active": 65.055,
+    "clock": 386.0,
+    "cycles": 251.1
+   },
+   {
+    "gpu": 903.5,
+    "cpu": 1056.0,
+    "mac": 16991.0,
+    "active": 64.225,
+    "clock": 382.5,
+    "cycles": 245.7
+   },
+   {
+    "gpu": 904.5,
+    "cpu": 1009.5,
+    "mac": 16539.0,
+    "active": 65.37,
+    "clock": 385.0,
+    "cycles": 251.7
+   },
+   {
+    "gpu": 929.5,
+    "cpu": 1052.5,
+    "mac": 10200.0,
+    "active": 64.015,
+    "clock": 390.0,
+    "cycles": 249.7
+   },
+   {
+    "gpu": 919.0,
+    "cpu": 1043.5,
+    "mac": 17128.0,
+    "active": 65.05,
+    "clock": 384.5,
+    "cycles": 250.1
+   }
+  ]
+ },
+ "median": {
+  "night-garden": {
+   "gpu": 5047.0,
+   "cpu": 746.0,
+   "mac": 16991.0,
+   "active": 74.68,
+   "clock": 1062.5,
+   "cycles": 775.5
+  },
+  "off": {
+   "gpu": 904.5,
+   "cpu": 1049.5,
+   "mac": 16539.0,
+   "active": 65.05,
+   "clock": 385.0,
+   "cycles": 250.1
+  }
+ },
+ "extra": {
+  "night-garden": {
+   "gpu": 4142.5,
+   "active": 9.3,
+   "cycles": 525.8,
+   "gpu_range": [
+    3934.0,
+    4775.5
+   ]
+  }
+ },
+ "chains": {
+  "night-garden": [
+   "79f58f565d3dcff426646cdd89ad712428fc2633acb6b4f1d8ca2ad98de9b6c6",
+   "176a2119b7a00187b7dbbe4e72ace161ed21b9ec2e35b9018eb64ec60703662c"
+  ]
+ },
+ "codes": {
+  "night-garden": [
+   "a35fa824b2a38b8b3d0935f9736e6c7132d847708bc4dbfee2f630a2370e44a8",
+   "4708d4b38c6c82710db176414869203d369a49046b0a40cbaf3cd3de0394c7d1"
+  ]
+ },
+ "baseline": {
+  "night-garden": {
+   "gpu": 4977.0,
+   "active": 11.5,
+   "cycles": 570.6,
+   "gpu_range": [
+    4378.0,
+    6643.5
+   ],
+   "chains": [
+    "79f58f565d3dcff426646cdd89ad712428fc2633acb6b4f1d8ca2ad98de9b6c6",
+    "651cd584cbb73d6ddfafb774b973b1c35c45eef04328bdcb5ec0378456efb94b"
+   ]
+  }
+ }
+}
