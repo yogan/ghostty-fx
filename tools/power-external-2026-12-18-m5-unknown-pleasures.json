@@ -1,0 +1,109 @@
+{
+ "date": "2026-12-18",
+ "machine": "M5 Pro",
+ "battery_wh": null,
+ "source": "ac",
+ "display": "external",
+ "paired": {
+  "run": "/Users/yogan/src/ghostty-fx/tools/paired-runs/external/20261218T193048Z-g4m_4qff/comparison.json",
+  "baseline": "04ac8dc842c15bb8b409986f051c63b4258baea6"
+ },
+ "scene": "196x43",
+ "revision": "12501f37085068514bc9643091366cd083c80340",
+ "rounds": {
+  "unknown-pleasures": [
+   {
+    "gpu": 691.0,
+    "cpu": 822.0,
+    "mac": 8422.0,
+    "active": 50.47,
+    "clock": 338.0,
+    "cycles": 170.6
+   },
+   {
+    "gpu": 688.0,
+    "cpu": 755.5,
+    "mac": 8962.0,
+    "active": 49.955,
+    "clock": 338.0,
+    "cycles": 168.8
+   },
+   {
+    "gpu": 684.5,
+    "cpu": 726.0,
+    "mac": 8571.0,
+    "active": 50.205,
+    "clock": 338.0,
+    "cycles": 169.7
+   }
+  ],
+  "off": [
+   {
+    "gpu": 411.0,
+    "cpu": 726.5,
+    "mac": 10686.0,
+    "active": 32.04,
+    "clock": 338.0,
+    "cycles": 108.3
+   },
+   {
+    "gpu": 410.5,
+    "cpu": 691.0,
+    "mac": 8263.0,
+    "active": 32.239999999999995,
+    "clock": 338.0,
+    "cycles": 109.0
+   },
+   {
+    "gpu": 413.0,
+    "cpu": 747.0,
+    "mac": 8571.0,
+    "active": 32.39,
+    "clock": 338.0,
+    "cycles": 109.5
+   }
+  ]
+ },
+ "median": {
+  "unknown-pleasures": {
+   "gpu": 688.0,
+   "cpu": 755.5,
+   "mac": 8571.0,
+   "active": 50.205,
+   "clock": 338.0,
+   "cycles": 169.7
+  },
+  "off": {
+   "gpu": 411.0,
+   "cpu": 726.5,
+   "mac": 8571.0,
+   "active": 32.239999999999995,
+   "clock": 338.0,
+   "cycles": 109.0
+  }
+ },
+ "extra": {
+  "unknown-pleasures": {
+   "gpu": 277.5,
+   "active": 17.8,
+   "cycles": 60.2,
+   "gpu_range": [
+    271.5,
+    280.0
+   ]
+  }
+ },
+ "chains": {
+  "unknown-pleasures": [
+   "bd10b3bc1f9c33ae6308481f030755fabcd9bda966ee32577512fe8782345d9a",
+   "91d66f19a77c71d679b241cef3e5e2c4999ce6a5eae8aa7977c892a4476be061"
+  ]
+ },
+ "codes": {
+  "unknown-pleasures": [
+   "4373cd71ff6a7dd34b78dcbbe927b0b0fd1d8bccd01d545e773c4f228b3080fb",
+   "12a2f5556e74652fa89600341764487ee159ec0d494983add3f0cbd039e3a22e"
+  ]
+ },
+ "baseline": {}
+}

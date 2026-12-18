@@ -2,8 +2,8 @@
 // ghostty-fx-config: cursor-color = #b4afa2
 // ghostty-fx-config: cursor-text = #000000
 // ghostty-fx-cursor: cursor/trace.glsl
-// Power (GPU over effects off; M5 Pro, December 2026; see fx/README.md, Battery cost):
-// external not measured; built-in 1.70 W.
+// Power (GPU over effects off; M5 Pro, December 2026; code 6e45137c; see fx/README.md, Battery cost):
+// external 0.28 W; built-in 1.70 W.
 // Power (GPU over effects off; M4 Pro, December 2026; see fx/README.md, Battery cost):
 // external not measured; built-in not measured.
 // No accents: text the apps mark looks as any other.
