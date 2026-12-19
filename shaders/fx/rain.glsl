@@ -263,10 +263,7 @@ void beads(inout Water w, vec2 f, vec4 layer, float ps, float time) {
     float k = floor(life);
     float l = life - k;
     vec3 g = hash3(cell + mod(k, lives) * 1.618 + layer.w);
-    // the patches, drifting on a circle through the noise once per 600 s
-    float turn = TAU * time / 600.0;
-    float patches = valueNoise((origin + 0.5 * s) / BEAD_CLUSTER + 1.5 * vec2(cos(turn), sin(turn)) + layer.w);
-    if (g.x > layer.y * mix(0.1, 1.9, smoothstep(0.25, 0.75, patches))) return;
+    if (g.x > layer.y * 1.9) return; // more than the densest patch allows
     // anywhere in the cell, from tiny to the largest
     vec3 e = hash3(cell * 1.37 + mod(k, lives) * 0.71 + layer.w + 3.1);
     float rmax = s * layer.z * mix(0.2, 1.0, e.x * e.x);
@@ -276,6 +273,11 @@ void beads(inout Water w, vec2 f, vec4 layer, float ps, float time) {
     float keep = 1.0 - w.wiped;
     if (keep <= 0.0) return;
     vec2 n = (f - center) / vec2(r, r * mix(0.85, 1.15, e.y)); // not quite round
+    if (dot(n, n) > 1.3) return; // not on this bead: before the patches' noise
+    // the patches, drifting on a circle through the noise once per 600 s
+    float turn = TAU * time / 600.0;
+    float patches = valueNoise((origin + 0.5 * s) / BEAD_CLUSTER + 1.5 * vec2(cos(turn), sin(turn)) + layer.w);
+    if (g.x > layer.y * mix(0.1, 1.9, smoothstep(0.25, 0.75, patches))) return;
     float before = w.drop.z;
     addDrop(w, n, center, r, 1.0 / (r * ps), keep, BEAD_DEPTH);
     // landing: brighter for a moment
