@@ -999,7 +999,10 @@ def headers(args):
         # earlier runs' lines
         text = re.sub(r"^// Power \(GPU.*?\n// .*?\n", "", text, flags=re.M)
         head = text.splitlines(keepends=True)
-        last = max(i for i, line in enumerate(head) if line.startswith("// ghostty-fx"))
+        # the leading block only: a "// ghostty-fx-variants" line may sit by its constants
+        last = 0
+        while last + 1 < len(head) and head[last + 1].startswith("// ghostty-fx"):
+            last += 1
         head.insert(last + 1, "".join(blocks))
         path.write_text("".join(head))
         print(f"{path.name}: " + " | ".join(b.splitlines()[1][3:] for b in blocks))
