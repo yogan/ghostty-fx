@@ -296,6 +296,12 @@ def stages(preset):
     return [fx / cursor for cursor in cursors] + [effect]
 
 
+def stages_of(effect):
+    """stages() for an effect file anywhere: its cursors from shaders/fx."""
+    cursors = re.findall(r"^// ghostty-fx-cursor: (.+)$", effect.read_text(), re.M)
+    return [SHADERS / "fx" / cursor for cursor in cursors] + [effect]
+
+
 def without_accents(source):
     return re.sub(
         r"^const bool ACCENTS = true;",
@@ -1019,6 +1025,13 @@ def bench(args):
     import moderngl as gl
     from PIL import Image
 
+    running = current_preset()
+    if running not in (None, "off") and not args.shared and subprocess.run(
+            ["pgrep", "-x", "ghostty"], capture_output=True).returncode == 0:
+        raise SystemExit(
+            f"Ghostty runs {running}, which shares the GPU: bench times then swing by half\n"
+            "between runs and rank trims wrongly. Turn effects off for the bench (bin/ghostty-fx off,\n"
+            "after asking whoever uses Ghostty; select it again afterwards), or pass --shared.")
     image, values = synthetic(args, scale=args.scale)
     if args.image:
         # A real screenshot is better content; the cursor stays where the synthetic one is.
@@ -1029,11 +1042,18 @@ def bench(args):
     source.repeat_x = source.repeat_y = False
     presets = args.presets or ["off"] + available()
     width, height = image.size
-    print(f"{width}x{height} px; median GPU time of {args.frames} frames")
+    chains = {}
     for preset in presets:
         key, text = variant(preset)
-        paths = stages(key.partition(":")[0])
-        chain = Chain(ctx, paths, image.size, values, text)
+        if key == "blank":
+            text, paths = BLANK, [SHADERS / "fx" / "blank.glsl"]
+        elif text is not None and key.endswith(".glsl"):
+            paths = stages_of(Path(key))
+        else:
+            paths = stages(key.partition(":")[0])
+        chains[preset] = Chain(ctx, paths, image.size, values, text)
+
+    def time(chain):
         times = []
         for frame in range(args.frames + 5):
             query = ctx.query(time=True)
@@ -1044,10 +1064,25 @@ def bench(args):
             chain.passes[-1][3].read(viewport=(frame % width, 0, 1, 1))
             if frame >= 5:
                 times.append(query.elapsed / 1e6)
-        ms = statistics.median(times)
-        print(
-            f"{preset:28} {ms:6.2f} ms   {ms * 120 / 10:5.1f}% of a second at 120 fps"
-        )
+        return statistics.median(times)
+
+    # rounds: the presets in turn, again and again, so a slow stretch of the
+    # GPU falls on all of them; the median of the rounds, and their spread
+    rounds = {preset: [] for preset in presets}
+    for _ in range(args.rounds):
+        for preset in presets:
+            rounds[preset].append(time(chains[preset]))
+    print(f"{width}x{height} px; median GPU time of {args.frames} frames"
+          + (f", median of {args.rounds} rounds (spread: lowest to highest)" if args.rounds > 1 else ""))
+    for preset in presets:
+        ms = statistics.median(rounds[preset])
+        label = Path(preset).name if ".glsl" in preset else preset
+        spread = f"   {min(rounds[preset]):.2f}-{max(rounds[preset]):.2f}" if args.rounds > 1 else ""
+        print(f"{label:28} {ms:6.2f} ms   {ms * 120 / 10:5.1f}% of a second at 120 fps{spread}")
+
+
+BLANK = ("// ghostty-fx: Blank\n"
+         "void mainImage(out vec4 o, in vec2 f) { o = texture(iChannel0, f / iResolution.xy); }\n")
 
 
 def variant(spec):
@@ -1056,6 +1091,12 @@ def variant(spec):
     Returns its id and, for a variant, the text of a temporary effect file.
     """
     name, _, changes = spec.partition(":")
+    if name.endswith(".glsl"):
+        # a shader file outside the tree, such as a trial copy in a scratch folder
+        if not Path(name).is_file():
+            raise ValueError(f"no shader file '{name}'")
+        text = Path(name).read_text()
+        return name, with_constants(text, changes, name) if changes else text
     path = SHADERS / "fx" / (name + ".glsl")
     if name in ("blank", "off") and not changes:
         return name, None
@@ -1952,8 +1993,13 @@ if __name__ == "__main__":
         "presets",
         nargs="*",
         metavar="preset",
-        help="a preset, off, or one with constants set: aoc:GLOW=false",
+        help="a preset, off, blank (an effect that changes nothing), one with constants "
+             "set (aoc:GLOW=false), or a shader file "
+             "outside the tree (trial.glsl, trial.glsl:GLOW=false): keep trial copies out of "
+             "shaders/fx, which Ghostty and other sessions read",
     )
+    timing.add_argument("--shared", action="store_true",
+                        help="time even while Ghostty runs an effect (noisy)")
     timing.add_argument(
         "--image", type=Path, help="a screenshot of a real window as content"
     )
@@ -1961,6 +2007,9 @@ if __name__ == "__main__":
         "--scale", type=int, default=3, help="enlarge the synthetic terminal"
     )
     timing.add_argument("--frames", type=int, default=40)
+    timing.add_argument("--rounds", type=int, default=1,
+                        help="time the presets in turn this often, and give the median: "
+                             "a single run varies by 10-15%% even on a quiet GPU")
     sight = commands.add_parser("look", help="whether a change shows, offline (FLIP)")
     sight.add_argument("preset", help="a preset, or a variant with constants set: rain:HALO_SHARE=1")
     sight.add_argument("--base", help="the revision to compare with; default: what is pushed (@{u}), "
