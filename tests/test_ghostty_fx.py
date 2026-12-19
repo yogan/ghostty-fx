@@ -307,18 +307,18 @@ class AccentsPolicy(unittest.TestCase):
         self.fx("cheap")
         conf = lambda: (self.config / "fx.conf").read_text()
         out = self.fx("variant")
-        self.assertEqual(out.splitlines()[-1], "Variant 1: without bubbles")
+        self.assertEqual(out.splitlines()[-1], "Variant 1: without fizz")
         self.assertEqual(len(out.splitlines()), 4)  # the variant on the alert's fourth line
         self.assertEqual(self.state()["variant"], "FIZZ=false")
         run = self.config / "fx-run/cheap-FIZZ-false.glsl"
         self.assertIn("fx-run/cheap-FIZZ-false.glsl", conf())
         self.assertIn("const bool FIZZ = false; // bubbles", run.read_text())
         self.assertIn("const bool FAR = true;", run.read_text())
-        self.assertEqual(self.fx("variant", "next").splitlines()[-1], "Variant 2: without FAR")
+        self.assertEqual(self.fx("variant", "next").splitlines()[-1], "Variant 2: without far")
         self.assertNotIn("Variant", self.fx("variant"))  # round to the whole effect
         self.assertIn("shaders/fx/cheap.glsl", conf())
         self.assertIsNone(self.state()["variant"])
-        self.assertIn("without FAR", self.fx("variant", "prev"))
+        self.assertIn("without far", self.fx("variant", "prev"))
         self.fx("variant", "FIZZ=false,K=0.5")
         self.assertIn("const float K = 0.5;", (self.config / "fx-run/cheap-FIZZ-false-K-0-5.glsl").read_text())
         with self.assertRaises(ValueError):
@@ -334,7 +334,7 @@ class AccentsPolicy(unittest.TestCase):
             CHEAP + "const bool FIZZ = true; // bubbles\nconst int SKY = 1; // the sky: plain | gradient | clouds\n")
         self.fx("power", "ac")
         self.fx("cheap")
-        self.assertEqual(self.fx("variant").splitlines()[-1], "Variant 1: without bubbles")
+        self.assertEqual(self.fx("variant").splitlines()[-1], "Variant 1: without fizz")
         self.assertEqual(self.fx("variant").splitlines()[-1], "Variant 2: plain")
         self.assertEqual(self.state()["variant"], "SKY=0")
         self.assertIn("const int SKY = 0;", (self.config / "fx-run/cheap-SKY-0.glsl").read_text())
@@ -342,7 +342,7 @@ class AccentsPolicy(unittest.TestCase):
         whole = self.fx("variant")  # round to the whole effect, the sky it has
         self.assertEqual(whole.splitlines()[-1], "Variant 0: gradient")
         self.assertEqual(self.fx("variant", "SKY=2,FIZZ=false").splitlines()[-1],
-                         "Variant: clouds, without bubbles")
+                         "Variant: clouds, without fizz")
 
     def test_variants_only_those_the_effect_names(self):
         (self.fx_dir / "cheap.glsl").write_text(
@@ -366,7 +366,7 @@ class AccentsPolicy(unittest.TestCase):
         self.assertEqual(out.splitlines()[-1], "Variant 0: whole effect")
         self.assertIsNone(self.state()["variant"])
         self.assertIn("shaders/fx/cheap.glsl", (self.config / "fx.conf").read_text())
-        self.assertEqual(self.fx("variant", "toggle").splitlines()[-1], "Variant 1: without bubbles")
+        self.assertEqual(self.fx("variant", "toggle").splitlines()[-1], "Variant 1: without fizz")
         self.assertEqual(self.state()["variant"], "FIZZ=false")
         self.fx("variant", "toggle")
         self.fx("variant", "next")  # stepping on: a new choice, from the whole effect
@@ -387,11 +387,11 @@ class AccentsPolicy(unittest.TestCase):
             self.fx("cheap")
             self.fx("variant", "FIZZ=false,FAR=false")
             self.assertEqual(self.fx("version").splitlines()[-1],
-                             "Variant: without FIZZ (not in this version), without FAR")
+                             "Variant: without fizz (not in this version), without far")
             self.assertEqual(self.state()["version"], "pushed")
             text = (self.config / "fx-run/cheap-pushed-FIZZ-false-FAR-false.glsl").read_text()
             self.assertIn("const bool FAR = false;", text)
-            self.assertEqual(self.fx("version").splitlines()[-1], "Variant: without bubbles, without FAR")
+            self.assertEqual(self.fx("version").splitlines()[-1], "Variant: without fizz, far")
 
 
 if __name__ == "__main__":

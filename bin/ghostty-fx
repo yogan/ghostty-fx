@@ -42,7 +42,7 @@ bool NAME = true but ACCENTS), off goes back to the full effect, and
 NAME=value,... sets any constants; toggle switches between the variant and
 the whole effect, keeping the variant to come back to. Like version, it lasts for the effect at
 hand; the alert says "Variant N: ..." (0 the effect as it is), with the
-option's words or the part's comment from the shader. Its cost
+option's words or the part's name in words (FAR_BOKEH: "without far bokeh"). Its cost
 line stays the full effect's.
 
 GHOSTTY_FX_ACCENTS=on or off overrides the saved state, as
@@ -565,10 +565,16 @@ def version_line(name):
     return "\n" * (2 - (power_line(name) != "")) + (("Base version" if base_rev(name) else "Pushed version") if pushed(name) else "✎ Edited version")
 
 
+def in_words(key):
+    """A switch's name as the alert reads it: FAR_BOKEH as "far bokeh". The
+    name, not its comment, which describes the part at length."""
+    return key.lower().replace("_", " ")
+
+
 def variant_line(name, above):
     """The variant running, on the alert's fourth line: "Variant N: what it
     shows", N its place where C and X step (0 the effect as it is), what it
-    shows the option's own words or the part it leaves out."""
+    shows the option's own words or the part it leaves out, by its name."""
     pad = "\n" * (3 - above.count("\n"))
     text = source(name)
     options = {key: opts for key, _, _, opts in choices(text)}
@@ -579,21 +585,23 @@ def variant_line(name, above):
         if shown:
             return pad + "Variant 0: " + ", ".join(shown)
         return pad + "Variant 0: whole effect" if left(name) else ""
-    notes = dict(parts(name))
     words = []
     for change in changes.split(","):
         key, _, value = change.partition("=")
         if not re.search(rf"^const \w+ {re.escape(key)} = ", text, re.M):
             # the version running lacks it (a base from before the part): it runs whole there
-            words.append(f"{'without ' + key if value == 'false' else change} (not in this version)")
+            words.append(f"{'without ' + in_words(key) if value == 'false' else change} (not in this version)")
         elif value == "false":
-            words.append(f"without {notes.get(key) or key}")
+            words.append(f"without {in_words(key)}")
         elif key in options and value.isdigit() and int(value) < len(options[key]):
             words.append(options[key][int(value)])
         else:
             words.append(change)
     steps = [change for change, _ in variant_steps(name)]
     at = f" {steps.index(changes) + 1}" if changes in steps else ""
+    # one "without" for a run of parts: "without a, b, c"
+    plain = [w.startswith("without ") and not w.endswith(")") for w in words]
+    words = [w[len("without "):] if i and plain[i] and plain[i - 1] else w for i, w in enumerate(words)]
     return pad + f"Variant{at}: " + ", ".join(words)
 
 

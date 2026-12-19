@@ -21,7 +21,8 @@ COMB=false,SURGE=false` for any constants; Ctrl+Shift+Cmd
 with C for the next, X for the one before, V for toggle), from a copy in `fx-run/`, for the
 effect at hand; a fourth line says, briefly, what runs: "Variant N:", its
 place among the steps, then the option's own words or the part left out, by
-its comment from the shader ("Variant 1: without a comb jelly's rainbow");
+its name in words ("Variant 1: without far bokeh" for `FAR_BOKEH`, so name a
+switch for the alert: two or three words);
 "Variant 0:" is the effect as it is, with its options (so write the options
 as short labels a glance can read, "(as now)" on the current one). An effect that names its variants
 (`// ghostty-fx-variants: SEAM_LOOK`, constants apart by spaces) steps through
