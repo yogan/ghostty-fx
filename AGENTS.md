@@ -2,6 +2,8 @@ Ghostty FX: full-screen effect shaders for Ghostty, switched by `bin/ghostty-fx`
 
 **Live wiring:** Ghostty runs this checkout: `~/.config/ghostty/shaders` links to `shaders/`, so whatever branch is checked out is what Ghostty shows. The state files `ghostty-fx` writes (`fx.conf`, `fx-state.js`, `fx-measure.js`, `fx.power`, `fx.display`, `fx-run/`) stay in `~/.config/ghostty/`, outside the repo.
 
+**Shared checkout:** other sessions work in this checkout at the same time: stage files by name (`git add <file>`, never `commit -a`), and stop only processes you started, by their PID (`caffeinate` too).
+
 **Checks**, from the repo root: `python3 -m unittest discover -s tests -q` and `python3 tools/shader.py check`.
 
 **Changing a shader:** see [Changing a shader](shaders/fx/README.md#changing-a-shader) for the offline preview and the macOS coordinate, long-uptime and transparency pitfalls, and "What costs" there before any seam, halo or other treatment that keeps text readable over a bright effect.
