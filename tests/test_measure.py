@@ -127,6 +127,26 @@ class LookTests(unittest.TestCase):
                 self.assertIn(tuple(round(float(v)) for v in found), marks, path.name)
 
 
+    def test_a_comparison_stays_open_until_released_or_dropped(self):
+        digest = shader.code_digest
+        now = (shader.SHADERS / "fx" / "rain.glsl").read_text()
+        trial = {"preset": "rain", "changes": "", "tried": digest(now)}
+        unreleased, released = (lambda name: "older code"), (lambda name: now)
+        self.assertEqual(shader.look_state(trial, unreleased), "open")
+        self.assertEqual(shader.look_state(trial, released), "released")
+        # kept figures rewrite the // Power header: still the code that was tried
+        self.assertEqual(shader.look_state(trial, lambda name: "// Power (new figures)\n" + now), "released")
+        self.assertEqual(shader.look_state({**trial, "tried": digest("given up")}, unreleased), "gone")
+        self.assertEqual(shader.look_state({"title": "from before"}, unreleased), "gone")
+        # a switch still in the shader is open; once gone, so is its trial
+        switch = re.search(r"^const bool (\w+) = true;", now, re.M)[1]
+        variant = shader.with_constants(now, f"{switch}=false", "rain")
+        self.assertEqual(shader.look_state(
+            {"preset": "rain", "changes": f"{switch}=false", "tried": digest(variant)}, unreleased), "open")
+        self.assertEqual(shader.look_state(
+            {"preset": "rain", "changes": "NO_SUCH=false", "tried": digest("x")}, unreleased), "gone")
+
+
 class PageTests(unittest.TestCase):
     def test_page_contains_matched_lit_and_plain_chains(self):
         with (

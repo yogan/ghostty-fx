@@ -819,6 +819,8 @@ def page(args):
         state_url=(Path.home() / ".config/ghostty/fx-state.js").as_uri(),
         # what measure has done so far, while it runs
         measure_url=(Path.home() / ".config/ghostty/fx-measure.js").as_uri(),
+        # the comparisons look has open, per preset (look_overview writes it)
+        look_url=(LOOK_DIR / "open.js").as_uri(),
         effects=effects,
     )
     # what is left to do for the new and edited presets, on this Mac: the
@@ -1861,10 +1863,12 @@ def look(args):
         page = out / "index.html"
         page.write_text(look_page(title, against, verdict, spots))
         (out / "look.json").write_text(json.dumps(
-            {"title": title, "against": against, "verdict": verdict, "worst": round(worst, 2)}))
+            {"title": title, "against": against, "verdict": verdict, "worst": round(worst, 2),
+             # what was tried, so the overview can tell whether it is still to check
+             "preset": name, "changes": changes, "tried": code_digest(new)}))
         overview = look_overview()
         print(f"before and after: {page.as_uri()}")
-        print(f"every comparison: {overview.as_uri()}")
+        print(f"still to check: {overview.as_uri()}")
         if args.open:
             subprocess.run(["open", str(page)])
     return 0 if worst < LOOK_SAME else 1
@@ -1873,38 +1877,110 @@ def look(args):
 LOOK_DIR = Path.home() / "Documents/claude-artifacts/ghostty-fx/look"
 
 
+LOOK_KEEP_DAYS = 28  # an archived page goes after this long
+
+
+def code_digest(text):
+    """A shader's fingerprint for the overview: its code without comments or
+    spacing, so new // Power headers or a reworded comment leave it alone."""
+    code = re.sub(r"/\*.*?\*/|//[^\n]*", "", text, flags=re.S)
+    return hashlib.sha1(" ".join(code.split()).encode()).hexdigest()
+
+
+def look_state(info, pushed):
+    """Where a page's trial stands: "open" while the checkout runs it (a
+    switch still in the shader counts), "released" once pushed, "gone" when
+    dropped or changed since (and pages from before look.json said)."""
+    if "tried" not in info:
+        return "gone"
+    name, tried = info["preset"], info["tried"]
+    digest = code_digest
+    if pushed(name) is not None and digest(pushed(name)) == tried:
+        return "released"
+    path = SHADERS / "fx" / f"{name}.glsl"
+    if path.is_file():
+        now = path.read_text()
+        if digest(now) == tried:
+            return "open"
+        if info.get("changes"):
+            try:
+                if digest(with_constants(now, info["changes"], name)) == tried:
+                    return "open"
+            except ValueError:  # the switch is gone
+                pass
+    return "gone"
+
+
 def look_overview():
-    """look/index.html: every comparison's page, newest first, with its verdict."""
+    """look/index.html: the comparisons still to check, newest first, and an
+    archive of the rest (released, dropped or changed since), whose pages go
+    after LOOK_KEEP_DAYS. Built after each look and whenever refs move."""
     import html
     import json
+    import shutil
     import time
-    rows = []
+
+    @functools.cache
+    def pushed(name):
+        found = subprocess.run(["git", "show", f"@{{u}}:shaders/fx/{name}.glsl"], cwd=SHADERS.parent,
+                               capture_output=True, text=True)
+        return found.stdout if found.returncode == 0 else None
+
+    groups = {"open": [], "released": [], "gone": []}
+    # the open ones per preset, newest first, for the FX page (look/open.js)
+    still = {}
     for page in sorted(LOOK_DIR.glob("*/index.html"), key=lambda p: p.stat().st_mtime, reverse=True):
         meta = page.parent / "look.json"
         if meta.is_file():
             info = json.loads(meta.read_text())
-            title, verdict = info["title"], info["verdict"]
-        else:  # pages from before look.json: their heading says it
-            found = re.search(r"<h1>(.*): (.*?)</h1>", page.read_text())
-            title, verdict = (html.unescape(found[1]), html.unescape(found[2])) if found else (page.parent.name, "")
+        else:  # pages from before look.json: their heading says what and how
+            heading = html.unescape((re.search(r"<h1>(.*)</h1>", page.read_text()) or ["", ""])[1])
+            verdict = next((v for v in ("unsure: look at it", "the same to the eye", "shows") if heading.endswith(": " + v)), "")
+            info = {"title": heading[:len(heading) - len(verdict) - 2] if verdict else page.parent.name, "verdict": verdict}
+        state = look_state(info, pushed)
+        age = time.time() - page.stat().st_mtime
+        if state != "open" and age > LOOK_KEEP_DAYS * 86400:
+            shutil.rmtree(page.parent)
+            continue
+        verdict = info["verdict"]
         kind = "shows" if verdict.startswith("shows") else "unsure" if verdict.startswith("unsure") else "same"
         when = time.strftime("%Y-%m-%d %H:%M", time.localtime(page.stat().st_mtime))
-        rows.append(f'<li><a href="{html.escape(page.parent.name)}/index.html">{html.escape(title)}</a>'
-                    f' <span class="{kind}">{html.escape(verdict)}</span> <time>{when}</time></li>')
+        if state == "open" and info.get("preset"):
+            still.setdefault(info["preset"], []).append(
+                {"title": info["title"], "verdict": verdict, "kind": kind, "url": page.as_uri(), "when": when})
+        groups[state].append(
+            f'<li><a href="{html.escape(page.parent.name)}/index.html">{html.escape(info["title"])}</a>'
+            f' <span class="{kind}">{html.escape(verdict)}</span> <time>{when}</time></li>')
+
+    def part(title, rows, note=""):
+        if not rows:
+            return ""
+        return (f"<h2>{title}</h2>" if title else "") + f"{note}<ul>\n" + "\n".join(rows) + "\n</ul>\n"
+    archive = (part("Released", groups["released"])
+               + part("Dropped, or changed since", groups["gone"],
+                      "<p>The code these tried is no longer in the checkout.</p>"))
     overview = LOOK_DIR / "index.html"
     LOOK_DIR.mkdir(parents=True, exist_ok=True)
+    # the FX page reloads it as it does fx-state.js: what is open shows there
+    # without the page being built anew
+    (LOOK_DIR / "open.js").write_text(
+        "ghosttyFxLook(" + json.dumps({"overview": overview.as_uri(), "open": still}) + ");\n")
     overview.write_text(f"""<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width">
-<title>Look: every comparison</title>
+<title>Look: to check</title>
 <style>
 :root {{ color-scheme: dark; }} body {{ margin: 0; padding: 24px 16px; background: #11111b; color: #cdd6f4; font: 15px/1.6 -apple-system, system-ui, sans-serif; }}
-h1 {{ font-size: 20px; margin: 0 0 16px; }} ul {{ padding: 0; list-style: none; }} a {{ color: #89b4fa; }}
+h1 {{ font-size: 20px; margin: 0 0 8px; }} h2 {{ font-size: 16px; margin: 24px 0 4px; }} p {{ color: #7f849c; margin: 0; }}
+ul {{ padding: 0; list-style: none; }} a {{ color: #89b4fa; }} summary {{ cursor: pointer; font-size: 18px; margin-top: 32px; }}
 li span {{ margin-left: 8px; }} time {{ color: #7f849c; margin-left: 8px; font-size: 13px; }}
 .shows {{ color: #f38ba8; }} .unsure {{ color: #f9e2af; }} .same {{ color: #a6e3a1; }}
 </style>
-<h1>Every comparison by shader.py look, newest first</h1>
-<ul>
-{chr(10).join(rows)}
-</ul>
+<h1>To check</h1>
+<p>Comparisons by shader.py look of what the checkout runs now and isn't released, newest first.</p>
+{part("", groups["open"]) or "<p>Nothing open.</p>"}
+<details><summary>Archive</summary>
+<p>Released, dropped or changed since; pages go {LOOK_KEEP_DAYS} days after they were made.</p>
+{archive or "<p>Empty.</p>"}
+</details>
 """)
     return overview
 
@@ -2011,6 +2087,7 @@ if __name__ == "__main__":
     timing.add_argument("--rounds", type=int, default=1,
                         help="time the presets in turn this often, and give the median: "
                              "a single run varies by 10-15%% even on a quiet GPU")
+    commands.add_parser("look-overview", help="rebuild look/index.html: what is still to check")
     sight = commands.add_parser("look", help="whether a change shows, offline (FLIP)")
     sight.add_argument("preset", help="a preset, or a variant with constants set: rain:HALO_SHARE=1")
     sight.add_argument("--base", help="the revision to compare with; default: what is pushed (@{u}), "
@@ -2134,6 +2211,7 @@ if __name__ == "__main__":
         preview=lambda: preview(args),
         bench=lambda: bench(args),
         look=lambda: look(args),
+        **{"look-overview": lambda: print(look_overview().as_uri())},
         measure=lambda: measure(args),
         page=lambda: page(args),
         headers=lambda: headers(args),

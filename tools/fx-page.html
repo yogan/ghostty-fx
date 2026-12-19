@@ -312,6 +312,12 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--gold);outline-o
 .row .v{grid-column:3;font:12px var(--mono);text-align:right;padding-right:10px;padding-left:12px;/* room for the clock of an outdated figure, clear of the bar */white-space:nowrap;color:var(--dim)}.row .v .tot{color:var(--text)}
 /* a preset the working tree adds (new) or changes (edited); one in git as it is goes unmarked */
 /* in front of the name, in a slot every name has while any preset is marked, so they align */
+/* look's open comparisons: a link at the title bar's end, and an eye by each
+   preset with one, both opening the page in a new tab */
+.look-link{justify-self:end;display:inline-flex;align-items:center;gap:6px;height:22px;padding:0 9px;border-radius:6px;border:1px solid rgba(137,180,250,.35);background:rgba(137,180,250,.08);color:#89b4fa;font:500 12px -apple-system,BlinkMacSystemFont,system-ui,sans-serif;text-decoration:none;white-space:nowrap}
+.look-link:hover{border-color:rgba(137,180,250,.7)}.look-link[hidden]{display:none}.look-link svg,.eye svg{width:13px;height:13px}
+.eye{flex:none;display:inline-flex;margin-left:6px;color:#89b4fa;opacity:.85;cursor:pointer;border-radius:4px}
+.eye:hover,.eye:focus-visible{opacity:1;outline:1px solid rgba(137,180,250,.6);outline-offset:1px}.eye[hidden]{display:none}
 .kind{flex:none;display:inline-flex;width:11px}.kind svg{width:11px;height:11px}
 .kind.new{color:var(--green)}.kind.modified{color:var(--gold)}.kind.candidate{color:var(--rc)}
 .mi{width:12px;height:12px;margin-right:5px;vertical-align:-2px}
@@ -344,7 +350,7 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--gold);outline-o
 </style></head>
 <body><main class="app">
 <section class="card term">
- <div class="term-bar"><span class="lights" aria-hidden="true"><i></i><i></i><i></i></span><h1><img id="logo" alt=""><span id="term-title">Ghostty FX</span></h1></div>
+ <div class="term-bar"><span class="lights" aria-hidden="true"><i></i><i></i><i></i></span><h1><img id="logo" alt=""><span id="term-title">Ghostty FX</span></h1><a class="look-link" id="look-link" target="_blank" rel="noopener" hidden></a></div>
  <div class="tabs" id="tabs" role="tablist" aria-label="View"><button type="button" role="tab" class="tab" id="tab-preview" data-tab="preview" data-key="⌥⌘1" aria-keyshortcuts="Alt+Meta+1" aria-controls="view-preview">Preview</button><button type="button" role="tab" class="tab" id="tab-meas" data-tab="meas" data-key="⌥⌘2" aria-keyshortcuts="Alt+Meta+2" aria-controls="meas">Measurements</button><button type="button" role="tab" class="tab" id="tab-run" data-tab="run" data-key="⌥⌘3" aria-keyshortcuts="Alt+Meta+3" aria-controls="view-run" hidden><span class="rec" aria-hidden="true"></span><span id="tab-run-t">Measuring</span></button></div>
  <div class="screen" id="view-preview" role="tabpanel" aria-labelledby="tab-preview"><canvas id="screen"></canvas><button type="button" class="motion" id="preview-motion"></button><div class="scrub"><div class="load"><div class="lbl" data-tip="Load: Mac power with effects off">LOAD<span id="load-v"></span></div><div class="slider"><input id="load" type="range" min="4" max="20" step="0.1" aria-label="What the Mac draws without the effect, in watts" data-tip="Mac power with effects off"><div id="marks"></div></div></div><div class="view"><div class="group src" id="src" role="group" aria-label="Display"></div><div class="group font" role="group" aria-label="Preview font size"><span class="ico" aria-hidden="true">FONT</span><button id="font-dn" aria-label="Smaller preview font" data-tip="Smaller preview font">−</button><button id="font-v" data-tip="Reset to Ghostty’s font size"></button><button id="font-up" aria-label="Larger preview font" data-tip="Larger preview font">+</button></div></div></div><div class="m-hold" id="m-hold" hidden>Held while measuring: it would use the GPU</div></div>
  <div class="screen" id="view-run" role="tabpanel" aria-labelledby="tab-run" hidden><div class="paused" id="paused"><div class="m-head"><b id="m-title">Measuring GPU power</b><span id="m-left"></span></div><div class="m-pause" id="m-pause" role="status" hidden></div><div class="m-bar"><i id="m-bar" style="width:0"></i></div><div class="m-sub"><em id="m-step"></em><span>keep Ghostty and its fx-measure window in front</span></div><div id="m-log"><pre>The preview is held while measure runs: it would use the GPU.</pre></div></div></div>
@@ -554,6 +560,8 @@ const segs = (k, r) => {
   return `<div class="seg a${more ? "" : " end"}${low ? " low" : ""}${old}"${low ? ` data-tip="${esc(lowTip(floorOf(r)))}"` : ""} style="width:${w}%"></div>` +
     (more ? `<div class="seg b end${acc ? "" : " preview"}${old}" style="left:${w}%;width:${Math.max(pct(v) - w, 1)}%"></div>` : "");
 };
+// an eye: a comparison of look's waits to be checked
+const EYE = `<svg viewBox="0 0 14 14" aria-hidden="true"><path d="M1 7s2.3-4.2 6-4.2S13 7 13 7s-2.3 4.2-6 4.2S1 7 1 7z" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/><circle cx="7" cy="7" r="1.9" fill="currentColor"/></svg>`;
 const SPARK = `<svg width="11" height="11" viewBox="0 0 12 12" aria-hidden="true"><path d="M6 0c.5 3.2 2.8 5.5 6 6-3.2.5-5.5 2.8-6 6-.5-3.2-2.8-5.5-6-6 3.2-.5 5.5-2.8 6-6z" fill="currentColor"/></svg>`;
 $("acc").innerHTML = $("acc").innerHTML.replace("SPARK", SPARK);
 const esc = s => String(s).replace(/[&<>"]/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[ch]);
@@ -736,7 +744,8 @@ function measTable(D, view) {
 $("rows").innerHTML = order.map((k, i) =>
   // a little room between the groups
   (i && (KIND_RANK[fx[k].kind] ?? 3) !== (KIND_RANK[fx[order[i - 1]].kind] ?? 3) ? `<hr class="rsep">` : "") +
-  `<div class="row" data-k="${esc(k)}"><button class="name" aria-label="Preview ${esc(name(k))}">${kindBadge(fx[k].kind)}<span>${esc(name(k))}</span></button>` +
+  `<div class="row" data-k="${esc(k)}"><button class="name" aria-label="Preview ${esc(name(k))}">${kindBadge(fx[k].kind)}<span>${esc(name(k))}</span>` +
+  `<span class="eye" id="eye-${esc(k)}" role="link" tabindex="0" hidden>${EYE}</span></button>` +
   `<div class="track" id="t-${k}"></div><div class="v" id="v-${k}"></div>` +
   (fx[k].accents ? `<span class="ad" id="a-${k}">${SPARK}</span>` : "") + `</div>`).join("");
 // the effect to run while effects are on: picking a row turns them on
@@ -762,6 +771,8 @@ const choose = k => {
 };
 $("fxsw").onclick = () => choose(sel === OFF ? fxPick : OFF);
 $("rows").onclick = e => {
+  const eye = e.target.closest(".eye");
+  if (eye) { window.open(eye.dataset.href, "_blank", "noopener"); return; }
   const row = e.target.closest(".row");
   if (row) choose(row.dataset.k);
 };
@@ -826,7 +837,29 @@ const loadScript = url => {
   document.head.appendChild(tag);
 };
 // and whether a run measures, and how far it is (it writes fx-measure.js)
-const poll = () => { loadScript(DATA.state_url); loadScript(DATA.measure_url); };
+const poll = () => { loadScript(DATA.state_url); loadScript(DATA.measure_url); loadScript(DATA.look_url); };
+// look's comparisons still to check (look/open.js, rewritten by each look and
+// whenever refs move): the title bar links to their overview, and a preset
+// with one gets an eye opening its newest page
+window.ghosttyFxLook = L => {
+  const open = L.open ?? {}, n = Object.values(open).reduce((a, l) => a + l.length, 0);
+  const link = $("look-link");
+  link.hidden = !n;
+  link.href = L.overview;
+  link.innerHTML = `${EYE}<span>To check · ${n}</span>`;
+  link.dataset.tip = Object.entries(open).map(([k, l]) => `${fx[k]?.name ?? k}: ${l.map(c => c.verdict).join(", ")}`).join("\n");
+  for (const el of document.querySelectorAll(".eye")) {
+    const page = open[el.id.slice(4)]?.[0];
+    el.hidden = !page;
+    if (!page) continue;
+    el.dataset.href = page.url;
+    el.dataset.tip = `To check: ${page.title}, ${page.verdict} (${page.when})`;
+    el.setAttribute("aria-label", `Open the comparison of ${page.title}`);
+  }
+};
+document.addEventListener("keydown", e => {
+  if (e.key === "Enter" && e.target.classList?.contains("eye")) { e.preventDefault(); e.stopPropagation(); window.open(e.target.dataset.href, "_blank", "noopener"); }
+}, true);
 // The run as a terminal shows it: its lines, the step under way, and how
 // far along it is (the steps done, plus the time into the current one).
 // measure's lines (say in shader.py) as a table, as compare-power.py follow
