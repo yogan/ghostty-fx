@@ -115,6 +115,18 @@ def only_git(run):
     return checked
 
 
+class LookTests(unittest.TestCase):
+    def test_scenes_mark_text_in_the_colors_every_preset_detects(self):
+        # drawn in the theme's hex, marked text goes unseen by the effects
+        marks, theme = shader.look_colors()
+        self.assertEqual(len(marks), 5)
+        self.assertEqual(len(theme), 5)
+        for path in (shader.SHADERS / "fx").glob("*.glsl"):
+            text = path.read_text()
+            for found in re.findall(r"vec3\(([\d.]+), ([\d.]+), ([\d.]+)\), // #\w+ = ", text):
+                self.assertIn(tuple(round(float(v)) for v in found), marks, path.name)
+
+
 class PageTests(unittest.TestCase):
     def test_page_contains_matched_lit_and_plain_chains(self):
         with (

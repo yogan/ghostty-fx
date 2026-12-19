@@ -1646,6 +1646,299 @@ def available():
     return order + [n for n in files if n not in order]
 
 
+# Whether a change shows, offline: FLIP (NVIDIA's measure of what people see
+# flipping between two images, for a given viewing distance) between the old
+# and the new version, each averaged over a dozen moments, so effects that
+# glitch at random (Game CRT's ghosts) compare by what the eye keeps of them,
+# while a fixed artifact stays. Scenes: dense code with marked words, a tmux
+# bar and a statusline, and bright and marked text on panels and on the glass,
+# in the colors Ghostty renders (the markers as the shaders' MARKERS tables
+# hold them: drawn in the theme's hex, the effects would not see them).
+# Calibrated on what the user saw live, December 2026 (worst pixel, built-in
+# display / monitor): Bloom with 12 and 6 of its 24 points a pixel (0.36 /
+# 0.36, 0.57 / 0.52) and Rain's neon halo with 3 of its 12 (0.43 / 0.47)
+# showed; Thermal, Game CRT, Matrix and Amber CRT sharing their reads by 2x2
+# blocks (at most 0.18 / 0.28) did not. On the monitor, where a 2x2 block is
+# twice as large, the gap is narrow: add each new verdict seen live here.
+LOOK_SAME = 0.30  # the worst pixel below: the same to the eye
+LOOK_SHOWS = 0.33  # above: it shows; between: look at it
+LOOK_TIMES = [31.0 + 47.3 * i for i in range(12)]
+# name: size, pixel scale, font size and cell in pixels, and FLIP's viewing
+# conditions (meters from the display, pixels across, meters across)
+LOOK_DISPLAYS = {
+    "built-in": ((3456, 2160), 2, 34, (41, 45), [0.5, 3456.0, 0.345]),
+    "monitor": ((2560, 1440), 1, 22, (13, 29), [0.7, 2560.0, 0.597]),
+}
+
+
+def look_colors():
+    """The markers and the theme colors they imitate (green, text, blue,
+    yellow, lavender), 0..255 as Ghostty renders them, from aurora.glsl."""
+    text = (SHADERS / "fx" / "aurora.glsl").read_text()
+
+    def table(name):
+        block = re.search(rf"const vec3 {name}\[MARKER_COUNT\] = vec3\[\]\((.*?)\);", text, re.S)[1]
+        return [tuple(round(float(v)) for v in m)
+                for m in re.findall(r"vec3\(([\d.]+), ([\d.]+), ([\d.]+)\)", block)]
+
+    return table("MARKERS"), table("MIMICS")
+
+
+def look_scenes(size, font_px, cell):
+    """The scenes look compares on: name and image (transparent: the glass)."""
+    from PIL import Image, ImageDraw, ImageFont
+
+    width, height = size
+    cw, ch = cell
+    marks, theme = look_colors()
+    dim, white = (108, 112, 134), (255, 255, 255)
+    font = ImageFont.truetype("/System/Library/Fonts/Menlo.ttc", font_px)
+    code = (SHADERS.parent / "tools/measure-scene/scene.py").read_text().splitlines()
+    dense = Image.new("RGBA", size)
+    draw = ImageDraw.Draw(dense)
+    rows = height // ch
+    for row in range(rows - 2):
+        y = row * ch + ch // 10
+        draw.text((10, y), f"{row + 1:>3}", font=font, fill=dim)
+        draw.text((10 + 5 * cw, y), code[row % len(code)][:80], font=font, fill=theme[row % 5])
+        if row % 3 == 0:
+            draw.text((10 + 88 * cw, y), "def parse(text) -> Node:", font=font, fill=marks[(row // 3) % 5])
+    for row, panel in ((rows - 2, (49, 50, 68)), (rows - 1, (24, 24, 37))):
+        y = row * ch
+        draw.rectangle((0, y, width, y + ch), fill=panel)
+        for col, words, color in ((1, " fx-measure  1:nvim  2:fish ", marks[0]), (30, "~/src/ghostty-fx", marks[4]),
+                                  (50, "$0.42  31% ctx", marks[0]), (70, "> Sure, to both", white)):
+            draw.text((col * cw, y + ch // 10), words, font=font, fill=color)
+    panels = Image.new("RGBA", size)
+    draw = ImageDraw.Draw(panels)
+    y = ch
+    for panel, color in (((49, 50, 68), white), ((49, 50, 68), marks[0]), (None, white), (None, marks[0]),
+                         ((24, 24, 37), marks[4]), (None, marks[1]), ((69, 71, 90), marks[3]), (None, marks[2])):
+        if panel:
+            draw.rectangle((0, y - ch // 5, width, y + ch * 6 // 5), fill=panel)
+        draw.text((cw, y), "> Sure, to both   wait, for bloom I found text  ~/src main $0.42", font=font, fill=color)
+        y += ch * 3
+    return {"dense": dense, "panels": panels}
+
+
+def look(args):
+    """Whether a change to a preset shows: the working tree (with constants
+    set, for a variant) against --base, by default what is pushed, or the
+    working tree itself for a variant. Exit 0 if it looks the same. Where it
+    shows or may, a page beside the FX page flips between before and after
+    at the worst spots."""
+    import numpy as np
+    import moderngl
+    from PIL import Image
+    import flip_evaluator
+
+    name, _, changes = args.preset.partition(":")
+    path = SHADERS / "fx" / f"{name}.glsl"
+    now = path.read_text()
+    tried = args.file.read_text() if args.file else now
+    new = with_constants(tried, changes, name) if changes else tried
+    base = args.base or (None if changes else "@{u}")
+    root = SHADERS.parent
+    if base:
+        relative = path.relative_to(root).as_posix()
+        old = subprocess.run(["git", "show", f"{base}:{relative}"], cwd=root,
+                             capture_output=True, text=True, check=True).stdout
+        cursors = [p.relative_to(root).as_posix() for p in stages(name)[:-1]]
+        if cursors and subprocess.run(["git", "diff", "--quiet", base, "--", *cursors], cwd=root).returncode:
+            print(f"note: the cursor stages changed since {base}; both sides run them as they are now")
+        # in words: "what is pushed (origin/main d87a06f)", not "@{u}"
+        git = lambda *a: subprocess.run(["git", *a], cwd=root, capture_output=True, text=True).stdout.strip()
+        short = git("rev-parse", "--short", base)
+        upstream = git("rev-parse", "--abbrev-ref", base) if base.startswith("@{") else ""
+        against = f"what is pushed ({upstream} {short})" if base == "@{u}" else f"{upstream or base} ({short})"
+    else:
+        old = now
+        against = "the effect as it is"
+    import json
+    import time
+    title = f"{name}{':' + changes if changes else ''}{' (' + args.file.name + ')' if args.file else ''}"
+    slug = re.sub(r"[^\w.-]+", "-", "-".join(filter(None, (name, changes, args.file and args.file.stem))))
+    out = LOOK_DIR / f"{slug}-{time.strftime('%Y%m%d-%H%M%S')}"
+    spots = []
+    print(f"{title} against {against}"
+          f" (FLIP over {len(LOOK_TIMES)} moments; same below {LOOK_SAME}, shows above {LOOK_SHOWS})")
+    ctx = moderngl.create_standalone_context(require=410)
+    worst, levels = 0.0, 0
+    for display, (size, scale, font_px, cell, viewing) in LOOK_DISPLAYS.items():
+        cursor = argparse.Namespace(cursor="block", time=0.0, age=1000.0, move=(0, 0))
+        _, values = synthetic(cursor, scale=scale)
+        values["iResolution"] = (*size, 1)
+        chains = [Chain(ctx, stages(name), size, values, text) for text in (old, new)]
+        for scene, image in look_scenes(size, font_px, cell).items():
+            source = ctx.texture(size, 4, image.convert("RGBa").tobytes())
+            source.repeat_x = source.repeat_y = False
+            sides = [np.zeros((size[1], size[0], 3), np.float32) for _ in chains]
+            for t in LOOK_TIMES:
+                frames = []
+                for chain, total in zip(chains, sides):
+                    frame = np.frombuffer(chain.render(source, t, cursor_age=1000.0).read(), np.uint8)
+                    frames.append(frame.reshape(size[1], size[0], 4)[..., :3])  # premultiplied: as over black
+                    total += frames[-1]
+                levels = max(levels, int(np.abs(frames[0].astype(np.int16) - frames[1]).max()))
+            sides = [total / (255.0 * len(LOOK_TIMES)) for total in sides]
+            error, _, _ = flip_evaluator.evaluate(sides[0], sides[1], "LDR", applyMagma=False,
+                                                  parameters={"vc": viewing})
+            error = np.asarray(error).reshape(size[1], size[0])
+            peak, p999 = float(error.max()), float(np.percentile(error, 99.9))
+            worst = max(worst, peak)
+            print(f"  {display:9} {scene:7} worst {peak:.2f}  99.9% {p999:.2f}"
+                  f"  over {LOOK_SAME}: {(error > LOOK_SAME).mean() * 1e4:.1f} in 10000 pixels")
+            if peak > 0.0:
+                # before, after, and where they differ (the after, dimmed, with
+                # the difference in red, full at LOOK_SHOWS), around the worst pixel
+                y, x = np.unravel_index(int(np.argmax(error)), error.shape)
+                y0, x0 = min(max(y - 80, 0), size[1] - 160), min(max(x - 240, 0), size[0] - 480)
+                box = (slice(y0, y0 + 160), slice(x0, x0 + 480))
+                heat = np.clip(error[box] / LOOK_SHOWS, 0, 1)[..., None]
+                where = sides[1][box].mean(-1, keepdims=True) * 0.35 * (1 - heat) + heat * np.array([1.0, 0.25, 0.15])
+                out.mkdir(parents=True, exist_ok=True)
+                files = []
+                for part, picture in (("before", sides[0][box]), ("after", sides[1][box]), ("diff", where)):
+                    file = out / f"{display}-{scene}-{part}.png"
+                    Image.fromarray((np.clip(picture, 0, 1) * 255).astype(np.uint8)).save(file)
+                    files.append(file.name)
+                verdict = "shows" if peak > LOOK_SHOWS else "unsure" if peak >= LOOK_SAME else "same"
+                spots.append((f"{display} display, {scene}", peak, verdict, files))
+            source.release()
+    verdict = "the same to the eye" if worst < LOOK_SAME else "shows" if worst > LOOK_SHOWS else "unsure: look at it"
+    if levels <= 1:
+        # rounding: a change meant to change nothing (skipped work) shows as
+        # this, if it holds while the cursor moves and in every cursor shape too
+        levels = max(levels, look_cursor_levels(ctx, name, old, new))
+        if levels <= 1:
+            verdict = "identical, also with the cursor moving and in each shape"
+    print(f"{title}: {verdict} (worst {worst:.2f}; frames at most {levels} of 255 levels apart)")
+    if spots and not verdict.startswith("identical"):
+        # a page for every change that isn't identical, "same" ones too: the
+        # user may check what the verdict rests on
+        page = out / "index.html"
+        page.write_text(look_page(title, against, verdict, spots))
+        (out / "look.json").write_text(json.dumps(
+            {"title": title, "against": against, "verdict": verdict, "worst": round(worst, 2)}))
+        overview = look_overview()
+        print(f"before and after: {page.as_uri()}")
+        print(f"every comparison: {overview.as_uri()}")
+        if args.open:
+            subprocess.run(["open", str(page)])
+    return 0 if worst < LOOK_SAME else 1
+
+
+LOOK_DIR = Path.home() / "Documents/claude-artifacts/ghostty-fx/look"
+
+
+def look_overview():
+    """look/index.html: every comparison's page, newest first, with its verdict."""
+    import html
+    import json
+    import time
+    rows = []
+    for page in sorted(LOOK_DIR.glob("*/index.html"), key=lambda p: p.stat().st_mtime, reverse=True):
+        meta = page.parent / "look.json"
+        if meta.is_file():
+            info = json.loads(meta.read_text())
+            title, verdict = info["title"], info["verdict"]
+        else:  # pages from before look.json: their heading says it
+            found = re.search(r"<h1>(.*): (.*?)</h1>", page.read_text())
+            title, verdict = (html.unescape(found[1]), html.unescape(found[2])) if found else (page.parent.name, "")
+        kind = "shows" if verdict.startswith("shows") else "unsure" if verdict.startswith("unsure") else "same"
+        when = time.strftime("%Y-%m-%d %H:%M", time.localtime(page.stat().st_mtime))
+        rows.append(f'<li><a href="{html.escape(page.parent.name)}/index.html">{html.escape(title)}</a>'
+                    f' <span class="{kind}">{html.escape(verdict)}</span> <time>{when}</time></li>')
+    overview = LOOK_DIR / "index.html"
+    LOOK_DIR.mkdir(parents=True, exist_ok=True)
+    overview.write_text(f"""<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width">
+<title>Look: every comparison</title>
+<style>
+:root {{ color-scheme: dark; }} body {{ margin: 0; padding: 24px 16px; background: #11111b; color: #cdd6f4; font: 15px/1.6 -apple-system, system-ui, sans-serif; }}
+h1 {{ font-size: 20px; margin: 0 0 16px; }} ul {{ padding: 0; list-style: none; }} a {{ color: #89b4fa; }}
+li span {{ margin-left: 8px; }} time {{ color: #7f849c; margin-left: 8px; font-size: 13px; }}
+.shows {{ color: #f38ba8; }} .unsure {{ color: #f9e2af; }} .same {{ color: #a6e3a1; }}
+</style>
+<h1>Every comparison by shader.py look, newest first</h1>
+<ul>
+{chr(10).join(rows)}
+</ul>
+""")
+    return overview
+
+
+LOOK_CURSORS = [  # cursor, seconds since it moved, cells moved
+    ("block", 0.3, (1, 0)), ("block", 0.2, (20, 8)), ("block", 0.05, (-12, -3)),
+    ("block", 1000.0, (0, 0)), ("hollow", 1000.0, (0, 0)), ("bar", 0.3, (3, 0)), ("hidden", 1000.0, (0, 0))]
+
+
+def look_cursor_levels(ctx, name, old, new):
+    """How many levels apart the two versions come at most on the synthetic
+    terminal, with the cursor moving and in each shape, at every moment."""
+    import numpy as np
+    most = 0
+    for shape, age, move in LOOK_CURSORS:
+        state = argparse.Namespace(cursor=shape, time=0.0, age=age, move=move)
+        image, values = synthetic(state, scale=2)
+        source = ctx.texture(image.size, 4, image.convert("RGBa").tobytes())
+        source.repeat_x = source.repeat_y = False
+        chains = [Chain(ctx, stages(name), image.size, values, text) for text in (old, new)]
+        for t in LOOK_TIMES:
+            frames = [np.frombuffer(chain.render(source, t, cursor_age=age).read(), np.uint8).astype(np.int16)
+                      for chain in chains]
+            most = max(most, int(np.abs(frames[0] - frames[1]).max()))
+        source.release()
+    return most
+
+
+def look_page(title, base, verdict, spots):
+    """A page of the worst spots: each flips between before and after on a
+    click (or space for all), and shows both and where they differ."""
+    import html
+    figures = []
+    for where, peak, kind, (before, after, diff) in spots:
+        figures.append(f"""<section>
+<h2>{html.escape(where)} <span class="{kind}">{kind}, worst {peak:.2f}</span></h2>
+<button class="flip" aria-label="flip between before and after">
+<img src="{before}" alt="before"><img class="after" src="{after}" alt="after" hidden>
+<span class="tag">before</span></button>
+<div class="row"><figure><img src="{before}" alt=""><figcaption>before</figcaption></figure>
+<figure><img src="{after}" alt=""><figcaption>after</figcaption></figure>
+<figure><img src="{diff}" alt=""><figcaption>where they differ (red)</figcaption></figure></div>
+</section>""")
+    return f"""<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width">
+<title>Look: {html.escape(title)}</title>
+<style>
+:root {{ color-scheme: dark; --bg: #11111b; --fg: #cdd6f4; --dim: #7f849c; }}
+body {{ margin: 0; padding: 24px 16px; background: var(--bg); color: var(--fg); font: 15px/1.5 -apple-system, system-ui, sans-serif; }}
+h1 {{ font-size: 20px; margin: 0 0 4px; }} p {{ color: var(--dim); margin: 0 0 24px; }}
+h2 {{ font-size: 15px; margin: 32px 0 8px; font-weight: 600; }}
+.shows {{ color: #f38ba8; }} .unsure {{ color: #f9e2af; }} .same {{ color: #a6e3a1; }} h2 span {{ font-weight: 400; margin-left: 8px; }}
+img {{ image-rendering: pixelated; display: block; }}
+[hidden] {{ display: none !important; }}
+.flip {{ position: relative; padding: 0; border: 1px solid #313244; background: none; cursor: pointer; max-width: 100%; overflow: auto; }}
+.flip img {{ width: 1440px; max-width: none; }}
+.tag {{ position: absolute; top: 8px; left: 8px; background: #000a; color: #fff; padding: 2px 8px; border-radius: 4px; font-size: 13px; }}
+.row {{ display: flex; flex-wrap: wrap; gap: 12px; margin-top: 12px; }}
+figure {{ margin: 0; }} .row img {{ width: 480px; max-width: 100%; }}
+figcaption {{ color: var(--dim); font-size: 13px; }}
+</style>
+<h1>{html.escape(title)}: {html.escape(verdict)}</h1>
+<p>Against {html.escape(base)}, each version averaged over {len(LOOK_TIMES)} moments, three times as large.
+Click a picture, or press space for all, to flip between before and after.</p>
+{"".join(figures)}
+<script>
+function flip(b) {{
+  const after = b.querySelector(".after"), now = after.hidden;
+  after.hidden = !now; b.querySelector("img").hidden = now;
+  b.querySelector(".tag").textContent = now ? "after" : "before";
+}}
+document.querySelectorAll(".flip").forEach(b => b.addEventListener("click", () => flip(b)));
+document.addEventListener("keydown", e => {{ if (e.key === " ") {{ e.preventDefault(); document.querySelectorAll(".flip").forEach(flip); }} }});
+</script>
+"""
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
@@ -1668,6 +1961,12 @@ if __name__ == "__main__":
         "--scale", type=int, default=3, help="enlarge the synthetic terminal"
     )
     timing.add_argument("--frames", type=int, default=40)
+    sight = commands.add_parser("look", help="whether a change shows, offline (FLIP)")
+    sight.add_argument("preset", help="a preset, or a variant with constants set: rain:HALO_SHARE=1")
+    sight.add_argument("--base", help="the revision to compare with; default: what is pushed (@{u}), "
+                                      "for a variant the effect as it is")
+    sight.add_argument("--file", type=Path, help="the shader to try, in place of the working tree's")
+    sight.add_argument("--open", action="store_true", help="open the page where it shows or may")
     live = commands.add_parser(
         "measure", help="GPU utilization or power in the running Ghostty"
     )
@@ -1784,6 +2083,7 @@ if __name__ == "__main__":
         check=lambda: check(args.files),
         preview=lambda: preview(args),
         bench=lambda: bench(args),
+        look=lambda: look(args),
         measure=lambda: measure(args),
         page=lambda: page(args),
         headers=lambda: headers(args),
