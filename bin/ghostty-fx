@@ -320,6 +320,13 @@ def with_variant(text, changes):
     return text
 
 
+def shared_changes(text, changes):
+    """The changes whose constants the text declares too: a variant's for
+    the effect's cursor, which may share some (Tetromino's STAGE)."""
+    return ",".join(change for change in filter(None, changes.split(","))
+                    if re.search(rf"^const \w+ {re.escape(change.partition('=')[0])} = ", text, re.M))
+
+
 def on_battery():
     return read_optional(power_state).strip() == "battery"
 
@@ -418,7 +425,7 @@ def effect_config(name):
             cursor_text = then_text(name, cursor) if pushed(name) else read_optional(shaders / cursor) or None
             if cursor_text is None:
                 raise ValueError(f"missing cursor shader for {name}: {cursor}")
-            path = stage_path(cursor, cursor_text, plain)
+            path = stage_path(cursor, cursor_text, plain, shared_changes(cursor_text, variant(name)))
             lines.append(f"custom-shader = {path}")
     # Keep visible windows moving; `true` also stutters on focused idle snow (fx/README.md, Performance).
     lines.extend([f"custom-shader = {stage_path(effect, text, plain, variant(name))}", "custom-shader-animation = always"])

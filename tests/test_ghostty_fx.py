@@ -379,6 +379,21 @@ class AccentsPolicy(unittest.TestCase):
         self.fx("cheap")
         self.assertEqual(self.fx("variant", "toggle"), "")  # another effect forgets it too
 
+    def test_a_variant_sets_the_cursors_constants_it_shares(self):
+        fx = self.fx_dir
+        (fx / "cursor").mkdir()
+        (fx / "cursor/x.glsl").write_text("const int STAGE = -1;\nvoid mainImage(out vec4 c, in vec2 p) { c = vec4(0.0); }\n")
+        (fx / "cheap.glsl").write_text(CHEAP.replace("// Power", "// ghostty-fx-cursor: cursor/x.glsl\n// Power", 1)
+                                       + "const bool FIZZ = true; // bubbles\nconst int STAGE = -1;\n")
+        self.fx("power", "ac")
+        self.fx("cheap")
+        conf = lambda: (self.config / "fx.conf").read_text()
+        self.fx("variant", "STAGE=1,FIZZ=false")
+        self.assertIn("custom-shader = fx-run/cursor%2Fx-STAGE-1.glsl", conf())
+        self.assertIn("const int STAGE = 1;", (self.config / "fx-run/cursor%2Fx-STAGE-1.glsl").read_text())
+        self.fx("variant", "FIZZ=false")  # none the cursor has: it runs as it is
+        self.assertIn("custom-shader = shaders/fx/cursor/x.glsl", conf())
+
     def test_a_variant_holds_across_versions(self):
         # pushed before FIZZ was a part: switched off there, it changes nothing
         (self.fx_dir / "cheap.glsl").write_text(CHEAP + "const bool FIZZ = true; // bubbles\nconst bool FAR = true;\n")
