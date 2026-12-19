@@ -6,7 +6,7 @@ Ghostty FX: full-screen effect shaders for Ghostty, switched by `bin/ghostty-fx`
 
 **Changing a shader:** see [Changing a shader](shaders/fx/README.md#changing-a-shader) for the offline preview and the macOS coordinate, long-uptime and transparency pitfalls, and "What costs" there before any seam, halo or other treatment that keeps text readable over a bright effect.
 
-**Whether a trim shows:** run `tools/shader.py look <id>` before asking the user to compare one live, and hand over only what it calls "same" or "unsure"; see "Tell whether a trim shows" in [What costs](shaders/fx/README.md#performance).
+**Making a preset cheaper**, or a new preset before its first measurement: `/fx-trim` (`bench` on a quiet GPU, `look` before the user compares anything live).
 
 **Focus shows in the cursor:** in every preset a block with focus is filled and one without is hollow, so a lure, pane or inverted cell keeps a visible fill and the letter readable. Check both with `tools/shader.py preview --cursor block` and `--cursor hollow`; details under "Focus is the block's fill" in [Changing a shader](shaders/fx/README.md#changing-a-shader).
 
