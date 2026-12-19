@@ -3,7 +3,7 @@
 // ghostty-fx-cursor: cursor/glyphs.glsl
 // Power (GPU over effects off; M5 Pro, December 2026; code f32247cb; see fx/README.md, Battery cost):
 // external 0.34 W, with accents 0.59 W; built-in 1.70 W, with accents 3.07 W.
-// Power (GPU over effects off; M4 Pro, December 2026; code 6e3b0571; see fx/README.md, Battery cost):
+// Power (GPU over effects off; M4 Pro, December 2026; see fx/README.md, Battery cost):
 // external 0.33 W, with accents 0.66 W; built-in 3.54 W, with accents 7.15 W.
 // Accents: text the apps mark glows or stands out (see "Marked text"
 // below); ACCENTS false leaves it out, as when running light. Marked text is in bright intensity, as on old terminals:
