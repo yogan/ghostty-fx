@@ -32,7 +32,8 @@
 // lamp-lit amber sign, with drops reacting to typing and jumps.
 // Everything is analytic: one drop per cell of each layer's grid, so a pixel
 // asks one cell per layer, no neighbours; the screen is read once, plus
-// twelve tag reads for the neon's halo and a few more on and below marked text.
+// four tag reads for the neon's halo (twelve near marked text) and a few more
+// on and below it.
 
 // The parts, each on its own (tools/shader.py measure and bench time them
 // one by one, as in "rain:LIGHTNING=false"); ACCENTS, the marked text, is below.
@@ -375,7 +376,7 @@ float lightning(float time) {
 // marked letter burns with a pale core and the pixels beside it in its light,
 // a soft halo spreads around it (twelve taps of a spiral, turned for each
 // pixel of a 2x2 block and shared over it, so 48 for the cost of 12, as in
-// matrix.glsl), and the drops just below it glow in its color. ACCENTS false
+// matrix.glsl; the far eight only where the near four find a stem), and the drops just below it glow in its color. ACCENTS false
 // leaves all of it out (the cursor stage then tags nothing).
 const bool ACCENTS = true;
 const float NEON_CORE = 0.35; // how far a stem's color goes toward white: the tube's hot core
@@ -493,9 +494,19 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord)
         vec2 cell = mod(floor(fragCoord), 2.0);
         float turn = (cell.x + 2.0 * cell.y) * 1.5708;
         mat2 rot = mat2(cos(turn), sin(turn), -sin(turn), cos(turn));
-        for (int i = 0; i < 12; i++) {
+        // the four nearest taps first: where none of the 2x2 block's 16 finds
+        // a marked stem, the far ones are skipped and the halo stays dark
+        float hits = 0.0;
+        for (int i = 0; i < 4; i++) {
             vec4 P = markTexel(fragCoord + rot * SPIRAL[i].xy * NEON_RADIUS * ps);
             halo += vec4(isMarker(P) ? P.rgb : vec3(0.0), 1.0) * SPIRAL[i].z;
+            hits += isMarker(P) ? 1.0 : 0.0;
+        }
+        if (quadSum(vec4(hits), fragCoord).x > 0.0) {
+            for (int i = 4; i < 12; i++) {
+                vec4 P = markTexel(fragCoord + rot * SPIRAL[i].xy * NEON_RADIUS * ps);
+                halo += vec4(isMarker(P) ? P.rgb : vec3(0.0), 1.0) * SPIRAL[i].z;
+            }
         }
     }
     halo = quadSum(halo, fragCoord);

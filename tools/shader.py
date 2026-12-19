@@ -1699,7 +1699,8 @@ def available():
 # display / monitor): Bloom with 12 and 6 of its 24 points a pixel (0.36 /
 # 0.36, 0.57 / 0.52) and Rain's neon halo with 3 of its 12 (0.43 / 0.47)
 # showed; Thermal, Game CRT, Matrix and Amber CRT sharing their reads by 2x2
-# blocks (at most 0.18 / 0.28) did not. On the monitor, where a 2x2 block is
+# blocks (at most 0.18 / 0.28) and Rain's halo reading its far 8 of 12 only
+# where the near 4 find a mark (0.26 / 0.28) did not. On the monitor, where a 2x2 block is
 # twice as large, the gap is narrow: add each new verdict seen live here.
 LOOK_SAME = 0.30  # the worst pixel below: the same to the eye
 LOOK_SHOWS = 0.33  # above: it shows; between: look at it
