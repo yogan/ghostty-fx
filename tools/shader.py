@@ -1845,7 +1845,11 @@ def look(args):
         cursor = argparse.Namespace(cursor="block", time=0.0, age=1000.0, move=(0, 0))
         _, values = synthetic(cursor, scale=scale)
         values["iResolution"] = (*size, 1)
-        chains = [Chain(ctx, stages(name), size, values, text) for text in (old, new)]
+        # a variant's constants the cursors declare too, as ghostty-fx sets
+        # them: on both sides against a revision, on the new one alone
+        # against the effect as it is
+        chains = [Chain(ctx, stages(name), size, values, text, sides_changes)
+                  for text, sides_changes in ((old, changes if base else ""), (new, changes))]
         for scene, image in look_scenes(size, font_px, cell).items():
             source = ctx.texture(size, 4, image.convert("RGBa").tobytes())
             source.repeat_x = source.repeat_y = False
