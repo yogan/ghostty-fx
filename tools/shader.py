@@ -1818,6 +1818,8 @@ def look(args):
         relative = path.relative_to(root).as_posix()
         old = subprocess.run(["git", "show", f"{base}:{relative}"], cwd=root,
                              capture_output=True, text=True, check=True).stdout
+        if changes:  # the same variant of both
+            old = with_constants(old, changes, name)
         cursors = [p.relative_to(root).as_posix() for p in stages(name)[:-1]]
         if cursors and subprocess.run(["git", "diff", "--quiet", base, "--", *cursors], cwd=root).returncode:
             print(f"note: the cursor stages changed since {base}; both sides run them as they are now")
