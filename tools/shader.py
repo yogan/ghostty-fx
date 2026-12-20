@@ -387,13 +387,17 @@ def synthetic(args, scale=1):
 class Chain:
     """A preset's stages compiled for one image size; each stage renders into its own texture."""
 
-    def __init__(self, ctx, paths, size, values, effect_text=None):
+    def __init__(self, ctx, paths, size, values, effect_text=None, changes=""):
         # Full-screen triangle, no vertex buffer.
         vertex = """#version 410 core
         void main() { vec2 p = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2);
                       gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0); }"""
         self.passes = []
-        for _, stage in stage_sources(paths, effect_text):
+        for path, stage in stage_sources(paths, effect_text):
+            if changes and path != paths[-1]:
+                # a variant's constants the cursor declares too (Tetromino's
+                # STAGE, Demo's PART), as ghostty-fx sets them
+                stage = with_shared(stage, changes)
             # macOS OpenGL stops at GLSL 4.1. Translate only array initializer syntax for the preview.
             source = re.sub(
                 r"const vec3\[(\d+)\] (\w+) = \{(.*?)\};",
@@ -1016,7 +1020,9 @@ def preview(args):
     ctx = gl.create_standalone_context(require=410)
     source = ctx.texture(image.size, 4, image.convert("RGBa").tobytes())
     source.repeat_x = source.repeat_y = False
-    output = Chain(ctx, stages(args.preset), image.size, values).render(source)
+    name, _, changes = args.preset.partition(":")
+    _, text = variant(args.preset)
+    output = Chain(ctx, stages(name), image.size, values, text, changes).render(source)
     pixels = Image.frombytes("RGBa", image.size, output.read()).convert("RGBA")
     backdrop = Image.new("RGBA", image.size, "#283342")
     backdrop.alpha_composite(pixels)
@@ -1056,7 +1062,7 @@ def bench(args):
             paths = stages_of(Path(key))
         else:
             paths = stages(key.partition(":")[0])
-        chains[preset] = Chain(ctx, paths, image.size, values, text)
+        chains[preset] = Chain(ctx, paths, image.size, values, text, preset.partition(":")[2])
 
     def time(chain):
         times = []
@@ -1112,6 +1118,13 @@ def variant(spec):
     text = with_constants(path.read_text(), changes, name)
     first, rest = text.split("\n", 1)
     return spec, f"{first} [{changes}] (while measuring)\n{rest}"
+
+
+def with_shared(text, changes):
+    """The text with those of the changes set whose constants it declares."""
+    shared = [c for c in changes.split(",")
+              if re.search(rf"^const \w+ {re.escape(c.partition('=')[0])} = ", text, re.M)]
+    return with_constants(text, ",".join(shared)) if shared else text
 
 
 def with_constants(text, changes, name="shader"):
@@ -1473,25 +1486,40 @@ def measure(args):
                     save(last, remembered, last_mode)
 
         temporary = {}
+
+        def temp_shader(text, prefix, folder="shaders/fx"):
+            with tempfile.NamedTemporaryFile(
+                "w", dir=config / folder, prefix=prefix, suffix=".glsl", delete=False
+            ) as tmp:
+                path = Path(tmp.name)
+                cleanup.callback(path.unlink, missing_ok=True)
+                tmp.write(text)
+                os.fchmod(tmp.fileno(), 0o644)
+            return path
+
+        def shared_cursors(text, changes):
+            """The variant's cursors with the constants they declare too set
+            (Tetromino's STAGE, Demo's PART), as ghostty-fx runs them."""
+            def swap(m):
+                plain = (SHADERS / "fx" / m[1].strip()).read_text()
+                shared = with_shared(plain, changes)
+                if shared == plain:
+                    return m[0]
+                # beside the cursors, so no preset list takes it for an effect
+                path = temp_shader(shared, "zz-measure-", "shaders/fx/cursor")
+                return f"// ghostty-fx-cursor: cursor/{path.name}"
+            return re.sub(r"^// ghostty-fx-cursor: (.+)$", swap, text, flags=re.M)
+
         for spec, text in specs:
+            if text is not None and ":" in spec and not spec.partition(":")[0].endswith(".glsl"):
+                text = shared_cursors(text, spec.partition(":")[2])
             if spec == "blank":
                 text = (
                     "// ghostty-fx: Blank (while measuring)\n"
                     "void mainImage(out vec4 o, in vec2 f) { o = texture(iChannel0, f / iResolution.xy); }\n"
                 )
             if text is not None and spec not in temporary:
-                with tempfile.NamedTemporaryFile(
-                    "w",
-                    dir=config / "shaders/fx",
-                    prefix="zz-measure-",
-                    suffix=".glsl",
-                    delete=False,
-                ) as tmp:
-                    path = Path(tmp.name)
-                    cleanup.callback(path.unlink, missing_ok=True)
-                    tmp.write(text)
-                    os.fchmod(tmp.fileno(), 0o644)
-                temporary[spec] = path.stem
+                temporary[spec] = temp_shader(text, "zz-measure-").stem
 
         # a stretch of a run leaves it running: the run ends it
         cleanup.callback(report, step=None, **({} if run_id else dict(running=False)))
@@ -2066,7 +2094,8 @@ if __name__ == "__main__":
     commands.add_parser("check").add_argument("files", nargs="*", type=Path)
     presets = ["off"] + sorted(p.stem for p in (SHADERS / "fx").glob("*.glsl"))
     render = commands.add_parser("preview")
-    render.add_argument("preset", choices=presets)
+    render.add_argument("preset", help="a preset (" + ", ".join(presets) + "), "
+                        "or one with constants set: demo:PART=1 (a cursor declaring one gets it too)")
     render.add_argument("output", type=Path)
     timing = commands.add_parser("bench", help="GPU time per frame, offline")
     timing.add_argument(
