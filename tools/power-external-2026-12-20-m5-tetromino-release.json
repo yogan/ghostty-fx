@@ -1,0 +1,141 @@
+{
+ "date": "2026-12-20",
+ "machine": "M5 Pro",
+ "battery_wh": null,
+ "source": "ac",
+ "display": "external",
+ "paired": {
+  "run": "/Users/yogan/src/ghostty-fx/tools/paired-runs/external/20261220T093642Z-junvw7a4/comparison.json",
+  "baseline": "21d86570410f4149220e0364fcef4f66815d47e2"
+ },
+ "scene": "196x43",
+ "revision": "8c2d5438b0350979b02d488c051712f754feac64",
+ "rounds": {
+  "tetromino": [
+   {
+    "gpu": 925.5,
+    "cpu": 765.0,
+    "mac": 9019.0,
+    "active": 59.525000000000006,
+    "clock": 351.0,
+    "cycles": 208.9
+   },
+   {
+    "gpu": 868.0,
+    "cpu": 955.0,
+    "mac": 9019.0,
+    "active": 57.370000000000005,
+    "clock": 355.0,
+    "cycles": 203.7
+   },
+   {
+    "gpu": 870.0,
+    "cpu": 825.0,
+    "mac": 9820.0,
+    "active": 58.46,
+    "clock": 358.0,
+    "cycles": 209.3
+   },
+   {
+    "gpu": 852.5,
+    "cpu": 754.5,
+    "mac": 8806.0,
+    "active": 58.85,
+    "clock": 351.0,
+    "cycles": 206.6
+   },
+   {
+    "gpu": 850.0,
+    "cpu": 825.5,
+    "mac": 11386.0,
+    "active": 57.870000000000005,
+    "clock": 349.5,
+    "cycles": 202.3
+   }
+  ],
+  "off": [
+   {
+    "gpu": 430.5,
+    "cpu": 925.5,
+    "mac": 9813.0,
+    "active": 33.885000000000005,
+    "clock": 338.0,
+    "cycles": 114.5
+   },
+   {
+    "gpu": 416.0,
+    "cpu": 817.5,
+    "mac": 9019.0,
+    "active": 32.17,
+    "clock": 338.0,
+    "cycles": 108.7
+   },
+   {
+    "gpu": 412.0,
+    "cpu": 805.5,
+    "mac": 9820.0,
+    "active": 32.03,
+    "clock": 338.0,
+    "cycles": 108.3
+   },
+   {
+    "gpu": 410.0,
+    "cpu": 753.0,
+    "mac": 8806.0,
+    "active": 32.26,
+    "clock": 338.0,
+    "cycles": 109.0
+   },
+   {
+    "gpu": 409.0,
+    "cpu": 793.0,
+    "mac": 11386.0,
+    "active": 32.215,
+    "clock": 338.0,
+    "cycles": 108.9
+   }
+  ]
+ },
+ "median": {
+  "tetromino": {
+   "gpu": 868.0,
+   "cpu": 825.0,
+   "mac": 9019.0,
+   "active": 58.46,
+   "clock": 351.0,
+   "cycles": 206.6
+  },
+  "off": {
+   "gpu": 412.0,
+   "cpu": 805.5,
+   "mac": 9813.0,
+   "active": 32.215,
+   "clock": 338.0,
+   "cycles": 108.9
+  }
+ },
+ "extra": {
+  "tetromino": {
+   "gpu": 452.0,
+   "active": 25.7,
+   "cycles": 95.0,
+   "gpu_range": [
+    441.0,
+    495.0
+   ]
+  }
+ },
+ "chains": {
+  "tetromino": [
+   "092949bd8736c323453193fbea9243151a0dac48393da0a19af8b5e573ce2e5b",
+   "63a17b50aa28782ae5a3c3784f0deb926bf32a1ecdd1352237dbb8fd3a743dde"
+  ]
+ },
+ "codes": {
+  "tetromino": [
+   "92dbe9c353b2e9acc3e36244f3bd731dda93b211c51391ab550e963c26da114c",
+   "d11ccb963d80e532dee81a012ac9e4ceab8700c19a9d829e66a618d8ffa1abb5"
+  ]
+ },
+ "baseline": {}
+}
