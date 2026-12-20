@@ -16,6 +16,7 @@ glow ("accents"), and knows what it costs in GPU power and battery time.
 | VHS | tape noise, marked text as the VCR's on-screen display |
 | Thermal Camera | infrared camera with a viewfinder |
 | Acid | rainbow plasma with neon glow |
+| Demo | five demoscene parts joined by wipes, soft plates behind text |
 
 This repo is mostly the author's own setup, but it is meant to be easy to
 clone and wire into yours.
