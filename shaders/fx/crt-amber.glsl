@@ -1,4 +1,5 @@
 // ghostty-fx: Amber CRT
+// ghostty-fx-font: IBM 3270; 2x 22 pt; 1x 28.5 pt; cask font-3270
 // ghostty-fx-config: cursor-style = block
 // ghostty-fx-cursor: cursor/power.glsl
 // Power (GPU over effects off; M5 Pro, December 2026; code b6989033; see fx/README.md, Battery cost):
@@ -211,23 +212,41 @@ float pixelScale() {
 // Height of one terminal row, from the cursor's size only, never its position
 // or style, as Ghostty gets it: the font's height rounded to whole pixels, then
 // adjust-cell-height, rounded again (17 pt on Retina: 44.88, 45, 48.6, 49). A
-// block or bar is that rounded height, whatever the font. An underline's height
-// is a few pixels: its width gives the font's height (2.2 cell widths) instead,
-// a fraction of a pixel off, which can round to a row a pixel apart and shift
-// every line on nvim's r, so it is snapped to a whole font size first
-// (rainRow() in cursor/glyphs.glsl explains it); ROW_EM is JetBrains Mono's. The lines start at the
-// window's edge, not at the cursor: rows sit at a fixed offset from it, so
-// every row still gets the same lines.
-const float ROW_EM = 1.32;
-float scanRow() {
-    bool under = iCurrentCursor.z > iCurrentCursor.w; // by shape, not style: see pixelScale()
-    float h = under ? iCurrentCursor.z * 2.2 : iCurrentCursor.w;
-    if (h < 8.0 || h > 300.0) return FALLBACK_ROW;
-    if (under) {
-        float step = ROW_EM * max(1.0, floor(h / (ROW_EM * 20.0) + 0.5));
-        h = floor(step * max(1.0, floor(h / step + 0.5)) + 0.5);
+// block or bar is that rounded height, whatever the font. An underline has
+// only the font's width (underlineHeight()). A row a pixel off would shift
+// every line on nvim's r. The lines start at the window's edge, not at the
+// cursor: rows sit at a fixed offset from it, so every row still gets the
+// same lines.
+
+// A letter's width and line height in em, of the font this preset brings;
+// ghostty-fx puts JetBrains Mono's (0.6, 1.32) here when it runs without.
+const vec2 FONT_EM = vec2(0.54, 1.0);
+// Its sizes in pixels per em: 22 pt on Retina, 28.5 on a 1x monitor, 30 on a projector.
+const vec3 FONT_PX = vec3(44.0, 28.5, 30.0);
+
+float roundPx(float x) {
+    return floor(x + 0.5);
+}
+
+// The font's height for an underline as wide as a letter. Several heights
+// share a width in whole pixels, so the cursor it was before tells (nvim's r
+// comes from a block), if it is of that size, else the sizes above, else the
+// nearest whole font size.
+float underlineHeight(float width) {
+    vec2 before = iPreviousCursor.zw;
+    if (before.y > before.x && abs(before.y / FONT_EM.y * FONT_EM.x - width) < 1.0) return before.y;
+    for (int i = 0; i < 3; i++) {
+        if (roundPx(FONT_PX[i] * FONT_EM.x) == width) return roundPx(FONT_PX[i] * FONT_EM.y);
     }
-    return floor(h * CELL_HEIGHT + 0.5);
+    float point = pixelScale();
+    return roundPx(roundPx(width / FONT_EM.x / point) * point * FONT_EM.y);
+}
+
+float scanRow() {
+    vec2 c = iCurrentCursor.zw;
+    float h = c.x > c.y ? underlineHeight(c.x) : c.y; // by shape, not style: see pixelScale()
+    if (h < 8.0 || h > 300.0) return FALLBACK_ROW;
+    return roundPx(h * CELL_HEIGHT);
 }
 
 void mainImage(out vec4 fragColor, in vec2 fragCoord)
