@@ -36,6 +36,7 @@ const float CELL_HEIGHT = 1.08;
 
 const vec3 AMBER = vec3(1.0, 0.69, 0.0);
 const vec3 SCREEN = vec3(0.035, 0.02, 0.0); // unlit phosphor; the effect is opaque on purpose
+const float TEXT_LUM = 0.13; // brightness above which a pixel is worth the sharper filter: just over the glass (0.12)
 const float BLOOM_STRENGTH = 0.06; // glow around bright text
 const float BLOOM_RADIUS = 2.0; // in pixels, scales the sample spiral
 const float BLOOM_THRESHOLD = 0.2; // only brighter pixels glow
@@ -94,6 +95,35 @@ vec4 screen(vec2 uv) {
     return vec4(c.rgb, 1.0);
 }
 
+float lum(vec3 c) {
+    return dot(c, vec3(0.299, 0.587, 0.114));
+}
+
+// Brightness at uv through a sharper filter than the GPU's own, which smears a
+// thin stroke over two pixels wherever the curvature puts it between them:
+// Catmull-Rom, its 16 points in five filtered reads (the four corners, all
+// next to nothing, left out). Where uv is a pixel's middle, that pixel.
+float sharpLum(vec2 uv) {
+    vec2 p = uv * iResolution.xy;
+    vec2 c = floor(p - 0.5) + 0.5;
+    vec2 f = p - c;
+    vec2 before = f * (-0.5 + f * (1.0 - 0.5 * f));
+    vec2 right = f * (0.5 + f * (2.0 - 1.5 * f));
+    vec2 after = f * f * (0.5 * f - 0.5);
+    vec2 mid = 1.0 - before - after;
+    vec2 px = 1.0 / iResolution.xy;
+    vec2 at = (c + right / mid) * px;
+    vec2 a = (c - 1.0) * px;
+    vec2 b = (c + 2.0) * px;
+    vec4 side = vec4(before.x * mid.y, after.x * mid.y, before.y * mid.x, after.y * mid.x);
+    vec4 l = vec4(lum(texture(iChannel0, vec2(a.x, at.y)).rgb), lum(texture(iChannel0, vec2(b.x, at.y)).rgb),
+        lum(texture(iChannel0, vec2(at.x, a.y)).rgb), lum(texture(iChannel0, vec2(at.x, b.y)).rgb));
+    float m = lum(texture(iChannel0, at).rgb);
+    float sharp = (m * mid.x * mid.y + dot(l, side)) / (mid.x * mid.y + dot(side, vec4(1.0)));
+    // no darker than what is around, so no dark ring shows beside a letter
+    return max(sharp, min(m, min(min(l.x, l.y), min(l.z, l.w))));
+}
+
 // Smooth random value in [-1, 1] over time, for an irregular flicker. The
 // time must stay small (a clock that wraps): the hash falls apart for large ones.
 float flickerNoise(float t) {
@@ -110,10 +140,6 @@ float vignette(vec2 uv, float strength) {
     vec2 e = min(clamp(uv, 0.0, 1.0), 1.0 - clamp(uv, 0.0, 1.0)); // distance to nearest edges
     float inside = smoothstep(0.0, VIGNETTE_WIDTH, e.x) * smoothstep(0.0, VIGNETTE_WIDTH, e.y);
     return mix(1.0 - strength, 1.0, inside);
-}
-
-float lum(vec3 c) {
-    return dot(c, vec3(0.299, 0.587, 0.114));
 }
 
 // ---------- Marked text ----------
@@ -219,7 +245,10 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord)
 
     // monochrome amber: brightness of the original color
     vec4 src = screen(uv);
-    float l = pow(lum(src.rgb), 0.8) * 1.2;
+    float ink = lum(src.rgb);
+    // the sharper filter only where something is drawn: the glass has nothing to sharpen
+    if (ink > TEXT_LUM) ink = sharpLum(uv);
+    float l = pow(ink, 0.8) * 1.2;
 
     float marked = ACCENTS && nearMarker(uv * iResolution.xy) ? 1.0 : 0.0;
 
