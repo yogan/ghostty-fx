@@ -15,6 +15,24 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
 import shader
 
 
+class FontTests(unittest.TestCase):
+    def test_a_preset_with_a_font_has_its_own_sizes(self):
+        config = "font-size = 22\nkeybind = f17=set_font_size:17\nkeybind = f18=set_font_size:22\n"
+        with patch.object(shader, "ghostty_config", lambda: config):
+            self.assertEqual(shader.display_font_sizes(), dict(builtin=17, external=22))
+            self.assertEqual(shader.display_font_sizes("vhs"), dict(builtin=17, external=22))
+            self.assertEqual(shader.display_font_sizes("crt-amber"), dict(builtin=22, external=28.5))
+
+    def test_check_takes_the_scale_from_the_presets_font(self):
+        self.assertEqual(list(shader.scale_mismatches()), [])
+        small = dict(family="X", cask="", sizes={2: 15.0, 1: 28.5, "projector": None})
+        font = lambda preset: small if preset == "crt-amber" else None
+        with patch.object(shader, "preset_font", font):
+            found = list(shader.scale_mismatches())
+        self.assertEqual(len(found), 1)
+        self.assertIn("Retina at 15 pt", found[0])
+
+
 class RunsTests(unittest.TestCase):
     def test_newest_run_leads_and_older_runs_fill_its_gaps(self):
         def run(date, specs, active):

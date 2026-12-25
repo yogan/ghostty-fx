@@ -112,10 +112,9 @@ def fingerprint(text):
 
 def code_fingerprint(text):
     """A shader's hash without its comments and spacing: what the GPU runs. The
-    headers' power lines and other comments change without changing the cost."""
-    text = re.sub(r"/\*.*?\*/", " ", text, flags=re.S)
-    text = re.sub(r"//[^\n]*", " ", text)
-    return fingerprint(" ".join(text.split()))
+    headers' power lines and other comments change without changing the cost.
+    The font a preset brings does change it, and counts."""
+    return fingerprint(shader().switcher()["code"](text))
 
 
 def compile_chain(read, preset, mode, save_cursor):
@@ -647,6 +646,27 @@ def restore_windows(layout):
     return False
 
 
+def normal_font(cleanup):
+    """Effects off while the run fits the windows and notes the scene's grid,
+    if the preset in use brings a font of its own; back at the end. The scene
+    is laid out in the normal font: ghostty-fx gives each preset measured its
+    own, in every window, and takes it away again."""
+    conf = Path.home() / ".config/ghostty/fx.conf"
+    text = conf.read_text() if conf.is_file() else ""
+    preset = shader().selection(text)
+    if not preset or not shader().switcher()["font_lines"](text):
+        return
+    switch = [str(ROOT / "bin/ghostty-fx")]
+    subprocess.run([*switch, "off"], check=True, capture_output=True)
+    time.sleep(1)  # tmux takes the new grid
+
+    def back():
+        subprocess.run([*switch, preset], capture_output=True)
+        time.sleep(1)
+
+    cleanup.callback(back)
+
+
 def restore_font(saved):
     """The run set each display's font size (HS_FIT): step it back until the
     terminal has the width in cells it had before."""
@@ -808,6 +828,10 @@ def run(args, cases, wanted=None):
         )
     if args.scene and not os.environ.get("TMUX"):
         raise ValueError("run inside tmux: the run opens its own window there (or pass --no-scene)")
+    for preset in dict.fromkeys(p.partition(":")[0] for p, _ in cases):
+        font = shader().preset_font(preset)
+        if font and not shader().switcher()["font_installed"](font["family"]):
+            raise ValueError(f"{preset} is measured in its font {font['family']}: brew install --cask {font['cask']}")
     before = display_inventory()
     phases = phases_for(args.setup, before)
     baseline, head, prefix = (
@@ -903,6 +927,7 @@ def run(args, cases, wanted=None):
             grid_before = grid_path.read_text().strip()
             # by the grid's width, so only in a window as wide as before
             cleanup.callback(lambda: astray or restore_font(grid_before))
+            normal_font(cleanup)
 
         cleanup.callback(put_back)
         scene = None

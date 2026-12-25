@@ -185,10 +185,28 @@ def font_size():
 FONT_KEYS = {"builtin": "f17", "external": "f18"}
 
 
-def display_font_sizes():
+@functools.cache
+def switcher():
+    """What bin/ghostty-fx defines: how it reads a preset, fonts too."""
+    import runpy
+
+    return runpy.run_path(str(Path(__file__).resolve().parents[1] / "bin/ghostty-fx"))
+
+
+def preset_font(preset):
+    """The font a preset brings (its "// ghostty-fx-font:" line), or None."""
+    path = SHADERS / "fx" / (preset + ".glsl")
+    return switcher()["preset_font"](path.read_text()) if path.is_file() else None
+
+
+def display_font_sizes(preset=None):
     """The font size Ghostty's windows get on each display, in points: the
-    built-in (Retina) display's and the external monitors' (1x), from the
-    config's keybinds for FONT_KEYS, else its font-size (as without Hammerspoon)."""
+    built-in (Retina) display's and the external monitors' (1x), a preset's
+    own where it brings a font, else from the config's keybinds for FONT_KEYS,
+    else its font-size (as without Hammerspoon)."""
+    font = preset and preset_font(preset)
+    if font:
+        return {"builtin": font["sizes"][2], "external": font["sizes"][1]}
     config = ghostty_config()
     sizes = {}
     for display, key in FONT_KEYS.items():
@@ -213,10 +231,20 @@ def scale_mismatches():
     """Every shader with pixelScale() has the same one, and its CURSOR_HEIGHT_1X
     tells the displays apart by the cursor's height (1.32 em, the default
     font's) at the size Ghostty's windows get there: 1 on a monitor, 2 on
-    Retina, also SCALE_SPARE_PT steps larger on the one and smaller on the other."""
-    sizes = display_font_sizes()
-    monitor = 1.32 * (sizes["external"] + SCALE_SPARE_PT)
-    retina = 1.32 * (sizes["builtin"] - SCALE_SPARE_PT) * 2
+    Retina, also SCALE_SPARE_PT steps larger on the one and smaller on the
+    other. The same at the sizes of the fonts presets bring, whose line height
+    their FONT_EM gives."""
+    looks = {None: (display_font_sizes(), 1.32)}
+    for preset in available():
+        if not preset_font(preset):
+            continue
+        em = re.search(r"^const vec2 FONT_EM = vec2\([\d.]+, ([\d.]+)\);", stages(preset)[-1].read_text(), re.M)
+        if not em:
+            yield (f"{preset}.glsl: brings a font, but has no const vec2 FONT_EM, its letters' width and line "
+                   "height in em (see Font size per display in fx/README.md)")
+            continue
+        for path in stages(preset):
+            looks[path] = display_font_sizes(preset), float(em[1])
     pattern = re.compile(
         r"^const float CURSOR_HEIGHT_1X = [0-9.]+;\nfloat pixelScale\(\) \{\n.*?^\}\n",
         re.M | re.S,
@@ -232,10 +260,13 @@ def scale_mismatches():
             continue
         copies.setdefault(found[0], []).append(path.name)
         height = float(re.search(r"= ([0-9.]+);", found[0])[1])
-        if scale_of(monitor, height) != 1 or scale_of(retina, height) != 2:
-            yield (f"{path.name}: CURSOR_HEIGHT_1X = {height} does not tell a monitor at "
-                   f"{sizes['external']:g} pt from Retina at {sizes['builtin']:g} pt, "
-                   f"with {SCALE_SPARE_PT} pt to spare")
+        for sizes, em in {id(look): look for look in (looks[None], looks.get(path, looks[None]))}.values():
+            monitor = em * (sizes["external"] + SCALE_SPARE_PT)
+            retina = em * (sizes["builtin"] - SCALE_SPARE_PT) * 2
+            if scale_of(monitor, height) != 1 or scale_of(retina, height) != 2:
+                yield (f"{path.name}: CURSOR_HEIGHT_1X = {height} does not tell a monitor at "
+                       f"{sizes['external']:g} pt from Retina at {sizes['builtin']:g} pt, "
+                       f"with {SCALE_SPARE_PT} pt to spare")
     if len(copies) > 1:
         yield "pixelScale() differs between " + " and ".join(
             ", ".join(names) for names in copies.values()
@@ -922,10 +953,9 @@ def load_campaign(args):
 
 def measured_code(preset_text, cursor_text):
     """The code a preset's figures belong to: its own and its cursor shader's,
-    comments and spacing aside, as bin/ghostty-fx reads the stamp."""
-    def code(text):
-        text = re.sub(r"/\*.*?\*/", " ", text, flags=re.S)
-        return " ".join(re.sub(r"//[^\n]*", " ", text).split())
+    comments and spacing aside, and the font it brings, as bin/ghostty-fx
+    reads the stamp."""
+    code = switcher()["code"]
     both = code(preset_text) + "\n" + code(cursor_text or "")
     return hashlib.sha256(both.encode()).hexdigest()[:8]
 

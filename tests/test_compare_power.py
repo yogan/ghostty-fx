@@ -112,6 +112,26 @@ class CompareTests(unittest.TestCase):
                 launch.assert_not_called()
             self.assertFalse((home / "out").exists())
 
+    def test_a_font_is_part_of_the_code_measured(self):
+        text = "// ghostty-fx: X\n// ghostty-fx-font: {}; cask {}\nvoid main() {{}}\n"
+        was = campaign.code_fingerprint(text.format("IBM 3270; 2x 22 pt; 1x 28.5 pt", "font-3270"))
+        self.assertEqual(was, campaign.code_fingerprint(text.format("IBM 3270; 2x 22 pt;  1x 28.5 pt", "renamed")))
+        self.assertNotEqual(was, campaign.code_fingerprint(text.format("IBM 3270; 2x 22 pt; 1x 28 pt", "font-3270")))
+        # without a font as ever, so that kept figures stay current
+        plain = "// ghostty-fx: X\nvoid  main() {}\n"
+        self.assertEqual(campaign.code_fingerprint(plain), campaign.fingerprint("void main() {}"))
+
+    def test_a_missing_font_stops_a_run_at_the_start(self):
+        fake = SimpleNamespace(preset_font=lambda preset: dict(family="No Such Font", cask="font-none"),
+                               switcher=lambda: dict(font_installed=lambda family: False))
+        with tempfile.TemporaryDirectory() as tmp, patch.object(campaign, "shader", lambda: fake), \
+                patch.object(Path, "home", lambda: Path(tmp)), patch.object(campaign, "display_inventory") as inventory:
+            fx = Path(tmp) / ".config/ghostty/shaders/fx"
+            fx.mkdir(parents=True)
+            with patch.object(campaign, "FX", fx), self.assertRaisesRegex(ValueError, "font-none"):
+                campaign.run(SimpleNamespace(scene=False), [("x", "single")])
+            inventory.assert_not_called()
+
     def test_all_chains_from_actual_baseline_and_checkout_in_scratch_only(self):
         from subprocess import DEVNULL, CalledProcessError, check_output
 
@@ -303,7 +323,8 @@ class CompareTests(unittest.TestCase):
         screens = [dict(builtin=True, name="Panel <test>", resolution="3024 x 1964")]
         if setup == "both":
             screens.append(dict(builtin=False, name="Monitor", resolution="2560 x 1440"))
-        sampler = SimpleNamespace(chip=lambda: "test", power_source=lambda: "ac")
+        sampler = SimpleNamespace(chip=lambda: "test", power_source=lambda: "ac", preset_font=lambda preset: None,
+                                  switcher=campaign.shader().switcher)
         for target, attr, value in [
             (campaign, "ROOT", root),
             (campaign, "FX", fx),
