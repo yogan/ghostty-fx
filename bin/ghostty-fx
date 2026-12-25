@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Usage: ghostty-fx [list | next | prev | toggle | off | <id> | accents [on|off]
                   | version [pushed|edited] | variant [next|prev|toggle|off|NAME=value,...]
-                  | power ac|battery | display dense|normal]
+                  | fonts on|off | power ac|battery | display dense|normal]
 
 With no arguments, show the selected effect. List shows IDs and display names.
 Next/prev rotate in fx/order, then through unlisted effects alphabetically;
@@ -46,11 +46,21 @@ while stepping or toggling), with the
 option's words or the part's name in words (FAR_BOKEH: "without far bokeh"). Its cost
 line stays the full effect's.
 
+Fonts switches the presets' own fonts for good (default on). A preset can
+recommend one, with its sizes and the Homebrew cask that has it:
+// ghostty-fx-font: IBM 3270; 2x 22 pt; 1x 28.5 pt; cask font-3270
+(2x a Retina display, 1x any other; "projector 30 pt" for mirroring to Full HD,
+else in proportion to 1x). Switching to or from it changes effect, font and
+size in one go in every window, also ones sized by hand; other switches touch
+neither. With fonts off, or the font missing (the alert says so), the preset
+runs in the normal font at the normal sizes.
+
 GHOSTTY_FX_ACCENTS=on or off overrides the saved state, as
 tools/shader.py measure does; GHOSTTY_FX_MEASURING=on tells the FX page
 (it pauses its preview, which would use the GPU).
 """
 
+import ctypes
 import fcntl
 import functools
 import hashlib
@@ -60,10 +70,12 @@ import os
 from pathlib import Path
 import re
 import shutil
+import struct
 import subprocess
 import sys
 import tarfile
 import tempfile
+import termios
 from urllib.parse import quote
 
 
@@ -86,6 +98,8 @@ version_state = config / "fx.version"
 variant_state = config / "fx.variant"
 # The variant toggle left for the whole effect, to come back to ("<effect> FIZZ=false").
 variant_left = config / "fx.variant-left"
+# "off": presets run in the normal font, not the one they recommend.
+fonts_state = config / "fx.fonts"
 # An effect with accents switched off runs from a copy with the switch set;
 # its name says so, so Ghostty, reading a new path, compiles it anew.
 running = config / "fx-run"
@@ -223,9 +237,12 @@ def then_text(name, relative):
 
 def code(text):
     """What the GPU runs of a shader: without comments and spacing (as
-    tools/compare-power.py compares them), so a header rewrite is no edit."""
+    tools/compare-power.py compares them), so a header rewrite is no edit; but
+    with the font and sizes it brings, which change its look and cost."""
+    font = FONT.search(text)
     text = re.sub(r"/\*.*?\*/", " ", text, flags=re.S)
-    return " ".join(re.sub(r"//[^\n]*", " ", text).split())
+    text = " ".join(re.sub(r"//[^\n]*", " ", text).split())
+    return text + (font_code(font[1]) if font else "")
 
 
 def edited(name):
@@ -387,22 +404,311 @@ def accents_on(name=None):
     return default_on(name) if chosen is None else chosen
 
 
-def stage_path(relative, text, plain, changes=""):
+def stage_path(relative, text, plain, changes="", normal_font=False):
     """Keep the original path unless this stage runs as pushed (text other
-    than the file's), as a variant (constants set: changes) or needs its
-    ACCENTS switch turned off."""
+    than the file's), as a variant (constants set: changes), needs its
+    ACCENTS switch turned off, or runs without the font whose proportions it
+    names (FONT_EM)."""
     then = text != read_optional(shaders / relative)
     text = with_variant(text, changes)
     switch = plain and re.search(r"^const bool ACCENTS = true;", text, re.M)
-    if not then and not switch and not changes:
+    normal_font = normal_font and FONT_EM.search(text)
+    if normal_font:
+        text = FONT_EM.sub(f"const vec2 FONT_EM = {NORMAL_EM};", text)
+    if not then and not switch and not changes and not normal_font:
         return f"shaders/fx/{relative}"
     running.mkdir(exist_ok=True)
     # Encode the full relative path: cursors in different folders can share a stem.
     tag = "-" + re.sub(r"[^A-Za-z0-9]+", "-", changes) if changes else ""
     copy = running / (quote(relative.removesuffix(".glsl"), safe="")
-                      + ("-pushed" if then else "") + tag + ("-no-accents" if switch else "") + ".glsl")
+                      + ("-pushed" if then else "") + tag + ("-no-accents" if switch else "")
+                      + ("-normal-font" if normal_font else "") + ".glsl")
     write_atomic(copy, SWITCH.sub("const bool ACCENTS = false;", text) if switch else text)
     return f"fx-run/{copy.name}"
+
+
+# ---------- a preset's own font ----------
+
+FONT = re.compile(r"^// ghostty-fx-font:(.*)$", re.M)
+# A letter's width and line height in em, for what a shader can tell from the
+# cursor's size alone: the preset's font's, or the normal one's (JetBrains
+# Mono) while the preset runs without its own.
+FONT_EM = re.compile(r"^const vec2 FONT_EM = [^;]+;", re.M)
+NORMAL_EM = "vec2(0.6, 1.32)"
+# The keys Hammerspoon presses for a window's screen, by its pixels per point,
+# and for mirroring to Full HD (see fitFont in hammerspoon/ghostty_fx.lua).
+FONT_KEYS = {2: "f17", 1: "f18", "projector": "f19"}
+RUNS_FONT = re.compile(r"font-family|keybind = f1[789]=")
+
+
+def font_code(line):
+    """A font line's part that changes the picture: all but the cask."""
+    parts = [" ".join(part.split()) for part in line.split(";")]
+    return " font " + "; ".join(part for part in parts if part and not part.startswith("cask "))
+
+
+def preset_font(text):
+    """The font a preset recommends: its family, sizes in points and cask; None
+    for the normal one."""
+    line = FONT.search(text)
+    if not line:
+        return None
+    family, *rest = [part.strip() for part in line[1].split(";")]
+    sizes = {m[1]: float(m[2]) for part in rest if (m := re.fullmatch(r"(2x|1x|projector) ([\d.]+) pt", part))}
+    cask = next((part[5:].strip() for part in rest if part.startswith("cask ")), "")
+    if not family or '"' in family or not {"2x", "1x"} <= sizes.keys() or len(sizes) + bool(cask) != len(rest):
+        raise ValueError(f"not a font line (family; 2x N pt; 1x N pt; cask NAME): {line[0]}")
+    return dict(family=family, cask=cask, sizes={2: sizes["2x"], 1: sizes["1x"], "projector": sizes.get("projector")})
+
+
+def ghostty_text():
+    """Ghostty's own config."""
+    return (read_optional(config / "config")
+            or read_optional(Path.home() / "Library/Application Support/com.mitchellh.ghostty/config"))
+
+
+def window_sizes(text):
+    """The size a window gets per kind of display, from a config's FONT_KEYS
+    lines (the last of each), else its font-size, as without Hammerspoon."""
+    plain = re.findall(r"^\s*font-size\s*=\s*([\d.]+)", text, re.M)
+    sizes = {}
+    for kind, key in FONT_KEYS.items():
+        bound = re.findall(rf"^\s*keybind\s*=\s*{key}=set_font_size:([\d.]+)", text, re.M)
+        sizes[kind] = float((bound or plain or [13])[-1])
+    return sizes
+
+
+def font_config(font):
+    """A preset's font as Ghostty settings: the family, the keys for each kind
+    of display, and the size a new window opens with, before Hammerspoon fits
+    it (the 1x displays', as in the config, unless there are none)."""
+    sizes, normal = dict(font["sizes"]), window_sizes(ghostty_text())
+    if not sizes["projector"]:  # as much larger than 1x as normally, to half a point
+        sizes["projector"] = round(sizes[1] * normal["projector"] / normal[1] * 2) / 2
+    lines = [f'font-family{style} = ""' for style in ("", "-bold", "-italic", "-bold-italic")]
+    lines.append(f'font-family = "{font["family"]}"')
+    lines += [f"keybind = {key}=set_font_size:{sizes[kind]:g}" for kind, key in FONT_KEYS.items()]
+    return lines + [f"font-size = {sizes[carrier(displays())]:g}"]
+
+
+def font_lines(text):
+    """What of fx.conf sets the font and its sizes: none for the normal ones."""
+    return [line for line in text.splitlines() if RUNS_FONT.match(line)]
+
+
+def use_font(font):
+    """Whether presets run in their own font, and this one is installed. A
+    measurement needs it: its figures are the preset's with its font."""
+    if os.environ.get("GHOSTTY_FX_MEASURING") == "on":
+        if not font_installed(font["family"]):
+            raise ValueError(f"the font {font['family']} is not installed (brew install --cask {font['cask']})")
+        return True
+    return read_optional(fonts_state).strip() != "off" and font_installed(font["family"])
+
+
+def missing_font(name):
+    """What the alert says for a preset whose font is not installed."""
+    font = preset_font(source(name)) if name else None
+    if not font or read_optional(fonts_state).strip() == "off" or font_installed(font["family"]):
+        return ""
+    return "⚠ Font missing: " + (f"cask {font['cask']}" if font["cask"] else font["family"])
+
+
+@functools.cache
+def framework(name):
+    return ctypes.CDLL(f"/System/Library/Frameworks/{name}.framework/{name}")
+
+
+@functools.cache
+def font_installed(family):
+    """Whether macOS has the font: asked by name, it answers with another one
+    where it lacks it. A few milliseconds, where ghostty +list-fonts takes
+    a good part of a second."""
+    cf, ct, ref = framework("CoreFoundation"), framework("CoreText"), ctypes.c_void_p
+    cf.CFStringCreateWithCString.argtypes, cf.CFStringCreateWithCString.restype = [ref, ctypes.c_char_p, ctypes.c_uint32], ref
+    ct.CTFontCreateWithName.argtypes, ct.CTFontCreateWithName.restype = [ref, ctypes.c_double, ref], ref
+    ct.CTFontCopyFamilyName.argtypes, ct.CTFontCopyFamilyName.restype = [ref], ref
+    cf.CFStringGetCString.argtypes = [ref, ctypes.c_char_p, ctypes.c_long, ctypes.c_uint32]
+    utf8, buf = 0x08000100, ctypes.create_string_buffer(512)
+    font = ct.CTFontCreateWithName(cf.CFStringCreateWithCString(None, family.encode(), utf8), 12.0, None)
+    return bool(cf.CFStringGetCString(ct.CTFontCopyFamilyName(font), buf, 512, utf8)) and buf.value.decode() == family
+
+
+def displays():
+    """The displays showing something of their own, each (width in pixels,
+    pixels per point). As Hammerspoon sees them, which sizes new windows."""
+    cg, ref = framework("CoreGraphics"), ctypes.c_void_p
+    cg.CGDisplayCopyDisplayMode.restype = ref
+    for call in (cg.CGDisplayModeGetPixelWidth, cg.CGDisplayModeGetWidth):
+        call.argtypes, call.restype = [ref], ctypes.c_size_t
+    ids, count, found = (ctypes.c_uint32 * 16)(), ctypes.c_uint32(), []
+    if cg.CGGetActiveDisplayList(16, ids, ctypes.byref(count)):
+        return []
+    for display in ids[:count.value]:
+        mode = cg.CGDisplayCopyDisplayMode(display)
+        if mode and not cg.CGDisplayMirrorsDisplay(display):
+            pixels, points = cg.CGDisplayModeGetPixelWidth(mode), cg.CGDisplayModeGetWidth(mode)
+            found.append((pixels, 2 if pixels >= 2 * points else 1))
+    return found
+
+
+def mirroring(screens):
+    """Whether the built-in display is mirrored to a Full HD one, as
+    fxMirroring in hammerspoon/ghostty_fx.lua has it: one screen, the lid open."""
+    if screens != [(1920, 1)]:
+        return False
+    out = subprocess.run(["/usr/sbin/ioreg", "-r", "-k", "AppleClamshellState", "-d", "1"], capture_output=True, text=True)
+    return '"AppleClamshellState" = No' in str(out.stdout)
+
+
+def carrier(screens):
+    """The kind of display whose windows take their new size from font-size,
+    in the very reload that changes the font: the only kind there is, else 1x.
+    In windows of the other kind the old size can show for a moment: up to
+    16 ms on the built-in display, but up to 90 on a monitor."""
+    return min((scale for _, scale in screens), default=1)
+
+
+# Ghostty takes AppleScript's events, here sent as such: osascript takes
+# a tenth of a second to start, and cannot tell two Ghostty processes apart.
+class Desc(ctypes.Structure):
+    _fields_ = [("type", ctypes.c_uint32), ("data", ctypes.c_void_p)]
+
+
+def code4(text):
+    return int.from_bytes(text.encode(), "big")
+
+
+def send_event(pid, event, parameters, wait=True):
+    """Send an Apple event (its eight-letter code) and return the reply.
+    ValueError where the process does not take it (no permission, gone)."""
+    ae, ref = framework("CoreServices"), ctypes.POINTER(Desc)
+    ae.AEBuildAppleEvent.argtypes = [ctypes.c_uint32] * 3 + [ctypes.c_void_p, ctypes.c_long, ctypes.c_short,
+                                                             ctypes.c_int32, ref, ctypes.c_void_p, ctypes.c_char_p]
+    ae.AESendMessage.argtypes = [ref, ref, ctypes.c_int32, ctypes.c_long]
+    target, made, reply = ctypes.c_int32(pid), Desc(), Desc()
+    error = ae.AEBuildAppleEvent(code4(event[:4]), code4(event[4:]), code4("kpid"), ctypes.byref(target), 4, -1, 0,
+                                 ctypes.byref(made), None, parameters.encode())
+    # waits 3 s at most (counted in 60ths)
+    error = error or ae.AESendMessage(ctypes.byref(made), ctypes.byref(reply), 3 if wait else 1, 180)
+    if error:
+        raise ValueError(f"Apple event {event}: error {error}")
+    return reply
+
+
+def ask(pid, key):
+    """A property (its four-letter code) of every terminal of a Ghostty process."""
+    ae, ref = framework("CoreServices"), ctypes.POINTER(Desc)
+    ae.AEGetParamDesc.argtypes = [ref, ctypes.c_uint32, ctypes.c_uint32, ref]
+    ae.AECountItems.argtypes = [ref, ctypes.POINTER(ctypes.c_long)]
+    ae.AEGetNthPtr.argtypes = [ref, ctypes.c_long, ctypes.c_uint32, ctypes.c_void_p, ctypes.c_void_p,
+                               ctypes.c_void_p, ctypes.c_long, ctypes.POINTER(ctypes.c_long)]
+    reply = send_event(pid, "coregetd", f"'----':obj {{want:type('prop'), form:'prop', seld:type('{key}'), from:"
+                       "obj {want:type('Gtrm'), form:'indx', seld:'abso'('all '), from:'null'()}}")
+    found, count, values = Desc(), ctypes.c_long(), []
+    if ae.AEGetParamDesc(ctypes.byref(reply), code4("----"), code4("list"), ctypes.byref(found)):
+        raise ValueError("Ghostty names no terminals")
+    ae.AECountItems(ctypes.byref(found), ctypes.byref(count))
+    for i in range(1, count.value + 1):
+        buf, size = ctypes.create_string_buffer(1024), ctypes.c_long()
+        ae.AEGetNthPtr(ctypes.byref(found), i, code4("utf8"), None, None, buf, 1024, ctypes.byref(size))
+        values.append(buf.raw[:size.value].decode())
+    return values
+
+
+def terminals(pid):
+    """A Ghostty process's terminals, in windows, tabs and splits: id and tty."""
+    return list(zip(ask(pid, "ID  "), ask(pid, "Gtty")))
+
+
+def perform(pid, terminal, action, wait=False):
+    """Have Ghostty perform a keybind action on a terminal, focused or not."""
+    send_event(pid, "GhstPfAc", '\'----\':"%s", \'GonT\':obj {want:type(\'Gtrm\'), form:\'ID  \', '
+               'seld:"%s", from:\'null\'()}' % (action, terminal), wait)
+
+
+# The row, in pixels, that tells a 1x display from Retina: between the two at
+# the sizes windows get there, as pixelScale() in the shaders has it for the
+# cursor (1.5 times CURSOR_HEIGHT_1X, and adjust-cell-height).
+ROW_2X = 1.5 * 26.4 * 1.08
+
+
+def on_display(tty, screens):
+    """Pixels per point of the display a terminal is on. Ghostty doesn't say;
+    its rows' height does, or a window larger than any 1x display."""
+    kinds = {scale for _, scale in screens}
+    if len(kinds) == 1:
+        return kinds.pop()
+    try:
+        fd = os.open(tty, os.O_RDONLY | os.O_NOCTTY | os.O_NONBLOCK)
+        try:
+            rows, _, width, height = struct.unpack("4H", fcntl.ioctl(fd, termios.TIOCGWINSZ, b"\0" * 8))
+        finally:
+            os.close(fd)
+    except OSError:
+        return 1
+    widest = max((pixels for pixels, scale in screens if scale == 1), default=0)
+    return 2 if rows and height // rows >= ROW_2X or width > widest else 1
+
+
+def ghostties():
+    """The Ghostty processes on this config, not those started with their own."""
+    out = subprocess.run(["pgrep", "-a", "-U", str(os.getuid()), "-lf", "^/[^ ]*/MacOS/ghostty( |$)"],
+                         capture_output=True, text=True)
+    return [int(line.split()[0]) for line in str(out.stdout).splitlines()
+            if "--config-" not in line and " +" not in line]
+
+
+def switch_fonts(before, now):
+    """Take Ghostty from the fx.conf before to the one now, whose font differs,
+    its windows' sizes too. False where that did not work (a plain reload is
+    left to do).
+
+    A reload changes font and size in one step, to font-size, but only in
+    windows whose size no key ever set; Hammerspoon's keys do set it in all.
+    So the windows on one kind of display (carrier) are first unmarked, which
+    shows nothing while font-size is the size they have, and take the new size
+    from the reload. Those on another kind keep theirs in the reload and are
+    set right behind it: a frame or two with the new font at the old size can
+    show there. At the end all are marked again, so that no later reload
+    changes a size."""
+    screens, own = displays(), ghostty_text()
+    first = carrier(screens)
+    was, will = window_sizes(own + "\n" + before), window_sizes(own + "\n" + now)
+    if mirroring(screens):
+        was[1], will[1] = was["projector"], will["projector"]
+    font_size = lambda text: float((re.findall(r"^\s*font-size\s*=\s*([\d.]+)", own + "\n" + text, re.M) or [13])[-1])
+    kept = "\n".join(line for line in now.splitlines() if not line.startswith("font-size"))
+    try:
+        for pid in ghostties():
+            windows = {terminal: on_display(tty, screens) for terminal, tty in terminals(pid)}
+            if not windows:
+                continue
+            some = next(iter(windows))
+            # font-size to the size they have, in the look before
+            if font_size(before) != was[first]:
+                write_atomic(state, f"{before}font-size = {was[first]:g}\n")
+                perform(pid, some, "reload_config", wait=True)
+            for terminal in windows:
+                if windows[terminal] == first:
+                    perform(pid, terminal, "reset_font_size", wait=True)
+            write_atomic(state, f"{kept}\nfont-size = {will[first]:g}\n")
+            perform(pid, some, "reload_config")
+            # normal sizes with no key for them come from font-size alone
+            unkeyed = not font_lines(now) and not re.search(rf"^\s*keybind\s*=\s*{FONT_KEYS[first]}=", own, re.M)
+            for terminal in sorted(windows, key=lambda terminal: windows[terminal] == first):
+                kind = windows[terminal]
+                perform(pid, terminal, "reset_font_size" if unkeyed and kind == first else f"set_font_size:{will[kind]:g}")
+            terminals(pid)  # answers once Ghostty has done all that
+            write_atomic(state, now)
+            if font_size(now) != will[first]:  # for later: nothing to see, all sizes are marked
+                perform(pid, some, "reload_config")
+        return True
+    except ValueError as error:
+        print(f"ghostty-fx: {error}", file=sys.stderr)
+        return False
+    finally:
+        write_atomic(state, now)
 
 
 def effect_config(name):
@@ -428,8 +734,12 @@ def effect_config(name):
                 raise ValueError(f"missing cursor shader for {name}: {cursor}")
             path = stage_path(cursor, cursor_text, plain, shared_changes(cursor_text, variant(name)))
             lines.append(f"custom-shader = {path}")
+    font = preset_font(text)
+    own = font and use_font(font)
+    if own:
+        lines.extend(font_config(font))
     # Keep visible windows moving; `true` also stutters on focused idle snow (fx/README.md, Performance).
-    lines.extend([f"custom-shader = {stage_path(effect, text, plain, variant(name))}", "custom-shader-animation = always"])
+    lines.extend([f"custom-shader = {stage_path(effect, text, plain, variant(name), font and not own)}", "custom-shader-animation = always"])
     return "\n".join(lines) + "\n"
 
 
@@ -446,8 +756,7 @@ def resolve(name, names):
 @functools.cache
 def chip():
     """This Mac's chip as the Power lines name it (M5 Pro)."""
-    import ctypes  # sysctlbyname: no process to start on each key press
-
+    # sysctlbyname: no process to start on each key press
     libc, size = ctypes.CDLL(None), ctypes.c_size_t(64)
     buf = ctypes.create_string_buffer(64)
     if libc.sysctlbyname(b"machdep.cpu.brand_string", buf, ctypes.byref(size), None, 0):
@@ -627,6 +936,11 @@ def describe(name, stepping=False):
     return text + variant_line(name, text, stepping)
 
 
+def with_note(text, note):
+    """The alert with a warning on its fifth line, below a variant's."""
+    return text + "\n" * (5 - len(text.split("\n"))) + note if note else text
+
+
 def publish(name):
     """The state, for the FX page to pick up when opened (fx-state.js)."""
     data = dict(preset=name, accents=accents_on(name), power="battery" if on_battery() else "ac",
@@ -646,9 +960,10 @@ def main(args):
     if args in (["-h"], ["--help"]):
         print(__doc__.strip())
         return
-    valid = ((len(args) <= 1 and args[:1] not in (["power"], ["display"])) or (args[0] == "power" and args[1:] in (["ac"], ["battery"]))
+    valid = ((len(args) <= 1 and args[:1] not in (["power"], ["display"], ["fonts"])) or (args[0] == "power" and args[1:] in (["ac"], ["battery"]))
              or (args[0] == "display" and args[1:] in (["dense"], ["normal"]))
              or (args[0] == "accents" and args[1:] in (["on"], ["off"]))
+             or (args[0] == "fonts" and args[1:] in (["on"], ["off"]))
              or (args[0] == "version" and args[1:] in (["pushed"], ["edited"]))
              or (args[0] == "variant" and len(args) == 2
                  and (args[1] in ("next", "prev", "toggle", "off") or CHANGES.fullmatch(args[1]))))
@@ -673,6 +988,7 @@ def main(args):
     with (config / "fx.lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
         command = args[0]
+        before = read_optional(state)
         raw = selected()
         current = resolve(raw, names)
         if command == "accents" and not (current and has_accents(current)):
@@ -731,6 +1047,12 @@ def main(args):
             write_atomic(state, effect_config(current))
             name = current
             result = describe(current)
+        elif command == "fonts":
+            write_atomic(fonts_state, args[1] + "\n")
+            if current:
+                write_atomic(state, effect_config(current))
+            name = current
+            result = f"Preset fonts {args[1]}"
         elif command in ("power", "display", "accents"):
             if command in ("power", "display"):
                 where = power_state if command == "power" else display_state
@@ -787,9 +1109,17 @@ def main(args):
             result = describe(name)
         publish(name)
 
-        reload = subprocess.run(["pkill", "-USR2", "-a", "-U", str(os.getuid()), "-x", "ghostty"])
-        if reload.returncode not in (0, 1):  # No running Ghostty is fine.
-            raise ValueError("config saved, but Ghostty reload signal failed")
+        note = missing_font(name)
+        now = read_optional(state)
+        if font_lines(before) == font_lines(now) or not switch_fonts(before, now):
+            reload = subprocess.run(["pkill", "-USR2", "-a", "-U", str(os.getuid()), "-x", "ghostty"])
+            if reload.returncode not in (0, 1):  # No running Ghostty is fine.
+                raise ValueError("config saved, but Ghostty reload signal failed")
+            if font_lines(before) != font_lines(now) and reload.returncode == 0:
+                if os.environ.get("GHOSTTY_FX_MEASURING") == "on":
+                    raise ValueError("could not set the font size in Ghostty's windows (AppleScript)")
+                note = "⚠ Font size not set: Cmd+0 sets it"
+        result = with_note(result, note)
         print(result)
 
 

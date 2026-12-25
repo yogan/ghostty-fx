@@ -51,8 +51,8 @@ local function showFxAlert(msg)
     local lines = {}
     for line in (msg .. "\n"):gmatch("([^\n]*)\n") do table.insert(lines, line) end
     -- a third line, for an edited effect: which version runs; a fourth for a
-    -- variant: what it leaves out
-    local head, note, version, variant = lines[1], lines[2], lines[3], lines[4]
+    -- variant: what it leaves out; a fifth: a preset's own font that is missing
+    local head, note, version, variant, font = lines[1], lines[2], lines[3], lines[4], lines[5]
     local style = function(size, color, bold)
         local font = { size = size, name = bold and hs.styledtext.defaultFonts.boldSystem.name or nil }
         return { font = font, color = color, paragraphStyle = { alignment = "center" } }
@@ -76,6 +76,9 @@ local function showFxAlert(msg)
     if variant and variant ~= "" then
         text = text .. hs.styledtext.new("\n" .. variant, style(15, c.edited))
     end
+    if font and font ~= "" then
+        text = text .. hs.styledtext.new("\n" .. font, style(15, c.warn))
+    end
     -- hs.alert sizes to its text: an invisible line a point high, two
     -- characters spaced apart, sets the width
     text = text .. hs.styledtext.new("\n__", { font = { size = 1 }, kerning = FX_ALERT_WIDTH / 2,
@@ -84,8 +87,8 @@ local function showFxAlert(msg)
     -- on the screen Ghostty is on, not the one in front (the FX page's, on Apply)
     local app = hs.application.get("com.mitchellh.ghostty")
     local win = app and (app:focusedWindow() or app:mainWindow())
-    -- longer with a variant's line, which takes a while to read
-    local seconds = (variant and variant ~= "") and 6 or 3
+    -- longer with a variant's or a font's line, which takes a while to read
+    local seconds = ((variant and variant ~= "") or (font and font ~= "")) and 6 or 3
     fxAlert = hs.alert.show(text, {}, win and win:screen() or hs.screen.mainScreen(), seconds)
 end
 
@@ -201,7 +204,8 @@ local GHOSTTY = "com.mitchellh.ghostty"
 -- a Retina screen, and Ghostty keeps one size per window. The Ghostty config
 -- binds F17 to the size for Retina (2x) screens, F18 to the one for 1x
 -- screens and F19 to the one for mirroring to Full HD (set_font_size; see
--- the comment there). A window gets its
+-- the comment there); a preset with a font of its own binds them to that
+-- font's sizes while it runs. A window gets its
 -- screen's size when it opens, when it lands on another screen (dragged
 -- there, or a screen comes or goes) and on Cmd+0 (below), which in Ghostty
 -- alone resets to font-size; Cmd +/- in between stay. When this loads, it

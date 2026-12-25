@@ -3,11 +3,12 @@ choice that lasts only for the effect at hand."""
 
 import json
 import os
+import re
 import runpy
 import subprocess
 import tempfile
 import unittest
-from contextlib import ExitStack, redirect_stdout
+from contextlib import ExitStack, redirect_stderr, redirect_stdout
 from io import StringIO
 from pathlib import Path
 from unittest.mock import patch
@@ -29,9 +30,14 @@ const bool ACCENTS = true;
 """
 PLAIN = """// ghostty-fx: Plain
 """
+OWN_FONT = """// ghostty-fx: Own Font
+// ghostty-fx-font: Some Mono; 2x 22 pt; 1x 28.5 pt; cask font-some
+const vec2 FONT_EM = vec2(0.54, 1.0); // its proportions
+"""
+NORMAL_KEYS = "font-size = 22\nkeybind = f17=set_font_size:17\nkeybind = f18=set_font_size:22\nkeybind = f19=set_font_size:23\n"
 
 
-class AccentsPolicy(unittest.TestCase):
+class FxTest(unittest.TestCase):
     def setUp(self):
         stack = ExitStack()
         self.addCleanup(stack.close)
@@ -64,6 +70,8 @@ class AccentsPolicy(unittest.TestCase):
     def accents(self):
         return self.state()["accentsByPreset"]
 
+
+class AccentsPolicy(FxTest):
     def test_defaults(self):
         self.fx("power", "ac")
         self.fx("display", "normal")
@@ -418,6 +426,125 @@ class AccentsPolicy(unittest.TestCase):
             text = (self.config / "fx-run/cheap-pushed-FIZZ-false-FAR-false.glsl").read_text()
             self.assertIn("const bool FAR = false;", text)
             self.assertEqual(self.fx("version").splitlines()[-1], "Variant: without fizz, far")
+
+
+class PresetFonts(FxTest):
+    """A preset's own font: the config it runs with, and how windows get there."""
+
+    def setUp(self):
+        super().setUp()
+        (self.fx_dir / "own.glsl").write_text(OWN_FONT)
+        (self.config / "config").write_text(NORMAL_KEYS)
+        self.installed, self.screens, self.windows = True, [(3024, 2), (2560, 1)], {"A": 1, "B": 2}
+        self.did = []  # what Ghostty was asked to do, a reload with the font and font-size it finds
+        self.loaded = lambda: [
+            value for value in re.findall(r"^(?:font-family|font-size) = (.*)$",
+                                          (self.config / "config").read_text() + self.conf(), re.M) if value != '""']
+        for name, value in dict(
+            font_installed=lambda family: self.installed, displays=lambda: self.screens,
+            ghostties=lambda: [1], terminals=lambda pid: [(name, name) for name in self.windows],
+            on_display=lambda tty, screens: self.windows[tty],
+            perform=lambda pid, terminal, action, wait=False: self.did.append(
+                ("reload", *self.loaded()[1:]) if action == "reload_config" else (terminal, action)),
+        ).items():
+            self.main.__globals__[name] = value
+
+    def conf(self):
+        return (self.config / "fx.conf").read_text() if (self.config / "fx.conf").exists() else ""
+
+    def test_the_config_names_font_and_sizes(self):
+        self.fx("own")
+        for line in ('font-family = "Some Mono"', "keybind = f17=set_font_size:22", "keybind = f18=set_font_size:28.5",
+                     "keybind = f19=set_font_size:30", "font-size = 28.5"):  # 23 / 22 * 28.5 = 29.8
+            self.assertIn(line, self.conf().splitlines())
+        self.assertIn("custom-shader = shaders/fx/own.glsl", self.conf())
+        self.fx("plain")
+        self.assertNotRegex(self.conf(), "font|keybind")
+
+    def test_a_projector_size_of_its_own(self):
+        (self.fx_dir / "own.glsl").write_text(OWN_FONT.replace("; cask", "; projector 33 pt; cask"))
+        self.fx("own")
+        self.assertIn("keybind = f19=set_font_size:33\n", self.conf())
+
+    def test_a_font_line_must_be_whole(self):
+        (self.fx_dir / "own.glsl").write_text(OWN_FONT.replace("2x 22 pt; ", ""))
+        with self.assertRaisesRegex(ValueError, "not a font line"):
+            self.fx("own")
+
+    def test_one_reload_changes_font_and_size_on_the_monitor(self):
+        self.fx("plain")
+        self.assertEqual(self.did, [])  # no font before or after: a plain reload
+        self.fx("own")
+        self.assertEqual(self.did, [("A", "reset_font_size"), ("reload", '"Some Mono"', "28.5"),
+                                    ("B", "set_font_size:22"), ("A", "set_font_size:28.5")])
+        self.did.clear()
+        self.fx("accents")  # nothing about the font: no window touched
+        self.fx("own")
+        self.assertEqual(self.did, [])
+        self.fx("off")
+        self.assertEqual(self.did, [("A", "reset_font_size"), ("reload", "22"),
+                                    ("B", "set_font_size:17"), ("A", "set_font_size:22")])
+
+    def test_retina_alone_takes_font_size_there_and_back_first(self):
+        self.screens, self.windows = [(3024, 2)], {"B": 2}
+        self.fx("own")
+        self.assertEqual(self.did, [("reload", "17"), ("B", "reset_font_size"), ("reload", '"Some Mono"', "22"),
+                                    ("B", "set_font_size:22")])
+        self.did.clear()
+        self.fx("plain")
+        self.assertEqual(self.did, [("B", "reset_font_size"), ("reload", "17"), ("B", "set_font_size:17"), ("reload",)])
+        self.assertNotIn("font-size", self.conf())
+
+    def test_windows_whose_size_no_key_sets_stay_so(self):
+        (self.config / "config").write_text("font-size = 14\n")
+        self.fx("own")
+        self.did.clear()
+        self.fx("plain")
+        self.assertEqual(self.did[-1], ("A", "reset_font_size"))
+
+    def test_missing_font_runs_in_the_normal_one_and_says_so(self):
+        self.installed = False
+        self.assertEqual(self.fx("own").splitlines()[4], "⚠ Font missing: cask font-some")
+        self.assertNotRegex(self.conf(), "font-family|keybind")
+        self.assertEqual(self.did, [])
+        # with the normal font's proportions
+        self.assertIn("custom-shader = fx-run/own-normal-font.glsl", self.conf())
+        self.assertIn("FONT_EM = vec2(0.6, 1.32);", (self.config / "fx-run/own-normal-font.glsl").read_text())
+        with patch.dict(os.environ, GHOSTTY_FX_MEASURING="on"), self.assertRaisesRegex(ValueError, "font-some"):
+            self.fx("own")
+
+    def test_fonts_off_lasts(self):
+        self.fx("own")
+        self.did.clear()
+        self.assertEqual(self.fx("fonts", "off"), "Preset fonts off\n")
+        self.assertIn(("A", "set_font_size:22"), self.did)
+        self.fx("plain")
+        self.assertNotIn("missing", self.fx("own"))
+        self.assertNotIn("font-family", self.conf())
+        with patch.dict(os.environ, GHOSTTY_FX_MEASURING="on"):
+            self.fx("own")  # a measurement is of the preset with its font
+        self.assertIn("font-family", self.conf())
+        self.fx("fonts", "on")
+        self.assertIn("font-family", self.conf())
+
+    def test_without_apple_events_the_font_changes_alone(self):
+        def refuse(*_, **__):
+            raise ValueError("Apple event: error -1743")
+
+        self.main.__globals__["terminals"] = refuse
+        subprocess.run.return_value.returncode = 0
+        with redirect_stderr(StringIO()):
+            self.assertEqual(self.fx("own").splitlines()[4], "⚠ Font size not set: Cmd+0 sets it")
+        self.assertEqual(subprocess.run.call_args[0][0][:2], ["pkill", "-USR2"])
+
+    def test_a_font_edit_is_an_edit(self):
+        then = {"own.glsl": OWN_FONT}
+        with patch.dict(self.main.__globals__, pushed_text=then.get):
+            self.assertNotIn("Edited", self.fx("own"))
+            (self.fx_dir / "own.glsl").write_text(OWN_FONT.replace("28.5", "28"))
+            self.assertIn("Edited", self.fx("own"))
+            self.fx("version", "pushed")
+            self.assertIn("keybind = f18=set_font_size:28.5", self.conf())
 
 
 if __name__ == "__main__":
