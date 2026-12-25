@@ -209,11 +209,13 @@ float pixelScale() {
 }
 
 // Height of one terminal row, from the cursor's size only, never its position
-// or style. An underline's height is a few pixels: its width gives the font's
-// height (2.2 cell widths) instead. A block's height and that width disagree by
-// a fraction of a pixel, which can round to a row a pixel apart and shift every
-// line on nvim's r, so the font's height is snapped to a whole font size first
-// (rainRow() in cursor/glyphs.glsl explains it). The lines start at the
+// or style, as Ghostty gets it: the font's height rounded to whole pixels, then
+// adjust-cell-height, rounded again (17 pt on Retina: 44.88, 45, 48.6, 49). A
+// block or bar is that rounded height, whatever the font. An underline's height
+// is a few pixels: its width gives the font's height (2.2 cell widths) instead,
+// a fraction of a pixel off, which can round to a row a pixel apart and shift
+// every line on nvim's r, so it is snapped to a whole font size first
+// (rainRow() in cursor/glyphs.glsl explains it); ROW_EM is JetBrains Mono's. The lines start at the
 // window's edge, not at the cursor: rows sit at a fixed offset from it, so
 // every row still gets the same lines.
 const float ROW_EM = 1.32;
@@ -221,9 +223,11 @@ float scanRow() {
     bool under = iCurrentCursor.z > iCurrentCursor.w; // by shape, not style: see pixelScale()
     float h = under ? iCurrentCursor.z * 2.2 : iCurrentCursor.w;
     if (h < 8.0 || h > 300.0) return FALLBACK_ROW;
-    float step = ROW_EM * max(1.0, floor(h / (ROW_EM * 20.0) + 0.5));
-    float font = step * max(1.0, floor(h / step + 0.5));
-    return floor(font * CELL_HEIGHT + 0.5);
+    if (under) {
+        float step = ROW_EM * max(1.0, floor(h / (ROW_EM * 20.0) + 0.5));
+        h = floor(step * max(1.0, floor(h / step + 0.5)) + 0.5);
+    }
+    return floor(h * CELL_HEIGHT + 0.5);
 }
 
 void mainImage(out vec4 fragColor, in vec2 fragCoord)

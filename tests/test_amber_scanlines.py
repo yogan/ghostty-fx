@@ -31,11 +31,10 @@ class AmberScanlinesTest(unittest.TestCase):
             program["iCurrentCursor"].value = (x, y, w, h)
             return chain.render(texture).read()
 
-        # Ghostty's metrics at font-size 20: a block's height is a fraction of
-        # a pixel off the underline's width times 2.2, which once rounded to
-        # rows a pixel apart.
-        for scale in (1, 2):
-            cell_w, cell_h = 12 * scale, 26 * scale
+        # Ghostty's metrics at font-size 20 (JetBrains Mono, 0.6 and 1.32 em,
+        # each rounded): a block's height is a fraction of a pixel off the
+        # underline's width times 2.2, which once rounded to rows a pixel apart.
+        for scale, cell_w, cell_h in ((1, 12, 26), (2, 24, 53)):
             reference = render(20, 100, cell_w, cell_h)
             for name, cursor in [
                 ("underline", (20, 100, cell_w, 1 * scale)),
@@ -45,6 +44,31 @@ class AmberScanlinesTest(unittest.TestCase):
             ]:
                 with self.subTest(scale=scale, cursor=name):
                     self.assertTrue(render(*cursor) == reference)
+
+    def test_lines_keep_to_the_rows(self):
+        # each display's font size, with the row Ghostty gives it: the font's
+        # height in whole pixels, then adjust-cell-height's 8%
+        ctx = moderngl.create_standalone_context(require=410)
+        self.addCleanup(ctx.release)
+        for name, cell_w, cell_h, row in (("Retina 17 pt", 20, 45, 49), ("monitor 22 pt", 13, 29, 31),
+                                          ("projector 23 pt", 14, 30, 32)):
+            size = (16, row * 40)
+            texture = ctx.texture(size, 4, bytes([128, 128, 128, 255]) * (size[0] * size[1]))
+            text = (shader.SHADERS / "fx/crt-amber.glsl").read_text()
+            # flat and evenly lit, so rows alike come out alike
+            for old, new in (("warp = 0.35", "warp = 0.0"), ("VIGNETTE = 0.4", "VIGNETTE = 0.0"),
+                             ("ROLL_STRENGTH = 0.05", "ROLL_STRENGTH = 0.0"),
+                             ("HUM_STRENGTH = 0.06", "HUM_STRENGTH = 0.0")):
+                self.assertIn(old, text)
+                text = text.replace(old, new)
+            chain = shader.Chain(ctx, [shader.SHADERS / "fx/crt-amber.glsl"], size,
+                                 dict(iChannel0=0, iResolution=(*size, 1), iTime=3.0), text)
+            for shape, cursor in (("block", (0, 100, cell_w, cell_h)), ("underline", (0, 100, cell_w, 2))):
+                with self.subTest(size=name, cursor=shape):
+                    chain.passes[0][0]["iCurrentCursor"].value = cursor
+                    red = chain.render(texture).read()[4 * 8::4 * size[0]]
+                    first, last = red[row:2 * row], red[38 * row:39 * row]
+                    self.assertLessEqual(max(abs(a - b) for a, b in zip(first, last)), 1)
 
 
 if __name__ == "__main__":
