@@ -116,7 +116,10 @@ coverage from the screen as drawn; aoc finds a letter's background by a vote
 along its row. Amber CRT, Matrix and VHS take the pixels beside too
 (`nearMarker`, five reads). Amber CRT,
 Matrix and Game CRT now classify stems once in the cursor pass, after drawing
-the cursor. Their final stage reads the tag instead of comparing each tap with
+the cursor. Amber CRT's (`isMimic` in `cursor/power.glsl`) also tells ordinary
+text on a panel from marked text: a theme color dimmed or thinned over surface
+0, as in Claude's statusline, lands on the very line from the background to its
+marker, so it looks up the panel beside each pixel found marked. Their final stage reads the tag instead of comparing each tap with
 every marker. Matrix preserves glass coverage; the other two composite over
 the background before storing the tag. Treat each tagged cursor and its effect
 as a pair, including when compiling the accents-off chain.

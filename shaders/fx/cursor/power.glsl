@@ -73,18 +73,54 @@ const vec3 MARKERS[MARKER_COUNT] = vec3[](
 // coverage, still over two.
 const float MARK_OFF_LINE = 1.8 / 255.0;
 
+// The theme colors the markers imitate, in the same order (as in aurora.glsl).
+const vec3 MIMICS[MARKER_COUNT] = vec3[](
+    vec3(178.86, 225.31, 167.04), // #a6e3a1 green
+    vec3(206.64, 213.71, 241.39), // #cdd6f4 text
+    vec3(145.85, 178.78, 244.37), // #89b4fa blue
+    vec3(245.12, 226.81, 180.91), // #f9e2af yellow
+    vec3(181.83, 189.68, 249.02)  // #b4befe lavender
+);
+
+vec3 shown(vec4 P) {
+    return P.rgb + iBackgroundColor * (1.0 - P.a);
+}
+
+// How far q lies off the line to t.
+float offLine(vec3 q, vec3 t) {
+    return length(q - clamp(dot(q, t) / max(dot(t, t), 1e-6), 0.0, 1.02) * t);
+}
+
+// Whether a pixel shown as p, on marker i's line from the background, is
+// really the theme color it imitates over a panel: blue dimmed or thinned by a
+// soft edge over surface 0 (Claude's statusline) lands on the line of the
+// marked blue over the glass. The panel tells: the darkest of four pixels
+// along the row, far enough apart that one of them misses the strokes. Only
+// pixels already on a marker's line get here, so the reads cost next to nothing.
+bool isMimic(vec3 p, int i, vec2 fragCoord) {
+    vec3 panel = p;
+    for (int k = 0; k < 4; k++) {
+        float o = (k < 2 ? 4.0 : 12.0) * (k % 2 == 0 ? 1.0 : -1.0);
+        vec3 c = shown(texture(iChannel0, (fragCoord + vec2(o, 0.0)) / iResolution.xy));
+        if (dot(c, vec3(1.0)) < dot(panel, vec3(1.0))) panel = c;
+    }
+    vec3 q = p - panel;
+    return offLine(q, MIMICS[i] / 255.0 - panel) < offLine(q, MARKERS[i] / 255.0 - panel);
+}
+
 // Whether a pixel is a marker's color blended with the background: on the line
 // between them, at least half covered (so rounding can't hide the few steps of
 // blue that tell a marker from its theme color). A letter's stems and its soft
 // edges, also on thin strokes, which have no pixel of the marker's own color.
-bool isMarker(vec4 P) {
+bool isMarker(vec4 P, vec2 fragCoord) {
     vec3 bg = iBackgroundColor;
-    vec3 d = P.rgb + bg * (1.0 - P.a) - bg; // as shown, from the background
+    vec3 d = shown(P) - bg; // from the background
     if (dot(d, d) < 0.0025) return false; // the background: most pixels
     for (int i = 0; i < MARKER_COUNT; i++) {
         vec3 e = MARKERS[i] / 255.0 - bg;
         float a = dot(d, e) / dot(e, e);
-        if (a >= 0.5 && a <= 1.02 && length(d - a * e) < MARK_OFF_LINE) return true;
+        if (a >= 0.5 && a <= 1.02 && length(d - a * e) < MARK_OFF_LINE)
+            return !isMimic(bg + d, i, fragCoord);
     }
     return false;
 }
@@ -95,6 +131,6 @@ void mainImage(out vec4 color, in vec2 fragCoord) {
     // This preset's final image is opaque. Composite before filtering and
     // use the spare alpha channel as a tag, not as output coverage.
     color = floor(clamp(color, 0.0, 1.0) * 255.0 + 0.5) / 255.0;
-    float tag = ACCENTS && isMarker(color) ? 1.0 : 254.0 / 255.0;
+    float tag = ACCENTS && isMarker(color, fragCoord) ? 1.0 : 254.0 / 255.0;
     color = vec4(color.rgb + iBackgroundColor * (1.0 - color.a), tag);
 }
