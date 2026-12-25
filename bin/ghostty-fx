@@ -41,7 +41,8 @@ through the full effect and each part switched off on its own (every const
 bool NAME = true but ACCENTS), off goes back to the full effect, and
 NAME=value,... sets any constants; toggle switches between the variant and
 the whole effect, keeping the variant to come back to. Like version, it lasts for the effect at
-hand; the alert says "Variant N: ..." (0 the effect as it is), with the
+hand; the alert says "Variant N: ..." (0 the effect as it is, only said
+while stepping or toggling), with the
 option's words or the part's name in words (FAR_BOKEH: "without far bokeh"). Its cost
 line stays the full effect's.
 
@@ -578,15 +579,19 @@ def in_words(key):
     return key.lower().replace("_", " ")
 
 
-def variant_line(name, above):
+def variant_line(name, above, stepping=False):
     """The variant running, on the alert's fourth line: "Variant N: what it
     shows", N its place where C and X step (0 the effect as it is), what it
-    shows the option's own words or the part it leaves out, by its name."""
+    shows the option's own words or the part it leaves out, by its name. The
+    effect as it is gets the line only while variants are in use: just stepped
+    back to it (stepping), or toggled to with a variant to come back to."""
     pad = "\n" * (3 - above.count("\n"))
     text = source(name)
     options = {key: opts for key, _, _, opts in choices(text)}
     changes = variant(name)
     if not changes:
+        if not (stepping or left(name)):
+            return ""
         # the effect as it is: its choices' options, if it has any
         shown = [opts[at] for _, at, _, opts in choices(text) if at < len(opts)]
         if shown:
@@ -612,14 +617,14 @@ def variant_line(name, above):
     return pad + f"Variant{at}: " + ", ".join(words)
 
 
-def describe(name):
+def describe(name, stepping=False):
     """What the alert shows: the effect, a star while its accents show, what
     it costs under it, for an edited effect which version runs, and a variant."""
     if not name:
         return "Effects off"
     star = f" {STAR}" if has_accents(name) and accents_on(name) else ""
     text = label(name) + star + power_line(name) + version_line(name)
-    return text + variant_line(name, text)
+    return text + variant_line(name, text, stepping)
 
 
 def publish(name):
@@ -706,7 +711,7 @@ def main(args):
             if current:
                 write_atomic(state, effect_config(current))
             name = current
-            result = describe(current)
+            result = describe(current, stepping=True)
         elif command == "version":
             then = (args[1] == "pushed") if args[1:] else not pushed(current)
             # the accents stay as they show, to compare like with like (both

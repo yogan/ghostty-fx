@@ -344,6 +344,17 @@ class AccentsPolicy(unittest.TestCase):
         self.assertEqual(self.fx("variant", "SKY=2,FIZZ=false").splitlines()[-1],
                          "Variant: clouds, without fizz")
 
+    def test_no_variant_line_when_switching_to_an_effect_with_a_choice(self):
+        (self.fx_dir / "cheap.glsl").write_text(
+            CHEAP + "// ghostty-fx-variants: PART\nconst int PART = 0; // the part: all | tunnel\n")
+        self.fx("power", "ac")
+        self.assertNotIn("Variant", self.fx("cheap"))
+        self.assertIn("Variant 1: tunnel", self.fx("variant"))
+        self.assertIn("Variant 0: all", self.fx("variant"))  # stepped back to it
+        self.assertNotIn("Variant", self.fx("cheap"))
+        self.fx("costly")
+        self.assertNotIn("Variant", self.fx("prev"))
+
     def test_variants_only_those_the_effect_names(self):
         (self.fx_dir / "cheap.glsl").write_text(
             CHEAP + "// ghostty-fx-variants: SEAM\nconst bool FIZZ = true; // bubbles\n"
