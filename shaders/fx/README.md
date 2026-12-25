@@ -240,6 +240,65 @@ sure the two sizes keep at least 2 pt of that room. A change of the
 two sizes changes the measuring scene's grid, so the runs before it no longer
 resume, and its figures want a new run.
 
+### A preset's own font
+
+A preset may recommend a font, in a line beside its `ghostty-fx-config` ones:
+
+```glsl
+// ghostty-fx-font: IBM 3270; 2x 22 pt; 1x 28.5 pt; cask font-3270
+const vec2 FONT_EM = vec2(0.54, 1.0); // a letter's width and line height, in em
+```
+
+The family as Ghostty names it (`ghostty +list-fonts`), a size for Retina (2x)
+and one for other displays (1x), and the Homebrew cask that has it.
+`projector 30 pt` may add the size for mirroring to Full HD; without it, it is
+as much larger than 1x as in the Ghostty config (F19 to F18), to half a point.
+`tools/font-trial.py` compares fonts and sizes live. Look at the gap below the
+last row too: half a point can halve it.
+
+The shader needs the constant `FONT_EM`, and `check` insists on it: without its
+font the preset runs from a copy with JetBrains Mono's figures there. `check`
+also makes sure the sizes keep 2 pt of room to where `pixelScale()` would take
+one kind of display for the other. What else assumes JetBrains Mono, in the
+preset and its cursor shader:
+
+- an underline cursor's height, read as `c.z * 2.2`: use `FONT_EM.y / FONT_EM.x`.
+  For a grid that must meet the rows exactly, see `underlineHeight()` in
+  `crt-amber.glsl`
+- a font size worked out from the row (1.32 em: `gaze`, `glyphs`, `watcher`).
+  `FONT_EM` is replaced in the preset only, not in its cursor shader, so these
+  need that built first
+
+**What a switch does** (`switch_fonts()` in `bin/ghostty-fx`): `fx.conf` gets
+the font, F17 to F19 bound to its sizes, so that Hammerspoon's `fitFont` stays
+right for new and moved windows and Cmd+0, and a `font-size`. Effect, font and
+size change together in one reload, and each pane is resized once.
+
+- *Windows on one kind of display:* one step, in all of 60 window changes
+  measured.
+- *Windows on both kinds:* one step on the 1x monitor. On Retina the new font
+  can show at the old size first: in 25 to 45% of the switches (nearly all in
+  one order of opening the windows), for 3 to 6 ms, at most 12 with two windows
+  and 17 with four, so two refreshes at most. A reload is for all of Ghostty
+  and knows one `font-size`; the second kind's size has to follow it. It is the
+  1x windows that take theirs from the reload, as the moment is longer there
+  (up to 90 ms) the other way round.
+- *Windows zoomed with Cmd +/-:* a switch to or from a preset with a font gives
+  every window its display's size, so the zoom is lost. On the kind of display
+  that takes its size from the reload, such a window goes to its normal size
+  first: two steps. Switches between presets without a font never touch a size.
+- *Font not installed, or `ghostty-fx fonts off`:* the normal font and sizes,
+  as without the line.
+
+Sizes are set through Ghostty's Apple events, sent to its process directly.
+Where macOS refuses them (Hammerspoon needs the Automation permission for
+Ghostty), a plain reload changes the font and the alert says that Cmd+0 sets
+the size.
+
+A preset with a font is measured with it. Its font and sizes (not the cask) are
+part of the code its figures belong to, so changing them makes the figures
+outdated. The FX page's preview keeps JetBrains Mono.
+
 ## Changing a shader
 
 From the checkout's root:
@@ -256,7 +315,7 @@ uv run --with moderngl python3 -m unittest discover -s tests   # tests; without 
 
 - **Focus is the block's fill, a rule every preset keeps:** a filled block means the window has focus, a hollow one (Ghostty's outline, `iFocus` 0) that it has none. Draw a focused block visibly filled, see-through at most as far as Abyss's lure (`CURSOR_ALPHA`, 0.45), with its letter readable, and leave an unfocused outline an outline: an effect that inverts or fills the block's cell (Thermal) does so only while `iFocus` is set. Give the outline the focused cursor's own color and glow, the box empty (Abyss, Aurora, Rain): a preset that restyles its cursor and falls back to Ghostty's plain outline without focus looks broken there. Ghostty's outline is a pixel or two wide, so a probe one pixel into the cell (where the focused presets read the cursor's color) finds it empty: read the outline at its very corner. Ghostty draws the hollow block whatever `cursor-style` says, so a bar preset meets it too. Before committing a cursor change, compare `preview --cursor block` with `--cursor hollow`: the two must read as filled and empty at a glance.
 - **Direction and grids:** in this macOS setup increasing fragment Y goes **down**. The cursor rectangle spans `y - height` to `y`. Anchor ambient rain to screen pixels, independent of cursor position. A bar/underline rectangle is not a reliable cell-size measurement. Check that distant columns stay put on a jump and a mode switch.
-- **Cursor size from its shape, never its style:** Ghostty 1.4 switches `iCurrentCursorStyle` from terminal state before `iCurrentCursor` gets the new glyph's rectangle, so for a moment they disagree: nvim's `r` (replace) reports a block style with an underline's few-pixel rectangle, or the other way round. Read the font's height as `c.z > c.w ? c.z * 2.2 : c.w` (wider than tall is an underline, a cell wide: 0.6 em of a 1.32 em row), never as `c.w` alone (an underline's is a few pixels, which shrank Thermal's heat, Pulse's glow and Grain's spray), give underline and block the same row (`floor(height * CELL_HEIGHT + 0.5)`) so a switch moves no grid, and for a grid that must stay put across the screen (Matrix's rain) take the previous cursor's exact height right after a switch to an underline, and snap it to a whole font size at the display's scale (`rainRow()` in `cursor/glyphs.glsl`): a block's height and an underline's width disagree by a fraction of a pixel, which adds up over a hundred columns, while Cmd +/- still resizes it, tell a bar by `c.z < 0.3 * height`, and compare old and new style only to notice a switch. Trusting the style once collapsed Matrix's rain into hairlines and changed every `pixelScale()`; `tools/shader.py check` refuses any `CURSORSTYLE_` in a shader. Try a mode switch in nvim (`r`, insert, visual) with every preset.
+- **Cursor size from its shape, never its style:** Ghostty 1.4 switches `iCurrentCursorStyle` from terminal state before `iCurrentCursor` gets the new glyph's rectangle, so for a moment they disagree: nvim's `r` (replace) reports a block style with an underline's few-pixel rectangle, or the other way round. Read the font's height as `c.z > c.w ? c.z * 2.2 : c.w` (wider than tall is an underline, a cell wide: 0.6 em of a 1.32 em row in JetBrains Mono; a [preset with its own font](#a-presets-own-font) uses its `FONT_EM`), never as `c.w` alone (an underline's is a few pixels, which shrank Thermal's heat, Pulse's glow and Grain's spray), give underline and block the same row (`floor(height * CELL_HEIGHT + 0.5)`) so a switch moves no grid, and for a grid that must stay put across the screen (Matrix's rain) take the previous cursor's exact height right after a switch to an underline, and snap it to a whole font size at the display's scale (`rainRow()` in `cursor/glyphs.glsl`): a block's height and an underline's width disagree by a fraction of a pixel, which adds up over a hundred columns, while Cmd +/- still resizes it, tell a bar by `c.z < 0.3 * height`, and compare old and new style only to notice a switch. Trusting the style once collapsed Matrix's rain into hairlines and changed every `pixelScale()`; `tools/shader.py check` refuses any `CURSORSTYLE_` in a shader. Try a mode switch in nvim (`r`, insert, visual) with every preset.
 - **Input is positions, not keystrokes:** Enter, Home, scrolling or a tmux pane switch can resemble a long jump on one row. Keep those responses bounded. Keep text at its original coordinates in reading-oriented presets: moving pixels doesn’t move mouse hit targets. Runtime padding only applies to new terminals in Ghostty 1.4.
 - **Time:** try `--time 3` and the default `1000003`. Bound hash seeds *before* multiplying by frame rate; use a stable hash (see `cursor/glyphs.glsl`). Compute animation age from the original timestamps. Wrapping the seed does not recover the precision of the clock itself.
 - **Light and text:** for glass, keep empty pixels transparent and use premultiplied RGBA. For an opaque preset, composite over `iBackgroundColor` before recoloring, so empty shell cells don’t become black. Preserve the letter under a lit block, and test the dark blink phase: the app can draw the cursor itself.

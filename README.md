@@ -94,6 +94,11 @@ display to a Full HD one (a projector or TV, read from further away); without
 them nothing changes.
 See [Font size per display](shaders/fx/README.md#font-size-per-display).
 
+A preset with a font of its own (below) sets the sizes of all windows as it
+starts, by telling Ghostty through Apple events. macOS may ask once whether
+Hammerspoon may control Ghostty. Without that permission the font still
+changes, but not the sizes, and the alert says that Cmd+0 sets them.
+
 ## Use
 
 While Ghostty is frontmost, with Hammerspoon:
@@ -114,6 +119,23 @@ Accents cost the most. On a dense display (the MacBook's built-in one, a 4K
 monitor) and on battery, an effect starts with them only where they add less
 than 3 W, as measured on this Mac. Hammerspoon tells `ghostty-fx` about power
 and display changes.
+
+### Fonts
+
+A preset can recommend a font of its own, with its sizes. So far one does:
+
+| Preset | Font | Retina | 1x monitor | Homebrew cask |
+|---|---|---|---|---|
+| Amber CRT | IBM 3270 | 22 pt | 28.5 pt | `font-3270` |
+
+Install it with `brew install --cask font-3270`. Without it the preset runs in
+your normal font at your normal sizes, and the alert names the missing cask.
+Switching to such a preset changes effect, font and size together, and leaving
+it brings yours back. Every other preset leaves font and sizes alone.
+
+`ghostty-fx fonts off` turns the presets' fonts off for good, `fonts on` back
+on. How a preset names its font:
+[A preset's own font](shaders/fx/README.md#a-presets-own-font).
 
 ### The FX page
 
