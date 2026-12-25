@@ -47,6 +47,13 @@ const float MARK_BOOST = 0.15; // how much brighter marked text is: more
 const float MARK_BLOOM = 0.7; // its extra bloom, where all taps are marked
 const float MARK_SCAN = 0.75; // how much of the scanlines marked text takes
 const float MARK_KNEE = 0.8; // brightness where marked text starts easing into full
+const float MARK_TAPS = 17.8864; // the weight of all taps of its glow, over a 2x2 block
+const vec3 PANEL_BRIGHT = vec3(1.0, 0.77, 0.22); // marked text on a lighter panel: pale, it looks washed out there
+// Green of a lighter panel, such as tmux's tabs: surface 0 to 2 (0.20 to
+// 0.36), above nvim's cursor line (0.17)
+const float PANEL_MIN = 0.185;
+const float PANEL_MAX = 0.38;
+const float PANEL_DIM = 0.15; // how much darker the panel gets right around marked letters
 
 // Analog imperfections of an older tube than Green Monochrome's:
 const float ROLL_STRENGTH = 0.05; // brighter band rolling down the screen
@@ -305,11 +312,22 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord)
         mat2 rot = mat2(cos(turn), sin(turn), -sin(turn), cos(turn));
         for (int i = 0; i < 24; i += 2) {
             vec2 o = rot * samples[i].xy * BLOOM_RADIUS * ps;
-            markSum += vec2(isMarker(markTexel(uv * iResolution.xy + o)) ? 1.0 : 0.0, 1.0) * samples[i].z;
+            vec4 tap = markTexel(uv * iResolution.xy + o);
+            // x: marked; y: beside it, more panel than glass
+            float side = tap.g < PANEL_MIN ? -1.0 : tap.g < PANEL_MAX ? 1.0 : 0.0;
+            markSum += (isMarker(tap) ? vec2(1.0, 0.0) : vec2(0.0, side)) * samples[i].z;
         }
     }
     markSum = quadSum(markSum, fragCoord);
-    float markGlow = markSum.x / max(markSum.y, 1e-6);
+    float markGlow = markSum.x / MARK_TAPS;
+    // On a lighter panel the pixel around the letters stays the panel's: pale,
+    // it filled the gaps of bold letters.
+    float onPanel = 0.0;
+    if (ACCENTS && markGlow > 0.0) {
+        onPanel = smoothstep(0.0, 0.1, markSum.y / MARK_TAPS);
+        marked *= mix(1.0, smoothstep(0.34, 0.6, ink), onPanel);
+        l *= 1.0 - PANEL_DIM * onPanel * smoothstep(0.0, 0.25, markGlow) * (1.0 - marked);
+    }
     l *= 1.0 + MARK_BOOST * marked;
 
     // smear: each pixel picks up a fading copy of what is left of it
@@ -340,8 +358,16 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord)
     vec4 src0 = markTexel(uv * iResolution.xy); // this pixel, the panel where it is no text
     float panel = 1.0 - smoothstep(0.13, 0.18, lum(src0.rgb));
     markGlow *= (1.0 - marked) * mix(0.1, 1.0, panel);
-    float lm = mix(l, markKnee(l), marked);
-    vec3 lit = SCREEN + mix(AMBER, AMBER_BRIGHT, marked) * lm + AMBER_BRIGHT * markGlow * MARK_BLOOM;
+    // On a panel the knee comes after the vignette: eased first and dimmed
+    // then, letters near the edge ended barely brighter than their panel, while
+    // ordinary text, brighter than full there, kept its contrast.
+    float edge = vignette(uv, VIGNETTE);
+    float lm = l;
+    if (marked > 0.0) {
+        float before = mix(1.0, edge, onPanel);
+        lm = mix(l, markKnee(l * before) / before, marked);
+    }
+    vec3 lit = SCREEN + mix(AMBER, mix(AMBER_BRIGHT, PANEL_BRIGHT, onPanel), marked) * lm + AMBER_BRIGHT * markGlow * MARK_BLOOM;
     lit = mix(lit, vec3(0.0), apply * (1.0 - (1.0 - MARK_SCAN) * marked));
-    fragColor = vec4(lit * vignette(uv, VIGNETTE), 1.0);
+    fragColor = vec4(lit * edge, 1.0);
 }
