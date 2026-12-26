@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Usage: ghostty-fx [list | next | prev | toggle | off | <id> | accents [on|off]
                   | version [pushed|edited] | variant [next|prev|toggle|off|NAME=value,...]
-                  | fonts on|off | power ac|battery | display dense|normal]
+                  | fonts on|off | theme | power ac|battery | display dense|normal]
 
 With no arguments, show the selected effect. List shows IDs and display names.
 Next/prev rotate in fx/order, then through unlisted effects alphabetically;
@@ -55,6 +55,13 @@ size in one go in every window, also ones sized by hand; other switches touch
 neither. With fonts off, or the font missing (the alert says so), the preset
 runs in the normal font at the normal sizes.
 
+A preset can bring a theme, a table of colors in shaders/fx/themes:
+// ghostty-fx-theme: themes/aoc
+Switching to or from it changes the colors of Ghostty, tmux, nvim and fish
+with the effect, in running programs too, and of what else takes its colors
+from them. Theme gives them once more to what was started or configured since
+(for tmux's config: a new server has the normal ones).
+
 GHOSTTY_FX_ACCENTS=on or off overrides the saved state, as
 tools/shader.py measure does; GHOSTTY_FX_MEASURING=on tells the FX page
 (it pauses its preview, which would use the GPU).
@@ -77,6 +84,9 @@ import tarfile
 import tempfile
 import termios
 from urllib.parse import quote
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "lib"))
+import ghostty_fx_look as looks
 
 
 # Ghostty's config folder, whose shaders/ links to this repo's (see README.md),
@@ -160,8 +170,9 @@ def has_accents(name):
 
 
 CURSOR = re.compile(r"^// ghostty-fx-cursor:(.*)$", re.M)
-# the comment lines that change what runs: its cursor shaders and settings
-DIRECTIVE = re.compile(r"^// ghostty-fx-(?:cursor|config):.*$", re.M)
+THEME = re.compile(r"^// ghostty-fx-theme:(.*)$", re.M)
+# the comment lines that change what runs: its cursor shaders, settings and theme
+DIRECTIVE = re.compile(r"^// ghostty-fx-(?:cursor|config|theme):.*$", re.M)
 
 
 @functools.cache
@@ -258,6 +269,9 @@ def edited(name):
     # the code, and the lines that pick its cursor and settings, which code()
     # takes for comments
     if code(then) != code(now) or DIRECTIVE.findall(then) != DIRECTIVE.findall(now):
+        return True
+    theme = THEME.search(now)
+    if theme and then_text(name, theme[1].strip()) != read_optional(shaders / theme[1].strip()):
         return True
     # its cursor shader is part of it (the same file, as both name it)
     cursor = CURSOR.search(now)
@@ -659,7 +673,31 @@ def ghostties():
             if "--config-" not in line and " +" not in line]
 
 
-def switch_fonts(before, now):
+# ---------- a preset's own colors ----------
+
+def preset_theme(name):
+    """The colors a preset brings, by name, as the version that runs has them;
+    None for the normal ones."""
+    line = THEME.search(source(name)) if name else None
+    if not line:
+        return None
+    text = source(name, line[1].strip())
+    if not text:
+        raise ValueError(f"missing theme for {name}: {line[1].strip()}")
+    return looks.parse_theme(text)
+
+
+def look(name, now, again=False):
+    """The switch of the running programs to the effect's colors, prepared."""
+    theme = preset_theme(name)
+    # the normal look's colors, and one's own beside them
+    tables = [read_optional(shaders / "themes/catppuccin"), read_optional(config / "fx-colors")]
+    stages = "".join(line + read_optional(config / line.partition("= ")[2])
+                     for line in now.splitlines() if line.startswith("custom-shader = "))
+    return looks.Look(config, theme, tables, stages, again)
+
+
+def switch_fonts(before, now, reloaded=lambda: None):
     """Take Ghostty from the fx.conf before to the one now, whose font differs,
     its windows' sizes too. False where that did not work (a plain reload is
     left to do).
@@ -671,7 +709,9 @@ def switch_fonts(before, now):
     from the reload. Those on another kind keep theirs in the reload and are
     set right behind it: a frame or two with the new font at the old size can
     show there. At the end all are marked again, so that no later reload
-    changes a size."""
+    changes a size.
+
+    reloaded is called when the new look is on its way."""
     screens, own = displays(), ghostty_text()
     first = carrier(screens)
     was, will = window_sizes(own + "\n" + before), window_sizes(own + "\n" + now)
@@ -694,6 +734,7 @@ def switch_fonts(before, now):
                     perform(pid, terminal, "reset_font_size", wait=True)
             write_atomic(state, f"{kept}\nfont-size = {will[first]:g}\n")
             perform(pid, some, "reload_config")
+            reloaded()
             # normal sizes with no key for them come from font-size alone
             unkeyed = not font_lines(now) and not re.search(rf"^\s*keybind\s*=\s*{FONT_KEYS[first]}=", own, re.M)
             for terminal in sorted(windows, key=lambda terminal: windows[terminal] == first):
@@ -738,6 +779,9 @@ def effect_config(name):
     own = font and use_font(font)
     if own:
         lines.extend(font_config(font))
+    theme = preset_theme(name)
+    if theme:
+        lines.extend(looks.ghostty_lines(theme))
     # Keep visible windows moving; `true` also stutters on focused idle snow (fx/README.md, Performance).
     lines.extend([f"custom-shader = {stage_path(effect, text, plain, variant(name), font and not own)}", "custom-shader-animation = always"])
     return "\n".join(lines) + "\n"
@@ -1047,6 +1091,10 @@ def main(args):
             write_atomic(state, effect_config(current))
             name = current
             result = describe(current)
+        elif command == "theme":
+            looking = look(current, before, again=True)
+            looking.finish()
+            return
         elif command == "fonts":
             write_atomic(fonts_state, args[1] + "\n")
             if current:
@@ -1111,14 +1159,17 @@ def main(args):
 
         note = missing_font(name)
         now = read_optional(state)
-        if font_lines(before) == font_lines(now) or not switch_fonts(before, now):
+        looking = look(name, now)
+        if font_lines(before) == font_lines(now) or not switch_fonts(before, now, looking.reloaded):
             reload = subprocess.run(["pkill", "-USR2", "-a", "-U", str(os.getuid()), "-x", "ghostty"])
+            looking.reloaded()
             if reload.returncode not in (0, 1):  # No running Ghostty is fine.
                 raise ValueError("config saved, but Ghostty reload signal failed")
             if font_lines(before) != font_lines(now) and reload.returncode == 0:
                 if os.environ.get("GHOSTTY_FX_MEASURING") == "on":
                     raise ValueError("could not set the font size in Ghostty's windows (AppleScript)")
                 note = "⚠ Font size not set: Cmd+0 sets it"
+        looking.finish()
         result = with_note(result, note)
         print(result)
 

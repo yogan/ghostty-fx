@@ -1,6 +1,6 @@
 Ghostty FX: full-screen effect shaders for Ghostty, switched by `bin/ghostty-fx`, with Hammerspoon glue in `hammerspoon/ghostty_fx.lua`. Setup and layout: [README.md](README.md).
 
-**Live wiring:** Ghostty runs this checkout: `~/.config/ghostty/shaders` links to `shaders/`, so whatever branch is checked out is what Ghostty shows. The state files `ghostty-fx` writes (`fx.conf`, `fx-state.js`, `fx-measure.js`, `fx.power`, `fx.display`, `fx-run/`) stay in `~/.config/ghostty/`, outside the repo.
+**Live wiring:** Ghostty runs this checkout: `~/.config/ghostty/shaders` links to `shaders/`, so whatever branch is checked out is what Ghostty shows. The state files `ghostty-fx` writes (`fx.conf`, `fx-state.js`, `fx-measure.js`, `fx.power`, `fx.display`, `fx-run/`, `fx-theme/`) stay in `~/.config/ghostty/`, outside the repo.
 
 **Shared checkout:** other sessions work in this checkout at the same time: stage files by name (`git add <file>`, never `commit -a`), and stop only processes you started, by their PID (`caffeinate` too).
 
@@ -14,9 +14,11 @@ Ghostty FX: full-screen effect shaders for Ghostty, switched by `bin/ghostty-fx`
 
 **Hidden cursor:** Ghostty passes the cursor (and with it every shader's scale) only while one is drawn; screenshots from an app that hides it can show the old display's scale. Claude Code shows it with `CLAUDE_CODE_ACCESSIBILITY=1` (see `pixelScale()` in [shaders/fx/README.md](shaders/fx/README.md)).
 
-**Marked text** comes from other apps' configs: tmux, fish, nvim and Claude's statusline draw "markers", theme colors moved a few steps in blue, which the presets' `MARKERS` tables detect. A marker change touches those configs too: your dotfiles, or wherever these apps are configured. For this user: `~/env` (`.tmux.conf`, `.config/fish/conf.d/glow.fish`, `.claude/hooks/statusline.js`) and `~/dotfiles/nvim`.
+**Marked text** comes from other apps' configs: tmux, fish, nvim and Claude's statusline draw "markers", theme colors moved a few steps in blue, which the presets' `MARKERS` tables detect; `shaders/fx/themes/catppuccin` lists them too, for presets with a theme. A marker change touches those configs too: your dotfiles, or wherever these apps are configured. For this user: `~/env` (`.tmux.conf`, `.config/fish/conf.d/glow.fish`, `.claude/hooks/statusline.js`) and `~/dotfiles/nvim`.
 
 A preset's power or battery cost, a new preset, or the FX page (live previews, measured cost, applying a preset): see [Battery cost](shaders/fx/README.md#battery-cost).
+
+**Themes:** a preset's colors reach the user's running tmux, nvim and fish; develop against programs of your own, see [A preset's own colors](shaders/fx/README.md#a-presets-own-colors).
 
 **Measuring** live GPU power is one tool chain: `tools/watch-power.py` → `compare-power.py` → `shader.py measure`, for an optimization, a check of a new effect and an FX page update alike. When a measurement needs something new, extend these tools: one sampler keeps every result comparable and importable into the FX page. The user runs them in their own terminal (root); give them the command. Offline `shader.py bench` timings rank shaders, never stand in for watts.
 

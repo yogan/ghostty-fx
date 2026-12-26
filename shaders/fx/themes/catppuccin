@@ -1,0 +1,65 @@
+# The colors of the normal look, by Catppuccin's names: what a preset's theme
+# replaces, in every app that draws in them (lib/ghostty_fx_look.py). Mocha, and
+# after it Macchiato, which vivid's LS_COLORS may use. A line is a color and its
+# name; "a 25 b" is the color a, 25% of the way to b. Colors of one's own go
+# in ~/.config/ghostty/fx-colors, in the same form.
+f5e0dc rosewater
+f2cdcd flamingo
+f5c2e7 pink
+cba6f7 mauve
+f38ba8 red
+eba0ac maroon
+fab387 peach
+f9e2af yellow
+a6e3a1 green
+94e2d5 teal
+89dceb sky
+74c7ec sapphire
+89b4fa blue
+b4befe lavender
+cdd6f4 text
+bac2de subtext1
+a6adc8 subtext0
+9399b2 overlay2
+7f849c overlay1
+6c7086 overlay0
+585b70 surface2
+45475a surface1
+313244 surface0
+1e1e2e base
+181825 mantle
+11111b crust
+
+f4dbd6 rosewater
+f0c6c6 flamingo
+f5bde6 pink
+c6a0f6 mauve
+ed8796 red
+ee99a0 maroon
+f5a97f peach
+eed49f yellow
+a6da95 green
+8bd5ca teal
+91d7e3 sky
+7dc4e4 sapphire
+8aadf4 blue
+b7bdf8 lavender
+cad3f5 text
+b8c0e0 subtext1
+a5adcb subtext0
+939ab7 overlay2
+8087a2 overlay1
+6e738d overlay0
+5b6078 surface2
+494d64 surface1
+363a4f surface0
+24273a base
+1e2030 mantle
+181926 crust
+
+# The markers: text the apps mark (see "Marked text" in ../README.md)
+a6e3a7 marked
+cdd6fa marked
+89b4f4 marked
+b4bef8 marked
+f9e2b5 type

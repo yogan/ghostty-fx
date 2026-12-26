@@ -1,0 +1,466 @@
+"""A preset's colors in the running programs, and in those started later.
+
+A preset may bring a theme: a table of colors by Catppuccin's names
+(shaders/fx/themes). ghostty-fx puts its part for Ghostty into fx.conf
+(ghostty_lines) and has Look carry the rest over. Nothing is known about the
+apps' configs but the normal look's colors: each is replaced wherever an app
+holds it, and put back later.
+
+- tmux: in the options of every running server, and in the fzf options that
+  its popups inherit. What was there is kept in fx-theme/state.json.
+- nvim: Catppuccin with another palette, in every running one (nvim-look.lua).
+- fish: a universal variable, ghostty_fx_colors, names a script to source,
+  "off" takes it back. Every open shell sees it change, if its config has the
+  function for it (see "Themes" in README.md).
+- Files that apps read at each start: copies, for the "file" lines of
+  ~/.config/ghostty/fx-colors.
+
+What starts later reads fx-theme/: nvim.lua, for nvim's config to run, and
+fish's variable. A new tmux server calls "ghostty-fx theme" from its config.
+
+Hammerspoon starts ghostty-fx with the system's Python (3.9), a bare PATH and
+no language set.
+"""
+
+import contextlib
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+import subprocess
+import tempfile
+import threading
+import time
+
+NVIM = Path(__file__).resolve().parent / "nvim-look.lua"
+# Ghostty's 16 colors, as Catppuccin's own terminal themes assign them
+ANSI = ("surface1 red green yellow blue pink teal subtext1 "
+        "overlay1 red green yellow blue pink teal text").split()
+FISH = {
+    "normal": "text", "command": "marked", "param": "flamingo", "keyword": "mauve", "quote": "green",
+    "redirection": "pink", "end": "peach", "comment": "overlay1", "error": "red", "gray": "overlay0",
+    "selection": "bg surface0", "search_match": "bg surface0", "option": "green", "operator": "pink",
+    "escape": "maroon", "autosuggestion": "overlay0", "cancel": "red", "cwd": "yellow", "user": "teal",
+    "host": "blue", "host_remote": "green", "status": "red",
+    "pager_progress": "overlay0", "pager_prefix": "pink", "pager_completion": "text", "pager_description": "overlay0",
+}
+# How long Ghostty takes from the reload to its first frame in the new look, in
+# seconds; all else draws at once and waits for it. About 40 ms, and 170 where
+# macOS compiles the shader for the first time.
+LAG, FIRST_LAG = 0.03, 0.16
+
+
+def program(name):
+    """Where a program is, also with the bare PATH Hammerspoon has."""
+    more = ["/opt/homebrew/bin", "/usr/local/bin", str(Path.home() / ".local/bin")]
+    return shutil.which(name, path=os.pathsep.join([os.environ.get("PATH", ""), *more]))
+
+
+def read(path):
+    try:
+        return path.read_text(encoding="utf-8")
+    except FileNotFoundError:
+        return None
+
+
+def write(path, text):
+    """Write a file in one go."""
+    fd, name = tempfile.mkstemp(dir=path.parent)
+    with os.fdopen(fd, "w", encoding="utf-8") as file:
+        file.write(text)
+    os.replace(name, path)
+
+
+# ---------- the tables ----------
+
+def lines(text):
+    return [line.split() for line in text.splitlines() if line.strip() and not line.startswith("#")]
+
+
+def parse_theme(text):
+    """A preset's table: name -> color."""
+    theme = {}
+    for words in lines(text):
+        if len(words) != 2 or not re.fullmatch(r"[0-9a-f]{6}", words[1]) or words[0] in theme:
+            raise ValueError(f"not a line of a theme (name, color): {' '.join(words)}")
+        theme[words[0]] = words[1]
+    return theme
+
+
+def mix(a, b, percent):
+    return "".join(f"{round(int(a[i:i + 2], 16) + (int(b[i:i + 2], 16) - int(a[i:i + 2], 16)) * percent / 100):02x}"
+                   for i in (0, 2, 4))
+
+
+def swaps(theme, *sources):
+    """What becomes of each color of the normal look: old -> new, from the lines
+    "color name [percent name]" of the sources."""
+    new = {}
+    for words in lines("\n".join(sources)):
+        if words[0] == "file":
+            continue
+        if not re.fullmatch(r"[0-9a-f]{6}", words[0]) or not (len(words) == 2 or len(words) == 4 and words[2].isdigit()):
+            raise ValueError(f"not a line of colors (color, name [percent name]): {' '.join(words)}")
+        missing = [name for name in words[1::2] if name not in theme]
+        if missing:
+            raise ValueError(f"the theme has no color {missing[0]}, for {words[0]}")
+        new[words[0]] = theme[words[1]] if len(words) == 2 else mix(theme[words[1]], theme[words[3]], int(words[2]))
+    return new
+
+
+def files(own):
+    """The "file FROM TO" lines of one's own colors: copies with colors replaced."""
+    return [(Path(words[1]).expanduser(), Path(words[2]).expanduser())
+            for words in lines(own) if words[0] == "file" and len(words) == 3]
+
+
+def replace(text, swap):
+    """The text with each color replaced, written as #rrggbb."""
+    if not swap:
+        return text
+    return re.sub("#(" + "|".join(swap) + r")\b", lambda m: "#" + swap[m[1].lower()], text, flags=re.I)
+
+
+def ghostty_lines(theme):
+    """The theme as Ghostty settings."""
+    return [f"background = #{theme['base']}", f"foreground = #{theme['text']}",
+            f"selection-background = #{theme['surface1']}", f"selection-foreground = #{theme['text']}",
+            *(f"palette = {i}=#{theme[name]}" for i, name in enumerate(ANSI))]
+
+
+# ---------- tmux ----------
+
+SCOPES = ("-s", "-g", "-gw")
+ENVIRONMENT = "FZF_DEFAULT_OPTS"  # what popups inherit from the server
+
+
+def tmux(socket, *args):
+    # -u: without a language set it would print _ for every icon
+    out = subprocess.run([program("tmux"), "-u", "-S", socket, *args], capture_output=True, encoding="utf-8", timeout=3)
+    if out.returncode:
+        raise ValueError(out.stderr.strip())
+    return out.stdout
+
+
+def tmux_sockets():
+    if not program("tmux"):
+        return []
+    folder = Path(os.environ.get("TMUX_TMPDIR") or "/tmp") / f"tmux-{os.getuid()}"
+    return sorted(str(path) for path in folder.glob("*") if path.is_socket())
+
+
+def tmux_options(socket, wanted):
+    """The server's options, raw, whose line matches: [scope, name, value]."""
+    found = []
+    for scope in SCOPES:
+        names = [line.split(" ", 1)[0] for line in tmux(socket, "show-options", scope).splitlines() if wanted.search(line)]
+        if names:  # all in one go; one by one takes half a second
+            values = tmux(socket, *[arg for name in names for arg in ("show-options", scope + "v", name, ";")][:-1]).splitlines()
+            if len(values) != len(names):  # one has several lines
+                values = [tmux(socket, "show-options", scope + "v", name)[:-1] for name in names]
+            found += [[scope, name, value] for name, value in zip(names, values)]
+    with contextlib.suppress(ValueError):  # not set
+        found.append(["env", ENVIRONMENT, tmux(socket, "show-environment", "-g", ENVIRONMENT)[:-1].partition("=")[2]])
+    return found
+
+
+def tmux_set(socket, options):
+    """In as few commands as tmux takes (16 KB each), so the bar is drawn once."""
+    args, size = [], 0
+    for scope, name, value in options:
+        # a ; at the end would end the command
+        command = [*(("set-environment", "-g") if scope == "env" else ("set-option", scope)), "--", name, re.sub(r";$", r"\;", value)]
+        length = sum(len(arg.encode()) + 1 for arg in command) + 2
+        if args and size + length > 15000:
+            tmux(socket, *args)
+            args, size = [], 0
+        args += [";"] * bool(args) + command
+        size += length
+    if args:
+        tmux(socket, *args)
+
+
+def tmux_plan(socket, known, swap, back):
+    """What to set in a server for the new look: its entry for the state, or
+    None where there is nothing to do. An option counts as changed by us while
+    it still has a value we gave it; else its config was read again, and what
+    it has now is its own. Its own can hold the theme's colors: those a config
+    works out from options still in the theme, and the fzf colors of the themed
+    shell it was started from. back turns them into the normal ones."""
+    pid = tmux(socket, "display-message", "-p", "#{pid}").strip()
+    known = known if known and known["pid"] == pid else dict(pid=pid, options=[])
+    ours = {(scope, name): (was, given) for scope, name, was, given in known["options"]}
+    colors = {*swap, *back}
+    options = []
+    for scope, name, value in tmux_options(socket, re.compile("#(" + "|".join(colors) + r")\b", re.I)) if colors else []:
+        seen = (scope, name) in ours
+        was, given = ours.get((scope, name), (None, []))
+        if value not in given:
+            was = replace(value, back) if seen or scope == "env" else value
+        new = replace(was, swap)
+        if new != value or new != was:
+            options.append([scope, name, was, [value, new]])
+    return dict(pid=pid, options=options) if options else None
+
+
+# ---------- nvim ----------
+
+# In a headless nvim of its own, one per nvim, so that one that hangs holds up
+# nobody: has the nvim prepare, and on a line on stdin switch. One that waits in
+# a prompt would answer only after it: it is told to follow then, on its own.
+CLIENT = r"""
+local ok, channel = pcall(vim.fn.sockconnect, "pipe", arg[1], { rpc = true })
+if not ok then return print("gone") end
+local code, colors = io.open(arg[2]):read("*a"), io.open(arg[3]):read("*a")
+local function ask(step) return vim.rpcrequest(channel, "nvim_exec_lua", code, { step, colors }) end
+if vim.rpcrequest(channel, "nvim_get_mode").blocking then
+  vim.rpcnotify(channel, "nvim_exec_lua", code, { "follow", colors })
+  vim.wait(200) -- until it is sent
+  return print("follows later")
+end
+local ready = ask("prepare")
+print(ready) io.stdout:flush()
+if ready == "ready" and io.read() then print(ask("go")) end
+"""
+
+
+def nvim_sockets():
+    if not program("nvim"):
+        return []
+    run = os.environ.get("XDG_RUNTIME_DIR")
+    folder = Path(run or tempfile.gettempdir())
+    return sorted(str(path) for path in folder.glob("nvim.*.0" if run else "nvim.*/*/nvim.*.0") if path.is_socket())
+
+
+class Nvims:
+    def __init__(self, swap):
+        self.folder = Path(tempfile.mkdtemp(prefix="ghostty-fx-"))
+        (self.folder / "client.lua").write_text(CLIENT, encoding="utf-8")
+        (self.folder / "colors").write_text(nvim_colors(swap), encoding="utf-8")
+        # its own socket out of the way of those looked for
+        self.clients = [subprocess.Popen(
+            [program("nvim"), "--clean", "--headless", "--listen", f"{self.folder}/{number}", "-l",
+             f"{self.folder}/client.lua", socket, str(NVIM), f"{self.folder}/colors"],
+            stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, encoding="utf-8")
+            for number, socket in enumerate(nvim_sockets())]
+
+    def ready(self):
+        end = time.monotonic() + 2
+        said = [(client, line(client, end)) for client in self.clients]
+        self.waiting = [client for client, what in said if what == "ready"]
+
+    def go(self):
+        for client in self.waiting:
+            tell(client)
+
+    def finish(self):
+        end = time.monotonic() + 3
+        for client in self.waiting:
+            line(client, end)
+        for client in self.clients:
+            client.kill()
+            client.communicate()
+        shutil.rmtree(self.folder, ignore_errors=True)
+
+
+def line(client, end):
+    """The client's next line; it is ended where that takes too long."""
+    timer = threading.Timer(max(end - time.monotonic(), 0.01), client.kill)
+    timer.start()
+    said = client.stdout.readline().strip()
+    timer.cancel()
+    return said
+
+
+def tell(client):
+    with contextlib.suppress(OSError):  # gone
+        client.stdin.write("go\n")
+        client.stdin.flush()
+
+
+def nvim_colors(swap):
+    return json.dumps({"#" + old: "#" + new for old, new in swap.items()}) if swap else ""
+
+
+def nvim_script(swap):
+    """For a new nvim's config to run, once its colorscheme is set."""
+    return ("-- Written by ghostty-fx: the colors of the look that is on\n"
+            f"local look = loadfile({json.dumps(str(NVIM))})\n"
+            f"if look then look('start', [==[{nvim_colors(swap)}]==]) end\n")
+
+
+# ---------- fish ----------
+
+def fish_script(theme, swap):
+    """For one shell, to be sourced there: the colors of its command line, and
+    in the variables other programs take theirs from."""
+    colors = []
+    for role, name in FISH.items():
+        value = ("--background=" if name.startswith("bg ") else "") + theme[name.split()[-1]]
+        variable = f"fish_pager_color_{role[6:]}" if role.startswith("pager_") else f"fish_color_{role}"
+        colors.append(f"    __ghostty_fx_set {variable} {value}")
+    hexes = " ".join(f"'#{old}' '#{new}'" for old, new in swap.items())
+    decimal = lambda color: ";".join(str(int(color[i:i + 2], 16)) for i in (0, 2, 4))
+    decimals = " ".join(f"'2;{decimal(old)}' '2;{decimal(new)}'" for old, new in swap.items())
+    return f"""# Written by ghostty-fx. For the shell at hand: source {{this file}} [off]
+if test "$argv[1]" = off
+    for saved in (set -gn | string match '__ghostty_fx_was_*')
+        set -g (string replace __ghostty_fx_was_ '' $saved) $$saved
+        set -e $saved
+    end
+else
+    function __ghostty_fx_set
+        set -q __ghostty_fx_was_$argv[1]; or set -g __ghostty_fx_was_$argv[1] $$argv[1]
+        set -g $argv[1] $argv[2..]
+    end
+    # each pair's first color by its second; one that is not there costs nothing
+    function __ghostty_fx_swap
+        set -l value $$argv[1]
+        for i in (seq 2 2 (count $argv))
+            set -l new (math $i + 1)
+            string match -q "*$argv[$i]*" -- "$value"; and set value (string replace -a -- $argv[$i] $argv[$new] $value)
+        end
+        __ghostty_fx_set $argv[1] $value
+    end
+{chr(10).join(colors)}
+    set -q FZF_DEFAULT_OPTS; and __ghostty_fx_swap FZF_DEFAULT_OPTS {hexes}
+    set -q LS_COLORS; and __ghostty_fx_swap LS_COLORS {decimals}
+    functions -e __ghostty_fx_set __ghostty_fx_swap
+end
+"""
+
+
+class Fishes:
+    """Tells every open fish at once. The one that sets the variable starts
+    ahead, as that takes longest."""
+
+    def __init__(self, script):
+        change = "set -U ghostty_fx_colors $argv[1]" if script else "set -Ue ghostty_fx_colors"
+        fish = program("fish")
+        self.client = fish and subprocess.Popen(
+            [fish, "-c", f"echo ready; read -l line; {change}", str(script or "")],
+            stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, encoding="utf-8")
+
+    def ready(self):
+        if self.client:
+            line(self.client, time.monotonic() + 2)
+
+    def go(self):
+        if self.client:
+            tell(self.client)
+
+    def finish(self):
+        if self.client:
+            try:
+                self.client.communicate(timeout=3)
+            except (subprocess.TimeoutExpired, OSError, ValueError):
+                self.client.kill()
+                self.client.wait()
+
+
+# ---------- the switch ----------
+
+class Look:
+    """Brings the running programs into a theme (None: the normal look), in
+    three steps: made, all is prepared, and nothing shows; reloaded(), once
+    Ghostty was told to reload, has them change as it does; finish() waits
+    for that.
+
+    tables are the text of the normal look's table and of one's own colors.
+    Without anything to do (the theme is on already, and not again) no program
+    is asked."""
+
+    def __init__(self, config, theme, tables, shader="", again=False):
+        self.folder = config / "fx-theme"
+        self.state_file = self.folder / "state.json"
+        self.state = json.loads(read(self.state_file) or '{"theme": null, "back": {}, "tmux": {}}')
+        self.swap = swaps(theme, *tables) if theme else {}
+        told = json.dumps([theme, self.swap, tables[1]]) if theme else ""
+        tag = hashlib.sha256(told.encode()).hexdigest()[:8] if theme else None
+        self.timer = None
+        self.busy = self.state["theme"] != tag or bool(again and theme)
+        if not self.busy:
+            return
+        self.folder.mkdir(exist_ok=True)
+        self.tag = tag
+        self.lag = self.first(shader)
+        script = self.folder / f"{tag}.fish"
+        if theme:
+            write(script, fish_script(theme, self.swap))
+        # they take a moment to start: side by side
+        self.others = [Nvims(self.swap), Fishes(script if theme else None)]
+        self.servers = {}
+        for socket in tmux_sockets():
+            with contextlib.suppress(ValueError, subprocess.TimeoutExpired):  # no server there any more
+                plan = tmux_plan(socket, self.state["tmux"].get(socket), self.swap, self.state["back"])
+                if plan:
+                    self.servers[socket] = plan
+        self.files = [(to, replace(text, self.swap)) for source, to in files(tables[1]) if (text := read(source)) is not None]
+        # before anything changes: what was there. Cut short, the next switch
+        # finds neither theme on and does it all
+        self.save(theme="?")
+        for other in self.others:
+            other.ready()
+
+    def first(self, shader):
+        """How long Ghostty will take: longer for a shader it has not shown yet."""
+        seen = self.folder / "shaders"
+        known = (read(seen) or "").split()
+        mark = hashlib.sha256(shader.encode()).hexdigest()[:16]
+        if mark in known:
+            return LAG
+        write(seen, "\n".join([*known[-99:], mark]) + "\n")
+        return FIRST_LAG if shader else LAG
+
+    def save(self, theme):
+        self.state.update(theme=theme, tmux=self.servers)
+        # from the theme's colors to the normal ones, Catppuccin's first in the
+        # table; during the switch from those of the theme before too
+        back = {}
+        for old, new in self.swap.items():
+            back.setdefault(new, old)
+        self.state["back"] = {**self.state["back"], **back} if theme == "?" else back
+        write(self.state_file, json.dumps(self.state, indent=1) + "\n")
+
+    def reloaded(self):
+        if self.busy and not self.timer:
+            self.timer = threading.Timer(self.lag, self.show)
+            self.timer.start()
+
+    def show(self):
+        """The visible part, all at once."""
+        bars = [threading.Thread(target=self.bar, args=server) for server in self.servers.items()]
+        for other in self.others:
+            other.go()
+        for bar in bars:
+            bar.start()
+        # and for what starts from now on
+        script = self.folder / "nvim.lua"
+        if self.swap:
+            write(script, nvim_script(self.swap))
+        elif script.exists():
+            script.unlink()
+        for to, text in self.files:
+            with contextlib.suppress(OSError):
+                if read(to) != text:
+                    write(to, text)
+        for bar in bars:
+            bar.join()
+
+    @staticmethod
+    def bar(socket, server):
+        with contextlib.suppress(ValueError, subprocess.TimeoutExpired):  # gone
+            tmux_set(socket, [[scope, name, given[-1]] for scope, name, _, given in server["options"]])
+
+    def finish(self):
+        if not self.busy:
+            return
+        self.reloaded()
+        self.timer.join()
+        for other in self.others:
+            other.finish()
+        if not self.swap:
+            self.servers = {}
+        self.save(self.tag)

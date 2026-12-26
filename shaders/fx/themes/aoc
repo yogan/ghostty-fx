@@ -1,0 +1,35 @@
+# Advent of Code, in the site's colors. A line is a name, as in catppuccin
+# beside this file, and the color it has in this preset.
+rosewater e6d5d5
+flamingo d9b8b8
+pink e09acb
+mauve aaaaf0
+red ff6b6b
+maroon e08a8a
+peach ff9e4a
+yellow ffb84d
+green 00cc00
+teal 4dd2b3
+sky 66cccc
+sapphire 4db8d9
+blue 7ea6ff
+lavender c0c0ee
+text cccccc
+subtext1 b8b8c8
+subtext0 a8a8bc
+overlay2 9999b8
+overlay1 8080a4
+overlay0 70709a
+surface2 4a4a72
+surface1 34345a
+surface0 222240
+base 0f0f23
+mantle 0b0b1b
+crust 070712
+
+# marked text, and nothing else: the shader finds it by this gold's hue
+marked ffff66
+# classes and types: all in gold would be too much
+type 99ff99
+# second and further headings in a document
+heading 4dd24d

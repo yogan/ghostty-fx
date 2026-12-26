@@ -137,6 +137,51 @@ it brings yours back. Every other preset leaves font and sizes alone.
 on. How a preset names its font:
 [A preset's own font](shaders/fx/README.md#a-presets-own-font).
 
+### Themes
+
+A preset can bring colors of its own, for the whole terminal. So far one does:
+Advent of Code. Switching to it changes Ghostty's colors with the effect, and in
+the same moment those of running programs: every tmux server, every nvim that
+uses [Catppuccin](https://github.com/catppuccin/nvim), and open fish shells.
+The next preset, or effects off, brings the normal colors back.
+
+It works by replacing Catppuccin Mocha's colors wherever these programs have
+them, so with other colors only Ghostty's own change. Three programs need a
+line in their config, to follow or to start in the look that is on:
+
+nvim, after its colorscheme is set (a running one needs nothing):
+
+```lua
+local look = vim.fn.expand("~/.config/ghostty/fx-theme/nvim.lua")
+if vim.uv.fs_stat(look) then dofile(look) end
+```
+
+tmux, as the last line of its config (a running server needs nothing):
+
+```
+if-shell '[ -x ~/bin/ghostty-fx ]' 'run-shell "~/bin/ghostty-fx theme"'
+```
+
+fish, in `conf.d`, for its command line, fzf and `LS_COLORS`:
+
+```fish
+function __fx_colors --on-variable ghostty_fx_colors --on-event fish_prompt
+    test "$__fx_colors_shown" = "$ghostty_fx_colors"; and return
+    set -l before $__fx_colors_shown
+    set -g __fx_colors_shown $ghostty_fx_colors
+    test -f "$before"; and source $before off
+    test -f "$ghostty_fx_colors"; and source $ghostty_fx_colors
+    commandline -f repaint
+end
+```
+
+Colors your configs have beside Catppuccin's go into
+`~/.config/ghostty/fx-colors`, each with what takes its place, by Catppuccin's
+names: `435d95 surface2`, or `2a2b3c base 70 surface0` for 70% of the way from
+one to the other. For an app that reads colors from a file at each start, a line
+there has `ghostty-fx` write a copy in the look's colors:
+`file ~/.config/lsd/colors.catppuccin.yaml ~/.config/lsd/colors.yaml`.
+
 ### The FX page
 
 ```sh
@@ -155,7 +200,9 @@ to `~/Documents/claude-artifacts/ghostty-fx/ghostty-fx.html` or to
 A shader sees only pixels. So "marked" text is text drawn in a marker color:
 a theme color (Catppuccin) moved a few steps in blue. It looks the same, but
 the presets with accents make it glow or stand out. The markers are listed in
-each preset's `MARKERS` table, and `tools/shader.py check` keeps them in step.
+each preset's `MARKERS` table, and `tools/shader.py check` keeps them in step. A
+preset with a theme draws them in a color of its own instead (Advent of Code:
+gold).
 
 To get marked text you need configs for the apps that draw it: tmux, your
 shell prompt, nvim highlights, a status line. Without such configs the effects
