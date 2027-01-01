@@ -24,6 +24,7 @@
 // The last step stores a horizontally blurred ink mask in alpha. Demo
 // finishes the blur vertically, then takes the opaque screen color from RGB.
 
+const float CELL_HEIGHT = 1.05; // adjust-cell-height in the preset's header
 // The show, as demo.glsl runs it.
 const int PART = 0; // as demo.glsl: 1 to 5 holds that part (ghostty-fx variant sets both)
 const float SHOW = 384.0; // as demo.glsl
@@ -59,7 +60,9 @@ const float SHADES = 4.0; // light steps on a bob
 const float PAINT_SPEED = 0.25; // the cursor's paint cycles per second (times 600 a whole number)
 const float LOOP = 600.0; // the wrapped clock
 const float TAU = 6.2831853;
-const float CURSOR_HEIGHT_1X = 26.4;
+// A letter's width and line height, in em; ghostty-fx puts in the preset's font's.
+const vec2 FONT_EM = vec2(0.6, 1.32);
+const float CURSOR_HEIGHT_1X = 17.5 * FONT_EM.y;
 
 // The part on screen, the next one, and how far the wipe between them is
 // (0 outside it).
@@ -268,7 +271,7 @@ void paintCursor(inout vec4 color, vec2 fragCoord, float time, int part, int nex
     vec3 to = corner.rgb + bg * (1.0 - corner.a);
     if (distance(to, bg) < 0.25) return;
     bool under = c.z > c.w;
-    float fh = under ? c.z * 2.2 : c.w;
+    float fh = under ? c.z * FONT_EM.y / FONT_EM.x : c.w;
     bool block = !under && c.z > 0.3 * fh;
     // what the rest of the pixel is: the letter under a block, the
     // background around a bar or an underline and inside a hollow block
@@ -389,10 +392,10 @@ void drawBobs(out vec4 fragColor, vec2 fragCoord)
 
     // the font's height by the rectangle's shape (wider than tall is an
     // underline, a cell wide), and a cell's width (a bar's is a guess)
-    float fh = c.z > c.w ? c.z * 2.2 : c.w;
-    float cw = c.z < 0.3 * fh ? fh / 2.2 : c.z;
-    float pfh = p.z > p.w ? p.z * 2.2 : p.w;
-    float pcw = p.z < 0.3 * pfh ? pfh / 2.2 : p.z;
+    float fh = c.z > c.w ? c.z * FONT_EM.y / FONT_EM.x : c.w;
+    float cw = c.z < 0.3 * fh ? fh * FONT_EM.x / FONT_EM.y : c.z;
+    float pfh = p.z > p.w ? p.z * FONT_EM.y / FONT_EM.x : p.w;
+    float pcw = p.z < 0.3 * pfh ? pfh * FONT_EM.x / FONT_EM.y : p.z;
     vec2 cc = vec2(c.x + 0.5 * cw, c.y - 0.5 * fh);
     vec2 pc = vec2(p.x + 0.5 * pcw, p.y - 0.5 * pfh);
     vec2 move = cc - pc;
@@ -412,7 +415,7 @@ void drawBobs(out vec4 fragColor, vec2 fragCoord)
 
     vec4 motion = MOTION[part];
     bool grows = motion.w > 0.5;
-    float row = floor(fh * 1.08 + 0.5); // adjust-cell-height, as in aoc.glsl
+    float row = floor(fh * CELL_HEIGHT + 0.5);
     bool sameRow = abs(move.y) < 0.5 * fh;
     // a row up or down: j/k, or Enter and wrapping (down, back toward the
     // line's start); further along it than FAR_CELLS otherwise is a jump, as
@@ -514,13 +517,14 @@ void drawBobs(out vec4 fragColor, vec2 fragCoord)
     }
 }
 
-// A wide horizontal kernel bridges letters and short spaces. Sample the
+// A horizontal kernel bridges letters, in steps finer than a thin stroke (a
+// git sign), which would show as stripes beside it. Sample the
 // terminal itself: moving sprites shouldn't drag dark plates across the scene.
 float lineInk(vec2 p, float scale) {
     vec3 bg = iBackgroundColor;
     float polarity = dot(bg, vec3(0.229, 0.692, 0.079)) < 0.5 ? 1.0 : -1.0;
     vec2 uv = p / iResolution.xy;
-    vec2 dx = vec2(2.5 * scale / iResolution.x, 0.0);
+    vec2 dx = vec2(1.4 * scale / iResolution.x, 0.0);
     float ink = 0.0;
     for (int i = -6; i <= 6; i++) {
         vec4 sampleColor = texture(iChannel0, uv + float(i) * dx);
@@ -535,7 +539,7 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
     vec4 color;
     drawBobs(color, fragCoord);
     vec4 c = iCurrentCursor;
-    float h = c.z > c.w ? c.z * 2.2 : c.w;
+    float h = c.z > c.w ? c.z * FONT_EM.y / FONT_EM.x : c.w;
     float scale = h < 8.0 || h > 300.0 ? 2.0 : max(1.0, floor(h / CURSOR_HEIGHT_1X + 0.5));
     fragColor = vec4(color.rgb + iBackgroundColor * (1.0 - color.a), lineInk(fragCoord, scale));
 }

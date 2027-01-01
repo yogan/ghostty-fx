@@ -1,6 +1,6 @@
 // Demo Plasma: a part of Demo, built into demo.glsl by tools/demo-combine.py.
 // It still runs alone (PART in demo.glsl is the way to hold one part).
-// Accents: text the apps mark glows or stands out (see "Marked text"
+// Marked text: what the apps mark glows or stands out (see "Marked text"
 // below); ACCENTS false leaves it out, as when running light.
 // An oldschool palette plasma (own shader): folds of deep blue and garnet
 // lift into iridescent silk, with slim contours passing through the crests.
@@ -104,20 +104,17 @@ vec3 scenePlasma(vec2 cp, vec2 res, float T, float chunk) {
 }
 
 // ---------- The demo's frame ----------
-// Text the apps mark (tmux, fish, nvim, Claude's statusline) comes in a theme
-// color moved a few steps in blue, which looks the same: see "Marked text" in
-// aoc.glsl, where this comes from. tools/shader.py check keeps MARKERS in step
+// Text the apps mark (tmux, fish, nvim, Claude's statusline) comes in a
+// color of its own (themes/demo), nvim's functions in their scheme's, moved a few
+// steps in blue, which looks the same: see "Marked text" in fx/README.md. tools/shader.py check keeps MARKERS in step
 // with the hex in their comments. ACCENTS false leaves all of it out.
 // Match the color line from the background to a marker, then use adjacent
 // stems to recover the coverage at softer edges.
 const bool ACCENTS = true;
-const int MARKER_COUNT = 5;
+const int MARKER_COUNT = 2;
 const vec3 MARKERS[MARKER_COUNT] = vec3[](
-    vec3(178.86, 225.31, 172.27), // #a6e3a7 = green #a6e3a1: tmux session, Claude's cost and context
-    vec3(206.64, 213.71, 246.93), // #cdd6fa = text #cdd6f4: tmux's active tab, fish commands
-    vec3(145.85, 178.78, 238.74), // #89b4f4 = blue #89b4fa: nvim functions
-    vec3(245.12, 226.81, 186.16), // #f9e2b5 = yellow #f9e2af: nvim types
-    vec3(182.47, 189.70, 242.92)  // #b4bef8 = lavender #b4befe: Claude's project directory
+    vec3(240.63, 191.45, 84.24), // #fabd38 = yellow #fabd2f: marked in the theme
+    vec3(184.54, 186.90, 74.83)  // #b8bb2f = green #b8bb26: functions in nvim
 );
 // One pixel of the opaque screen from bobs. Alpha holds the line mask.
 vec4 markTexel(vec2 p) {
@@ -130,18 +127,46 @@ vec4 markTexel(vec2 p) {
 // coverage, still over two.
 const float MARK_OFF_LINE = 1.8 / 255.0;
 
+// The theme colors the markers imitate, in the same order (as in cursor/power.glsl).
+const vec3 MIMICS[MARKER_COUNT] = vec3[](
+    vec3(240.63, 191.45, 79.43), // #fabd2f yellow
+    vec3(184.54, 186.90, 70.32)  // #b8bb26 green
+);
+
+// How far q lies off the line to t.
+float offLine(vec3 q, vec3 t) {
+    return length(q - clamp(dot(q, t) / max(dot(t, t), 1e-6), 0.0, 1.02) * t);
+}
+
+// Whether a pixel shown as p, on marker i's line from the background, is
+// really the theme color it imitates over a panel: blue dimmed or thinned by a
+// soft edge over surface 0 (Claude's statusline) lands on the line of the
+// marked blue over the glass. The panel tells: the darkest of four pixels
+// along the row, spread so that one of them misses every stroke. Only
+// pixels already on a marker's line get here, so the reads cost next to nothing.
+bool isMimic(vec3 p, int i, vec2 at) {
+    vec3 panel = p;
+    for (int k = 0; k < 4; k++) {
+        float side = k % 2 == 0 ? 1.0 : -1.0;
+        vec3 c = markTexel(at + side * vec2(k < 2 ? 5.0 : 10.0, 1.0)).rgb;
+        if (dot(c, vec3(1.0)) < dot(panel, vec3(1.0))) panel = c;
+    }
+    vec3 q = p - panel;
+    return offLine(q, MIMICS[i] / 255.0 - panel) < offLine(q, MARKERS[i] / 255.0 - panel);
+}
+
 // Whether a pixel is a marker's color blended with the background: on the line
 // between them, at least half covered (so rounding can't hide the few steps of
 // blue that tell a marker from its theme color). A letter's stems and its soft
 // edges, also on thin strokes, which have no pixel of the marker's own color.
-float markerCoverage(vec4 P) {
+float markerCoverage(vec4 P, vec2 at) {
     vec3 bg = iBackgroundColor;
     vec3 d = P.rgb - bg;
     if (dot(d, d) < 0.0025) return 0.0;
     for (int i = 0; i < MARKER_COUNT; i++) {
         vec3 e = MARKERS[i] / 255.0 - bg;
         float a = dot(d, e) / max(dot(e, e), 1e-5);
-        if (a >= 0.5 && a <= 1.02 && length(d - a * e) < MARK_OFF_LINE) return min(a, 1.0);
+        if (a >= 0.5 && a <= 1.02 && length(d - a * e) < MARK_OFF_LINE) return isMimic(P.rgb, i, at) ? 0.0 : min(a, 1.0);
     }
     return 0.0;
 }
@@ -155,11 +180,12 @@ float markerCoverage(vec4 P) {
 // on each display: 29 pixels on a monitor at 22 pt, 45 on Retina at 17 pt (see
 // Font size per display in fx/README.md). Rounded, so a few steps larger or
 // smaller change nothing; 2 while the cursor gives no size.
-const float CURSOR_HEIGHT_1X = 26.4;
+const vec2 FONT_EM = vec2(0.6364, 1.273); // a letter's width and line height, in em
+const float CURSOR_HEIGHT_1X = 17.5 * FONT_EM.y;
 float pixelScale() {
     // by the rectangle's shape: wider than tall is an underline (the style
     // switches before the rectangle does, as on nvim's r)
-    float h = iCurrentCursor.z > iCurrentCursor.w ? iCurrentCursor.z * 2.2 : iCurrentCursor.w;
+    float h = iCurrentCursor.z > iCurrentCursor.w ? iCurrentCursor.z * FONT_EM.y / FONT_EM.x : iCurrentCursor.w;
     if (h < 8.0 || h > 300.0) return 2.0;
     return max(1.0, floor(h / CURSOR_HEIGHT_1X + 0.5));
 }
@@ -167,7 +193,7 @@ float pixelScale() {
 // ---------- The demo's frame (the same in every Demo preset) ----------
 const float DEMO_PIXEL = 2.0; // a chunky pixel, in pixels of a 1x screen
 const float SCANLINE = 0.12; // a faint dark line under each chunky pixel
-const float CELL_HEIGHT = 1.08; // adjust-cell-height in config, as in aoc.glsl
+const float CELL_HEIGHT = 1.05; // adjust-cell-height in demo.glsl's header
 
 float lum(vec3 c) {
     return dot(c, vec3(0.229, 0.692, 0.079));
@@ -189,7 +215,7 @@ float inkOf(vec3 c) {
 // baseline, roughly. Used only for the colors of marked letters.
 float letterHeight(vec2 fragCoord) {
     bool under = iCurrentCursor.z > iCurrentCursor.w; // by shape, not style
-    float h = under ? iCurrentCursor.z * 2.2 : iCurrentCursor.w;
+    float h = under ? iCurrentCursor.z * FONT_EM.y / FONT_EM.x : iCurrentCursor.w;
     if (h < 8.0 || h > 300.0) h = 40.0;
     float row = floor(h * CELL_HEIGHT + 0.5);
     float bottom = under ? iCurrentCursor.y : iCurrentCursor.y - 0.5 * (h - row);
@@ -201,24 +227,24 @@ float letterHeight(vec2 fragCoord) {
 const vec2 BESIDE[4] = vec2[](vec2(1.0, 0.0), vec2(-1.0, 0.0), vec2(0.0, 1.0), vec2(0.0, -1.0));
 float markCover(vec2 q, vec4 P, float ink) {
     if (ink < 0.054) return 0.0;
-    float own = markerCoverage(P);
+    float own = markerCoverage(P, q);
     if (own > 0.0) return own;
     // Full strokes that aren't markers stay their native color, even when
     // they touch a marked glyph. The neighbour pass is for the blends only.
     if (ink > 0.59) return 0.0;
     for (int i = 0; i < 4; i++) {
         vec4 n = markTexel(q + BESIDE[i]);
-        float k = markerCoverage(n);
+        float k = markerCoverage(n, q + BESIDE[i]);
         if (k > 0.0) return min(k * ink / max(inkOf(n.rgb), 0.1), 1.0);
     }
     return 0.0;
 }
 
 // Finish the cursor pass's blur vertically. The horizontal spread fills the
-// spacing between letters; the taller soft falloff gives each line a plate.
+// spacing between letters; the soft falloff leaves the scene to show between lines.
 float linePlate(vec2 p, float ps) {
     vec2 uv = p / iResolution.xy;
-    vec2 dy = vec2(0.0, 2.4 * ps / iResolution.y);
+    vec2 dy = vec2(0.0, 1.7 * ps / iResolution.y);
     float sum = 0.0;
     for (int i = -4; i <= 4; i++) {
         sum += texture(iChannel0, uv + float(i) * dy).a * (1.0 - abs(float(i)) / 5.0);
