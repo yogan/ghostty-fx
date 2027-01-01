@@ -86,6 +86,13 @@ compare it with the shaders):
 adjust-cell-height = 8%
 ```
 
+Most presets recommend a [font](#fonts) of their own. This installs them all,
+most of them from [Homebrew](https://brew.sh):
+
+```sh
+ghostty-fx fonts install
+```
+
 ### Hammerspoon
 
 Load the module from `~/.hammerspoon/init.lua`:
@@ -168,8 +175,9 @@ A preset can recommend a font of its own, with its sizes. So far twenty do:
 | Bloom | Nova FX | 17.5 pt | 23.5 pt | comes with ghostty-fx |
 | Advent of Code | ProFont FX | 14.5 pt | 21 pt | comes with ghostty-fx |
 
-Install those from Homebrew with `brew install --cask`; the others are put
-into `~/Library/Fonts` when you first switch to their preset. Without its font a preset runs
+`ghostty-fx fonts install` installs all of them that your Mac lacks. Without it, those
+that come with ghostty-fx are put into `~/Library/Fonts` when you first switch to their
+preset, and those from Homebrew you install with `brew install --cask`. Without its font a preset runs
 in your normal one at your normal sizes, and the alert names the missing cask.
 White Rabbit FX is Matthew Welch's White Rabbit (1999, MIT license) with umlauts,
 accents, arrows and other signs added, more room between the lines, and a bold face.

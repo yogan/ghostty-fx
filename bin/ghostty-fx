@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Usage: ghostty-fx [list | next | prev | toggle | off | <id> | variant [next|prev|auto|<name>]
                   | version [pushed|edited] | parts [next|prev|toggle|off|NAME=value,...]
-                  | fonts on|off | theme | desktop [on|off]
+                  | fonts on|off|install | theme | desktop [on|off]
                   | wallpaper [next|prev|auto|<file>] | power ac|battery
                   | display dense|normal]
 
@@ -61,7 +61,8 @@ beside the shaders, which is then installed (~/Library/Fonts):
 else in proportion to 1x). Switching to or from it changes effect, font and
 size in one go in every window, also ones sized by hand; other switches touch
 neither. With fonts off, or the font missing (the alert says so), the preset
-runs in the normal font at the normal sizes.
+runs in the normal font at the normal sizes. Fonts install gets those of all
+presets that this Mac lacks, from Homebrew and from beside the shaders.
 
 A preset can bring a theme, a table of colors in shaders/fx/themes:
 // ghostty-fx-theme: themes/aoc
@@ -633,15 +634,39 @@ def has_font(font):
     folder.mkdir(parents=True, exist_ok=True)
     for file in files:
         shutil.copyfile(file, folder / file.name)
-    # this process hears of it only in a run loop
+    bold = [file.stem for file in files if file.stem.endswith("-Bold")]
+    wait_until(lambda: font_installed(font["family"]) and all(map(face_installed, bold)))
+    return font_installed(font["family"])
+
+
+def wait_until(known, seconds=3):
+    """Wait until macOS knows new fonts, which this process hears of only in a
+    run loop."""
     cf = framework("CoreFoundation")
     cf.CFRunLoopRunInMode.argtypes = [ctypes.c_void_p, ctypes.c_double, ctypes.c_bool]
-    mode, until = ctypes.c_void_p.in_dll(cf, "kCFRunLoopDefaultMode"), time.monotonic() + 3
-    bold = [file.stem for file in files if file.stem.endswith("-Bold")]
-    while not ((found := font_installed(font["family"])) and all(map(face_installed, bold))) and time.monotonic() < until:
+    mode, until = ctypes.c_void_p.in_dll(cf, "kCFRunLoopDefaultMode"), time.monotonic() + seconds
+    while not known() and time.monotonic() < until:
         cf.CFRunLoopRunInMode(mode, 0.05, False)
         time.sleep(0.02)
-    return found
+
+
+def install_fonts(names):
+    """Install the presets' fonts that this Mac lacks."""
+    fonts = [font for name in names if (font := preset_font(source(name)))]
+    missing = [font for font in fonts if not has_font(font)]  # which installs those from beside the shaders
+    casks = list(dict.fromkeys(font["cask"] for font in missing if font["cask"]))
+    if casks:
+        command = ["brew", "install", "--cask", *casks]
+        print(" ".join(command), flush=True)
+        try:
+            subprocess.run(command)  # says itself what went wrong; what is there counts
+        except FileNotFoundError:
+            raise ValueError("no Homebrew (brew) on the PATH, which these fonts come from") from None
+        wait_until(lambda: all(font_installed(font["family"]) for font in missing if font["cask"]))
+    lacking = [font["family"] for font in missing if not font_installed(font["family"])]
+    if lacking:
+        raise ValueError("still missing: " + ", ".join(lacking))
+    print(f"All {len(fonts)} preset fonts are installed")
 
 
 def face_installed(name):
@@ -1187,7 +1212,7 @@ def main(args):
         return
     valid = ((len(args) <= 1 and args[:1] not in (["power"], ["display"], ["fonts"])) or (args[0] == "power" and args[1:] in (["ac"], ["battery"]))
              or (args[0] == "display" and args[1:] in (["dense"], ["normal"]))
-             or (args[0] == "fonts" and args[1:] in (["on"], ["off"]))
+             or (args[0] == "fonts" and args[1:] in (["on"], ["off"], ["install"]))
              or (args[0] == "desktop" and args[1:] in (["on"], ["off"], ["settled"]))
              or (args[0] == "wallpaper" and len(args) == 2)
              or (args[0] == "version" and args[1:] in (["pushed"], ["edited"]))
@@ -1208,6 +1233,14 @@ def main(args):
             print(f"unavailable: {name}")
         else:
             print(describe(resolve(name, names)))
+        return
+
+    if args == ["fonts", "install"]:
+        current = resolve(selected(), names)
+        was_missing = missing_font(current)
+        install_fonts(names)
+        if was_missing and not missing_font(current):
+            main([current])  # the preset at hand takes its font
         return
 
     if args[0] == "wallpaper":

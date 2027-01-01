@@ -565,6 +565,33 @@ class PresetFonts(FxTest):
         self.assertIn('font-family = "Some Mono"', self.conf())
         self.assertEqual(list((Path.home() / "Library/Fonts").glob("Some*")), [])
 
+    def test_fonts_install_gets_what_is_missing(self):
+        (self.fx_dir / "own.glsl").write_text(OWN_FONT)
+        (self.fx_dir / "twin.glsl").write_text(OWN_FONT)  # one cask for two
+        (self.fx_dir / "ships.glsl").write_text(OWN_FONT.replace("Some Mono", "Ship").replace("cask font-some", "file fonts/Ship.ttf"))
+        (self.fx_dir / "fonts").mkdir()
+        (self.fx_dir / "fonts/Ship.ttf").write_bytes(b"letters")
+        there, known = Path.home() / "Library/Fonts/Ship.ttf", set()
+        self.main.__globals__["font_installed"] = lambda family: there.exists() if family == "Ship" else family in known
+        self.main.__globals__["wait_until"] = lambda found: None
+        self.assertIn("missing", self.fx("own"))
+        brew = subprocess.run
+        brew.reset_mock()
+        with self.assertRaisesRegex(ValueError, "still missing: Some Mono"):  # brew failed
+            self.fx("fonts", "install")
+        self.assertEqual([call[0][0] for call in brew.call_args_list], [["brew", "install", "--cask", "font-some"]])
+        self.assertTrue(there.exists())
+        brew.side_effect = lambda command, **_: known.add("Some Mono") if command[0] == "brew" else brew.return_value
+        self.assertIn("All 3 preset fonts", self.fx("fonts", "install"))
+        self.assertIn('font-family = "Some Mono"', self.conf())  # the preset at hand has it
+        brew.reset_mock()
+        self.fx("fonts", "install")
+        brew.assert_not_called()
+        known.clear()
+        brew.side_effect = FileNotFoundError
+        with self.assertRaisesRegex(ValueError, "no Homebrew"):
+            self.fx("fonts", "install")
+
     def test_the_cursor_shader_gets_the_fonts_proportions(self):
         (self.fx_dir / "cursor").mkdir(exist_ok=True)
         (self.fx_dir / "cursor/c.glsl").write_text("const vec2 FONT_EM = vec2(0.6, 1.32);\nvoid mainImage() {}\n")
