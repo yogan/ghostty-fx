@@ -52,7 +52,8 @@ How it works: [A preset's own colors](../shaders/fx/README.md#a-presets-own-colo
 
 Open:
 
-- [ ] several windows, on both displays (a monitor is there again in January 2027)
+- [x] several windows, on both displays: four on three displays through every preset
+      (1 January 2027), font sizes right in all, colors right in the five looked at
 
 The apps, the author's most used first (each tried in a home of its own):
 
@@ -157,13 +158,13 @@ groups (28 December 2026):
       **Fantasque Sans Mono** (`font-fantasque-sans-mono`) is liked, but not for
       Night Garden: offer it for other presets. **Victor Mono** went to
       Aurora.
-      After the last preset, uninstall the casks not chosen (installed for the trial:
-      `font-terminus`, `font-bigblue-terminal-nerd-font`), and those that come
-      along by now (`font-vt323`, `font-departure-mono`, `font-share-tech-mono`), once the author agrees
+      The casks not chosen are uninstalled; `font-vt323`, `font-departure-mono`,
+      `font-share-tech-mono`, `font-nova-mono` and `font-3270` stay, as
+      `tools/embolden.py` makes the shipped fonts from them
 - [x] cursors: every shape (block, outline without focus, bar, underline) in the
       shell's and in nvim's cursor color, for each preset: `tools/cursors.py`
-- [ ] the letter under Game CRT's block is weak on a monitor by that check: look at it on
-      one. (Acid's is mended; Tetromino's Prism, a little dark, stays as it is)
+- [x] the letter under Game CRT's block, weak on a monitor by that check: fine by eye
+      (author, 1 January 2027). (Acid's is mended; Tetromino's Prism, a little dark, stays as it is)
 - [x] the 1x sizes, set against the normal font's: seen on a monitor by the author (31
       December 2026). Advent of Code's is 21 pt now. Half a point for Unknown
       Pleasures, Game CRT, Synthwave and Watcher, and for Bloom on Retina, fills their window
@@ -183,7 +184,8 @@ groups (28 December 2026):
       CRT: Ghostty's thickened strokes, whose gaps the glow then filled. Each font has a
       made bold now, the glow is as it was. Advent of Code's too, wider sideways than up and
       down, as the slit in its e closed, and Synthwave's
-- [ ] wallpapers on external monitors (`lib/ghostty_fx_desktop.py`)
+- [x] wallpapers on external monitors (`lib/ghostty_fx_desktop.py`): seen on two by the
+      author (1 January 2027)
 
 ## 5. Native Mac app
 
