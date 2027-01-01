@@ -8,15 +8,25 @@ glow ("accents"), and knows what it costs in GPU power and battery time.
 | Preset | Look |
 |---|---|
 | Advent of Code | navy, snow piling up, gold stars and fairy lights |
+| Clawd in Space | Clawd, a little astronaut, among planets in halftone dots |
+| Singularity | a black hole after Interstellar's, bending the text in front of it |
+| Unknown Pleasures | the lines of Joy Division's cover, alive |
+| Rain | a window pane on a rainy night, city lights behind it |
+| Aurora | northern lights over snowy mountains and a lake |
+| Abyss | the deep sea at night, glowing jellyfish |
+| Night Garden | glowing plants and mushrooms in a moonlit glade |
 | Color CRT | curved color tube, phosphor glow |
 | Amber CRT | amber monochrome tube |
 | Matrix | the film's green, glyph rain behind the text |
+| Watcher | a surveillance terminal gone bad, a huge eye in ASCII art |
 | Game CRT | arcade tube, glitching ghosts of marked text |
 | Bloom | soft glow, keeps the window's transparency |
+| Synthwave | a night drive to a neon city |
+| Tetromino | a falling-block game playing itself, in six stages |
+| Demo | five demoscene parts joined by wipes, soft plates behind text |
 | VHS | tape noise, marked text as the VCR's on-screen display |
 | Thermal Camera | infrared camera with a viewfinder |
 | Acid | rainbow plasma with neon glow |
-| Demo | five demoscene parts joined by wipes, soft plates behind text |
 
 This repo is mostly the author's own setup, but it is meant to be easy to
 clone and wire into yours.
