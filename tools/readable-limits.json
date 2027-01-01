@@ -1,0 +1,21 @@
+{
+ "lost": {
+  "Singularity": 0.0123,
+  "Aurora, Full": 0.0159,
+  "Aurora, Plain": 0.0159,
+  "Night Garden, Full": 0.0142,
+  "Night Garden, Clearing": 0.0141,
+  "Game CRT, Full": 0.0426,
+  "Game CRT, Plain": 0.0426,
+  "Tetromino, All": 0.0131,
+  "Tetromino, Tide": 0.0101,
+  "Tetromino, Ember": 0.0208,
+  "Tetromino, Petal": 0.0398,
+  "VHS, Full": 0.0401,
+  "VHS, Plain": 0.0401
+ },
+ "not judged": [
+  "Acid, Full",
+  "Acid, Plain"
+ ]
+}

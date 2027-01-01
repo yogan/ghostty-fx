@@ -1,0 +1,22 @@
+#!/bin/sh
+# Refuses a commit whose shaders or quick tests fail (about 5 seconds). It tests
+# what is staged, in a copy: other sessions work in the same checkout, and their
+# edits must neither fail this commit nor hide what is missing from it.
+# All tests run before commits reach the live checkout: tools/rc.py land.
+# Enable once per clone: git config core.hooksPath .githooks
+# the run itself, not another hook or shell that only names it
+if pgrep -f "^[^ ]*([Pp]ython[0-9.]*|sudo|uv) .*compare-power[.]py run" > /dev/null; then
+    echo "a measuring run is going, which a commit would disturb (the FX page is rebuilt): commit after it" >&2
+    exit 1
+fi
+copy=$(mktemp -d) || exit 1
+trap 'rm -rf "$copy"' EXIT
+trap 'exit 1' INT TERM HUP
+git checkout-index -a --prefix="$copy/" || exit 1
+[ -f "$copy/tools/tests.py" ] || exit 0  # a branch from before it
+# the tests that read the history find it from there
+echo "gitdir: $(git rev-parse --absolute-git-dir)" > "$copy/.git"
+# git names the repository and index it runs the hook for (GIT_DIR, ...)
+unset $(git rev-parse --local-env-vars)
+export GIT_OPTIONAL_LOCKS=0  # never writes the real index
+python3 "$copy/tools/tests.py" --quick >&2
