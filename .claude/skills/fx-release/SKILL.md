@@ -22,7 +22,7 @@ Run `python3 tools/rc.py status`. Commits that change no preset (tooling, docs) 
 - **Kept on both displays:** its newest runs are profiles (`compare-power.py keep`), so `compare-power.py gaps` shows *measured* on `builtin` and `external`, and `trials` shows nothing newer. A display it could not be measured on is named in the data commit's message.
 - **Within budget, or accepted:** about ≤ 3 W built-in for an everyday preset, or the user has accepted its cost.
 - **Headers current:** `python3 tools/shader.py headers` changes nothing.
-- **Checks pass:** `python3 tools/shader.py check` and `uv run -q --with moderngl python3 -m unittest discover -s tests -q`.
+- **Checks pass:** `python3 tools/tests.py`.
 - **Previews compile:** `.claude/skills/fx-measure/page-check.py --presets <ids>` prints `ok` for each.
 
 An unkept trial or a missing display sends you to `/fx-measure` first.

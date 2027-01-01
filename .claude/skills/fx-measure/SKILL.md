@@ -17,7 +17,7 @@ Done when you know, per preset and display, whether a run is needed.
 
 While the GPU is still free:
 
-- `python3 tools/shader.py check` and `uv run -q --with moderngl python3 -m unittest discover -s tests -q`.
+- `python3 tools/tests.py` (all tests and `shader.py check`).
 - The page's WebGL previews of the presets to measure: `python3 tools/shader.py page -o <scratch>/page.html`, then `uv run -q --with playwright python .claude/skills/fx-measure/page-check.py <scratch>/page.html --presets <ids>`.
 
 Done when both checks pass and every chain of those presets prints `ok`.
@@ -54,7 +54,7 @@ Done when the page, rebuilt after the commit, shows each measured preset's new f
 
 The Measurements tab shows the same graphically. In chat, give:
 
-- **A table** per preset: trial against base (`compare-power.py trials`), or the new run against its previous figures (the profile it replaced) or pushed for an edited preset, plain and with accents, on both displays, with the change in W and %.
+- **A table** per preset: trial against base (`compare-power.py trials`), or the new run against its previous figures (the profile it replaced) or pushed for an edited preset, each variant, on both displays, with the change in W and %.
 - **The verdict** against the budget: about ≤ 3 W built-in for an everyday preset. When something moved a lot, name the cause the readings show: GPU busy share and clock from the run's comparison (a GPU near its limit clocks up, and power climbs faster than the work).
 - **Recommendations:** keep, trim, or hold. A trim that changes the look needs the user's yes; name the parts and what each would save, in W and % (never in ms per frame, see [Talking cost](../../../AGENTS.md)).
 

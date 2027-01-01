@@ -3,7 +3,7 @@
 Full-screen effects for [Ghostty](https://ghostty.org) on macOS, switched on
 the fly: CRTs, VHS, Matrix, a thermal camera, Advent of Code snow and more.
 Each effect brings its own cursor animation, can make the text your apps mark
-glow ("accents"), and knows what it costs in GPU power and battery time.
+glow, and knows what it costs in GPU power and battery time.
 
 | Preset | Look |
 |---|---|
@@ -78,6 +78,14 @@ switch. `ghostty-fx` writes `fx.conf` and a few state files (`fx.*`,
 `fx-state.js`, `fx-run/`) next to your config. They are local to this Mac and
 not part of the repo.
 
+Rain, Matrix and Watcher draw in step with the text's rows, which they expect a
+little further apart than a font alone sets them, so add this too (the tests
+compare it with the shaders):
+
+```
+adjust-cell-height = 8%
+```
+
 ### Hammerspoon
 
 Load the module from `~/.hammerspoon/init.lua`:
@@ -117,31 +125,70 @@ While Ghostty is frontmost, with Hammerspoon:
 |---|---|
 | Ctrl+Shift+Cmd+Right / Left | next / previous effect |
 | Ctrl+Shift+Cmd+Up | effects off and back on |
-| Ctrl+Shift+Cmd+Down | accents on or off for this effect |
+| Ctrl+Shift+Cmd+Down | the effect's next variant, where it has any |
 | Ctrl+Shift+Cmd+E | an edited effect: the edited or the pushed version |
-| Ctrl+Shift+Cmd+C / X | the effect's next / previous variant: a part left out, or another option |
-| Ctrl+Shift+Cmd+V | back and forth between that variant and the whole effect |
+| Ctrl+Shift+Cmd+C / X | for working on an effect: its next / previous part left out, or another option |
+| Ctrl+Shift+Cmd+V | back and forth between that and the whole effect |
 
 From a shell: `ghostty-fx list`, `ghostty-fx matrix`, `ghostty-fx next`,
-`ghostty-fx off`, `ghostty-fx accents off`. `ghostty-fx --help` lists all.
+`ghostty-fx off`, `ghostty-fx variant plain`. `ghostty-fx --help` lists all.
 
-Accents cost the most. On a dense display (the MacBook's built-in one, a 4K
-monitor) and on battery, an effect starts with them only where they add less
-than 3 W, as measured on this Mac. Hammerspoon tells `ghostty-fx` about power
-and display changes.
+Some presets come in variants: Plain leaves marked text as any other (it is
+most of what such a preset costs), Tetromino and Demo can hold one stage or
+part. The variant you pick is remembered for its preset. Until you pick one,
+the full effect starts, but a lighter one where that saves enough, as measured
+on this Mac: 1 W on battery, 3 W on a dense display (the MacBook's built-in
+one, a 4K monitor). `ghostty-fx variant auto` goes back to that. Hammerspoon
+tells `ghostty-fx` about power and display changes.
 
 ### Fonts
 
-A preset can recommend a font of its own, with its sizes. So far one does:
+A preset can recommend a font of its own, with its sizes. So far twenty do:
 
-| Preset | Font | Retina | 1x monitor | Homebrew cask |
+| Preset | Font | Retina | 1x monitor | From |
 |---|---|---|---|---|
-| Amber CRT | IBM 3270 | 22 pt | 28.5 pt | `font-3270` |
+| Amber CRT | IBM 3270 FX | 22 pt | 28.5 pt | comes with ghostty-fx |
+| Matrix | White Rabbit FX | 20 pt | 26 pt | comes with ghostty-fx |
+| Game CRT | Mother Slab FX | 18 pt | 24 pt | comes with ghostty-fx |
+| Synthwave | Tech Mono FX | 19 pt | 24 pt | comes with ghostty-fx |
+| Night Garden | Recursive (Rec Mono Casual) | 17 pt | 22 pt | Homebrew: `font-recursive-code` |
+| Unknown Pleasures | Monaspace Xenon | 16.5 pt | 21 pt | Homebrew: `font-monaspace` |
+| Clawd in Space | Kode Mono | 17.5 pt | 22.5 pt | Homebrew: `font-kode-mono` |
+| Abyss | Spline Sans Mono | 17 pt | 22 pt | Homebrew: `font-spline-sans-mono` |
+| Tetromino | Geist Mono | 17 pt | 22 pt | Homebrew: `font-geist-mono` |
+| Demo | Departure Mono FX | 16.5 pt | 22 pt | comes with ghostty-fx |
+| Rain | IBM Plex Mono | 17 pt | 22 pt | Homebrew: `font-ibm-plex-mono` |
+| VHS | VT323 FX | 23 pt | 32 pt | comes with ghostty-fx |
+| Thermal Camera | Martian Mono, condensed | 17 pt | 22 pt | Homebrew: `font-martian-mono` |
+| Acid | Syne Mono | 18.5 pt | 24 pt | Homebrew: `font-syne-mono` |
+| Singularity | Space Mono | 16.5 pt | 21.5 pt | Homebrew: `font-space-mono` |
+| Aurora | Victor Mono | 17.5 pt | 22.5 pt | Homebrew: `font-victor-mono` |
+| Color CRT | Fixedsys FX | 20 pt | 26 pt | comes with ghostty-fx |
+| Watcher | OCR-A | 15 pt | 20.5 pt | Homebrew: `font-ocr` |
+| Bloom | Nova FX | 17.5 pt | 23.5 pt | comes with ghostty-fx |
+| Advent of Code | ProFont FX | 14.5 pt | 21 pt | comes with ghostty-fx |
 
-Install it with `brew install --cask font-3270`. Without it the preset runs in
-your normal font at your normal sizes, and the alert names the missing cask.
+Install those from Homebrew with `brew install --cask`; the others are put
+into `~/Library/Fonts` when you first switch to their preset. Without its font a preset runs
+in your normal one at your normal sizes, and the alert names the missing cask.
+White Rabbit FX is Matthew Welch's White Rabbit (1999, MIT license) with umlauts,
+accents, arrows and other signs added, more room between the lines, and a bold face.
+Mother Slab FX is Denis Masharov's Kelly Slab (2011, SIL Open Font License) on one
+width, with a slashed zero, a clearer 1 and l, a bold face, and the signs it lacked: near to the
+screens of the ship's computer in Alien.
+ProFont FX is ProFont IIx (Tobias Jung and others, MIT license) with more room
+between the lines and a bold face.
+Fixedsys FX is Darien Valentine's Fixedsys Excelsior (public domain) without the signs
+it has where Nerd Fonts keep their icons, and with a bold face of its own.
+Departure Mono FX is Helena Zhang's Departure Mono, and VT323 FX Peter Hull's VT323 (both
+SIL Open Font License), each with a bold face added. So are IBM 3270 FX, the 3270font
+project's IBM 3270, Nova FX, wmk69's NovaMono, and Tech Mono FX, Carrois' Share Tech Mono
+(all SIL Open Font License).
+Departure Mono is a pixel font, sharpest at 11 pixels per em: 5.5 pt steps on Retina,
+11 pt steps on a 1x monitor.
 Switching to such a preset changes effect, font and size together, and leaving
-it brings yours back. Every other preset leaves font and sizes alone.
+it brings yours back. Eight presets also set how far apart their lines are
+(`adjust-cell-height` in their header).
 
 `ghostty-fx fonts off` turns the presets' fonts off for good, `fonts on` back
 on. How a preset names its font:
@@ -149,10 +196,29 @@ on. How a preset names its font:
 
 ### Themes
 
-A preset can bring colors of its own, for the whole terminal. So far one does:
-Advent of Code. Switching to it changes Ghostty's colors with the effect, and in
-the same moment those of running programs: every tmux server, every nvim that
-uses [Catppuccin](https://github.com/catppuccin/nvim), and open fish shells.
+A preset can bring colors of its own, for the whole terminal. So far twenty do:
+Advent of Code, Amber CRT and Matrix in their own, and seventeen in those of a Neovim
+color scheme: Game CRT ([Kanagawa](https://github.com/rebelot/kanagawa.nvim) Dragon),
+Synthwave ([Fluoromachine](https://github.com/maxmx03/fluoromachine.nvim), softened),
+Night Garden ([Rosé Pine](https://github.com/rose-pine/neovim) Moon), Unknown
+Pleasures ([Kanso](https://github.com/webhooked/kanso.nvim) Ink), Clawd in Space
+([Tokyo Night](https://github.com/folke/tokyonight.nvim)), Abyss
+([Iceberg](https://github.com/cocopon/iceberg.vim)), Tetromino
+([Oxocarbon](https://github.com/nyoom-engineering/oxocarbon.nvim)), Demo
+([Gruvbox](https://github.com/ellisonleao/gruvbox.nvim)), Rain
+([Kanagawa](https://github.com/rebelot/kanagawa.nvim) Wave), VHS
+([Horizon](https://github.com/akinsho/horizon.nvim)), Thermal Camera
+([Carbonfox](https://github.com/EdenEast/nightfox.nvim)), Acid
+([Monokai](https://github.com/tanvirtin/monokai.nvim)), Aurora
+([Night Owl](https://github.com/oxfist/night-owl.nvim)), Singularity
+([Vesper](https://github.com/datsfilipe/vesper.nvim)), Color CRT
+([Zenburn](https://github.com/phha/zenburn.nvim)), Watcher
+([Cyberdream](https://github.com/scottmckendry/cyberdream.nvim)) and Bloom
+([Aura](https://github.com/baliestri/aura-theme)); in Aurora, whose font has
+cursive italics, fish and `lsd` or `ls` use them too, for commands and folders. Switching
+to such a preset changes Ghostty's colors with the effect, and in the same moment those of
+running programs: every tmux server, every nvim that uses
+[Catppuccin](https://github.com/catppuccin/nvim), and open fish shells.
 The next preset, or effects off, brings the normal colors back.
 
 It works by replacing Catppuccin Mocha's colors wherever these programs have
@@ -192,6 +258,43 @@ one to the other. For an app that reads colors from a file at each start, a line
 there has `ghostty-fx` write a copy in the look's colors:
 `file ~/.config/lsd/colors.catppuccin.yaml ~/.config/lsd/colors.yaml`.
 
+- A word after the two files becomes the next one in a look. That is for apps with
+  a theme that takes the terminal's colors:
+  `file ~/.config/hunk/config.normal.toml ~/.config/hunk/config.toml "ayu-dark" "terminal"`.
+- `look FROM TO` writes a copy that is empty in the normal look, for what adds to
+  the normal config: a file git includes after the one with its colors and
+  delta's, or a btop theme (`color_theme = "ghostty-fx"`, a file in
+  `~/.config/btop/themes`; without content it is btop's default).
+
+[bat](https://github.com/sharkdp/bat) and delta need no line, if bat's theme is a
+file in its config folder. A script with colors of its own can look them up in
+`~/.config/ghostty/fx-theme/colors.json`, which is only there while a preset has
+a theme on.
+
+### Wallpaper and accent color
+
+A preset can also bring a wallpaper and one of macOS's accent colors, as Amber
+CRT does. They follow about a second after the last switch, on every Space and
+display, and the desktop turns gray for a moment. The next preset without them,
+or effects off, brings your own back. A wallpaper you choose meanwhile stays.
+To use pictures of your own with a preset, put them (`.jpg`, `.heic` or `.png`)
+into a folder named by the preset's id, such as
+`~/.config/ghostty/fx-wallpapers/matrix/`. Each does for all displays, cut to
+each one's shape. Of several, one shows on every Space and
+display: another at each switch to the preset. `ghostty-fx wallpaper next` (or `prev`, or a
+file's name) picks one and stays with it, `auto` lets them change again, and
+`ghostty-fx wallpaper` lists them.
+`ghostty-fx desktop` shows a changed one at once. `fx-wallpapers` may be a link into a
+cloud drive, to share the pictures between Macs; offline, the last copy shows.
+
+With Hammerspoon, a soft dark strip lies behind the menu bar over pictures that
+make the menu's text hard to read; the pictures are not changed. Which ones, and how
+dark: `MENU_SHADED` and `MENU_SHADE` in `hammerspoon/ghostty_fx.lua`.
+
+`ghostty-fx desktop off` leaves both alone for good, `on` allows them again. How
+it works, and how to draw one:
+[A preset's wallpaper](shaders/fx/README.md#a-presets-wallpaper-and-accent-color).
+
 ### The FX page
 
 ```sh
@@ -209,24 +312,31 @@ to `~/Documents/claude-artifacts/ghostty-fx/ghostty-fx.html` or to
 
 A shader sees only pixels. So "marked" text is text drawn in a marker color:
 a theme color (Catppuccin) moved a few steps in blue. It looks the same, but
-the presets with accents make it glow or stand out. The markers are listed in
+most presets make it glow or stand out. The markers are listed in
 each preset's `MARKERS` table, and `tools/shader.py check` keeps them in step. A
-preset with a theme draws them in a color of its own instead (Advent of Code:
-gold).
+preset with a theme draws marked text in a color of its own instead (Advent of
+Code: gold).
 
 To get marked text you need configs for the apps that draw it: tmux, your
 shell prompt, nvim highlights, a status line. Without such configs the effects
 still run, they just have nothing to light up. How markers are detected, and
-which ones the author's configs draw: the Advent of Code and "Marked text in
-other presets" paragraphs of [shaders/fx/README.md](shaders/fx/README.md).
+which ones the author's configs draw:
+[Marked text](shaders/fx/README.md#marked-text) in shaders/fx/README.md.
 
 ## Development
 
 ```sh
-python3 tools/shader.py check        # all shaders; needs glslangValidator (brew install glslang)
-python3 -m unittest discover -s tests -q
+python3 tools/tests.py               # all tests and shader.py check; needs uv and glslangValidator (brew install uv glslang)
 uv run --with moderngl --with pillow tools/shader.py preview matrix /tmp/matrix.png
 ```
+
+`tools/look-preview.py apps matrix` takes real screenshots of every themed app in a
+preset, in a test window with a home of its own (built from the author's `~/env` and
+`~/dotfiles`); its docstring has the full command.
+
+`git config core.hooksPath .githooks` turns on the hooks: a commit whose shaders or
+quick tests fail is refused (a few seconds), and the FX page is rebuilt when a
+branch moves.
 
 Measuring a preset's GPU power needs root and a quiet Mac; see
 [Battery cost](shaders/fx/README.md#battery-cost).
