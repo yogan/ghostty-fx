@@ -1,0 +1,53 @@
+# Amber CRT: one phosphor in many levels. The shader keeps only a color's
+# brightness, so this table is about how bright each is: strings brightest,
+# then text, keywords, comments, well apart. A line is a name, as in
+# catppuccin beside this file, and the color it has in this preset.
+rosewater f2ae30
+flamingo e09c20
+pink cc8e1c
+mauve c4881a
+red d9961e
+maroon c78a1a
+peach f7ac26
+yellow fcb12c
+green ffb52e
+teal d6941d
+sky c98b1a
+sapphire d08f1b
+blue dd991f
+lavender e8a122
+text e6a024
+subtext1 d19120
+subtext0 bd831b
+overlay2 b27b1a
+overlay1 a67319
+overlay0 9a6b16
+surface2 68470f
+surface1 4a3209
+surface0 2f1f05
+base 160e02
+mantle 100a01
+crust 0a0600
+
+# marked text, and nothing else: hot, nearly white, the shader finds it by
+# this hue
+marked ffe6b0
+# classes and types: all marked would be too much
+type f9ae28
+# second and further headings in a document
+heading eda526
+# behind removed and added lines in a diff, and behind the parts that changed:
+# without green and red, removed lines sink below the screen, added ones are lit
+removed 030200
+removed_part 241703
+added 382506
+added_part 543909
+# removed and added text, for diff tools that color no background: dim, and
+# hot as marked text; what is unchanged lies between
+removed_text a67319
+added_text ffe6b0
+# selected text, and the selected line in tig
+selection 68470f
+# numbers that near their limit: brighter, as there is no red
+warning f0a82a
+error ffb52e

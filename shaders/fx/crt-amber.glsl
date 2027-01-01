@@ -1,14 +1,19 @@
 // ghostty-fx: Amber CRT
-// ghostty-fx-font: IBM 3270; 2x 22 pt; 1x 28.5 pt; cask font-3270
+// ghostty-fx-font: IBM 3270 FX; 2x 22 pt; 1x 28.5 pt; file fonts/IBM3270FX.otf
 // ghostty-fx-config: cursor-style = block
+// ghostty-fx-config: cursor-color = #ffb52e
+// ghostty-fx-config: cursor-text = #160e02
 // ghostty-fx-cursor: cursor/power.glsl
+// ghostty-fx-theme: themes/crt-amber
+// ghostty-fx-wallpaper: wallpapers/crt-amber
+// ghostty-fx-accent: orange
 // ghostty-fx-variants: Plain: ACCENTS=false, lighter
-// Power (GPU over effects off; M5 Pro, December 2026; code 7f7f867a; see fx/README.md, Battery cost):
-// external 0.17 W, with accents 0.46 W; built-in 0.79 W, with accents 2.12 W.
+// Power (GPU over effects off; M5 Pro, December 2026; code e71cfded; see fx/README.md, Battery cost):
+// external 0.39 W, Plain 0.17 W; built-in 1.89 W, Plain 0.71 W.
 // Power (GPU over effects off; M4 Pro, December 2026; see fx/README.md, Battery cost):
-// external 0.41 W, with accents 0.26 W; built-in 1.54 W, with accents 3.07 W.
-// Accents: text the apps mark glows or stands out (see "Marked text"
-// below); ACCENTS false leaves it out, as when running light. Marked text is in bright intensity, as on old terminals:
+// external 0.26 W, Plain 0.41 W; built-in 3.07 W, Plain 1.54 W.
+// Marked text: what the apps mark glows or stands out (see "Marked text"
+// below); ACCENTS false leaves it out (its Plain variant). Marked text is in bright intensity, as on old terminals:
 // brighter, in a hotter, yellower amber, with more bloom.
 // Original shader collected from: https://www.shadertoy.com/view/WsVSzV
 // Licensed under Shadertoy's default since the original creator didn't provide any license. (CC BY NC SA 3.0)
@@ -17,7 +22,8 @@
 // This shader was modified by April Hall (arithefirst)
 // Sourced from https://github.com/m-ahdal/ghostty-shaders/blob/main/retro-terminal.glsl
 // Amber variant for ghostty-fx: monochrome amber phosphor, like an old
-// amber terminal (luminance mapped to amber, so syntax colors become shades),
+// amber terminal (brightness alone is kept: the theme, themes/crt-amber, gives
+// every color its level),
 // with phosphor bloom (sampling pattern from bloom.glsl by qwerasd205),
 // more curvature and stronger scanlines than crt-color.
 // Changes made (bettercrt):
@@ -38,7 +44,7 @@ const float CELL_HEIGHT = 1.08;
 
 const vec3 AMBER = vec3(1.0, 0.69, 0.0);
 const vec3 SCREEN = vec3(0.035, 0.02, 0.0); // unlit phosphor; the effect is opaque on purpose
-const float TEXT_LUM = 0.13; // brightness above which a pixel is worth the sharper filter: just over the glass (0.12)
+const float TEXT_LUM = 0.16; // brightness above which a pixel is worth the sharper filter: over the glass (0.07) and surface 0 (0.14)
 const float BLOOM_STRENGTH = 0.06; // glow around bright text
 const float BLOOM_RADIUS = 2.0; // in pixels, scales the sample spiral
 const float BLOOM_THRESHOLD = 0.2; // only brighter pixels glow
@@ -50,10 +56,10 @@ const float MARK_SCAN = 0.75; // how much of the scanlines marked text takes
 const float MARK_KNEE = 0.8; // brightness where marked text starts easing into full
 const float MARK_TAPS = 17.8864; // the weight of all taps of its glow, over a 2x2 block
 const vec3 PANEL_BRIGHT = vec3(1.0, 0.77, 0.22); // marked text on a lighter panel: pale, it looks washed out there
-// Green of a lighter panel, such as tmux's tabs: surface 0 to 2 (0.20 to
-// 0.36), above nvim's cursor line (0.17)
-const float PANEL_MIN = 0.185;
-const float PANEL_MAX = 0.38;
+// Green of a lighter panel, such as tmux's tabs: the theme's surface 0 to 2
+// (0.12 to 0.24), above its base (0.06)
+const float PANEL_MIN = 0.1;
+const float PANEL_MAX = 0.26;
 const float PANEL_DIM = 0.15; // how much darker the panel gets right around marked letters
 
 // Analog imperfections of an older tube than Green Monochrome's:
@@ -105,7 +111,7 @@ vec4 screen(vec2 uv) {
 }
 
 float lum(vec3 c) {
-    return dot(c, vec3(0.299, 0.587, 0.114));
+    return dot(c, vec3(0.5, 0.45, 0.05)); // amber's own weights, so its full level is bright
 }
 
 // Brightness at uv through a sharper filter than the GPU's own, which smears a
@@ -152,14 +158,10 @@ float vignette(vec2 uv, float strength) {
 }
 
 // ---------- Marked text ----------
-// Text the apps mark (tmux, fish, nvim, Claude's statusline) comes in a theme
-// color moved a few steps in blue, which looks the same: see "Marked text" in
-// aoc.glsl, where this comes from. tools/shader.py check keeps MARKERS in step
-// with the hex in their comments. ACCENTS false leaves all of it out.
-// Here marked letters are told by their stems and the pixels beside them:
-// a marker's own color there or a pixel to a side, five reads where telling
-// their soft edges takes a dozen and a fit to every theme color (as aoc.glsl
-// does).
+// Text the apps mark (tmux, fish, nvim, Claude's statusline): the theme draws
+// it, and nothing else, in a hot, nearly white amber, and the cursor stage
+// tags it by that hue (see isMarked() there). Here a letter counts as marked
+// where it or a pixel beside it is tagged. ACCENTS false leaves all of it out.
 const bool ACCENTS = true;
 // One pixel of the screen, unfiltered, as Ghostty drew it (premultiplied).
 vec4 markTexel(vec2 p) {
@@ -354,10 +356,10 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord)
     // The glow: the share of the bloom taps on marked text,
     // behind the letters (a pixel shows as much of it as marked text leaves
     // uncovered), and weaker over a lighter panel such as tmux's tabs (surface
-    // 0 and 1, from 0.19) than over the glass or nvim's base (0.12), as added
+    // 0 and 1, from 0.14) than over the glass or nvim's base (0.07), as added
     // light there washes the gaps between strokes out instead of glowing.
     vec4 src0 = markTexel(uv * iResolution.xy); // this pixel, the panel where it is no text
-    float panel = 1.0 - smoothstep(0.13, 0.18, lum(src0.rgb));
+    float panel = 1.0 - smoothstep(0.08, 0.13, lum(src0.rgb));
     markGlow *= (1.0 - marked) * mix(0.1, 1.0, panel);
     // On a panel the knee comes after the vignette: eased first and dimmed
     // then, letters near the edge ended barely brighter than their panel, while
