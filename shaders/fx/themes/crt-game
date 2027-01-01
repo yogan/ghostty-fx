@@ -1,0 +1,43 @@
+# kanagawa-dragon (https://github.com/rebelot/kanagawa.nvim, see crt-game-license.txt), as
+# tools/scheme.py took it: written by that, with crt-game.json for nvim. The preset
+# brightens what it shows, so the colors here are darker than they look.
+rosewater 706367
+flamingo 7b6161
+pink 60515e
+mauve 585767
+red 704040
+maroon 7d5758
+peach 6d544a
+yellow 7a6454
+green 53544a
+teal 575a5b
+sky 605e70
+sapphire 47484e
+blue 515760
+lavender 5d5d63
+text 716b6e
+subtext1 6b6467
+subtext0 5d5657
+overlay2 5e5a58
+overlay1 434341
+overlay0 413a3a
+surface2 242020
+surface1 1e1a1a
+surface0 141213
+base 0c0b0b
+mantle 0a0708
+crust 070606
+session 7a6454
+cpu 695147
+warning a55326
+error 983535
+marked b87848
+type 575a5b
+added 181714
+added_part 24231f
+added_text 5b685a
+heading 515760
+removed 1d1314
+removed_part 301d1d
+removed_text 953d48
+selection 121824

@@ -1,13 +1,16 @@
 // ghostty-fx: Game CRT
+// ghostty-fx-font: Mother Slab FX; 2x 18 pt; 1x 24 pt; file fonts/MotherSlabFX.ttf
+// ghostty-fx-theme: themes/crt-game
+// ghostty-fx-accent: orange
 // ghostty-fx-config: cursor-style = block
 // ghostty-fx-cursor: cursor/grain.glsl
 // ghostty-fx-variants: Plain: ACCENTS=false, lighter
-// Power (GPU over effects off; M5 Pro, December 2026; code 1b08e366; see fx/README.md, Battery cost):
-// external 0.20 W, with accents 0.42 W; built-in 1.02 W, with accents 2.38 W.
+// Power (GPU over effects off; M5 Pro, December 2026; code 4887df19; see fx/README.md, Battery cost):
+// external 0.45 W, Plain 0.21 W; built-in 2.36 W, Plain 0.96 W.
 // Power (GPU over effects off; M4 Pro, December 2026; see fx/README.md, Battery cost):
-// external 0.44 W, with accents 0.93 W; built-in 1.53 W, with accents 10.5 W.
-// Accents: text the apps mark glows or stands out (see "Marked text"
-// below); ACCENTS false leaves it out, as when running light. Marked text is lit like a game's highlighted menu entry:
+// external 0.93 W, Plain 0.44 W; built-in 10.5 W, Plain 1.53 W.
+// Marked text: what the apps mark glows or stands out (see "Marked text"
+// below); ACCENTS false leaves it out (its Plain variant). Marked text is lit like a game's highlighted menu entry:
 // in stronger colors, with ghosts of it in its own color drifting and glitching around it.
 // In-game CRT shader
 // Author: sarphiv
@@ -49,6 +52,10 @@
 // How bright the vignette is
 // x \in R : x >= 0
 #define VIGNETTE_BRIGHTNESS 20.0
+// On a 1x monitor, whose edges are far wider: how flat it stays toward the
+// middle (1 = as on Retina), and its spread there; the middle stays as bright
+#define VIGNETTE_FLAT_1X 2.0
+#define VIGNETTE_SPREAD_1X 0.3
 
 // Tint all colors
 // [0, 1]^3
@@ -133,7 +140,7 @@ const float MARK_GHOST_FADE = 2.0;
 
 // On a jump (a long move, not typing), ghosts of the text around where the
 // cursor lands blip out there, jittering, some flaring up, and fade: with or
-// without the accents, as the text's own colors. For so long (seconds), so
+// without marked text, as the text's own colors. For so long (seconds), so
 // far around the new cell (across, and up and down, in cell heights), so
 // many of them (of the bloom's taps, from the second, so their copies sit
 // apart), how strong, how far they jitter (in steps of the spread), and the
@@ -285,13 +292,9 @@ vec4 screen(vec2 uv) {
 }
 
 // ---------- Marked text ----------
-// Text the apps mark (tmux, fish, nvim, Claude's statusline) comes in a theme
-// color moved a few steps in blue, which looks the same: see "Marked text" in
-// aoc.glsl, where this comes from. tools/shader.py check keeps MARKERS in step
-// with the hex in their comments. ACCENTS false leaves all of it out.
-// Here marked letters are told by their stems alone: a pixel in a marker's
-// own color, one read where telling their soft edges takes a dozen and a
-// fit to every theme color (as aoc.glsl does). The edges stay as other text.
+// Text the apps mark (tmux, fish, nvim, Claude's statusline): the theme draws it
+// in an orange of its own, nvim's functions in a blue of theirs, and the cursor
+// stage tags both (MARKERS in cursor/grain.glsl). ACCENTS false leaves all of it out.
 const bool ACCENTS = true;
 // One pixel of the screen, unfiltered, as Ghostty drew it (premultiplied).
 vec4 markTexel(vec2 p) {
@@ -314,11 +317,12 @@ bool isMarker(vec4 pixel) {
 // on each display: 29 pixels on a monitor at 22 pt, 45 on Retina at 17 pt (see
 // Font size per display in fx/README.md). Rounded, so a few steps larger or
 // smaller change nothing; 2 while the cursor gives no size.
-const float CURSOR_HEIGHT_1X = 26.4;
+const vec2 FONT_EM = vec2(0.6, 1.212); // a letter's width and line height, in em
+const float CURSOR_HEIGHT_1X = 20.0 * FONT_EM.y;
 float pixelScale() {
     // by the rectangle's shape: wider than tall is an underline (the style
     // switches before the rectangle does, as on nvim's r)
-    float h = iCurrentCursor.z > iCurrentCursor.w ? iCurrentCursor.z * 2.2 : iCurrentCursor.w;
+    float h = iCurrentCursor.z > iCurrentCursor.w ? iCurrentCursor.z * FONT_EM.y / FONT_EM.x : iCurrentCursor.w;
     if (h < 8.0 || h > 300.0) return 2.0;
     return max(1.0, floor(h / CURSOR_HEIGHT_1X + 0.5));
 }
@@ -387,6 +391,10 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
     // NOTE: Clamp necessary because of curve effect
     vec2 vignette = max(uv * (1.0 - uv), 0.0);
     float falloff = VIGNETTE_SPREAD > 0.0 ? pow(vignette.x * vignette.y, VIGNETTE_SPREAD) : 1.0;
+    if (ps < 1.5 && VIGNETTE_SPREAD > 0.0) {
+        vec2 edge = 1.0 - pow(1.0 - 4.0 * vignette, vec2(VIGNETTE_FLAT_1X)); // 0 at the edge, 1 in the middle
+        falloff = pow(edge.x * edge.y, VIGNETTE_SPREAD_1X) * pow(1.0 / 16.0, VIGNETTE_SPREAD);
+    }
     fragColor.rgb *= VIGNETTE_BRIGHTNESS * falloff;
 
 
@@ -484,7 +492,7 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
     // GPU works out together), now and then snapping off or jittering
     // The four pixels of a 2x2 block read a quarter of them each, and the
     // block adds them up: a ghost shows in 2-pixel steps, the same to the
-    // eye, for a quarter of the reads (-35% with accents offline). Each pixel
+    // eye, for a quarter of the reads (-35% offline). Each pixel
     // loops over its own share alone: pixels run in step, so skipping the
     // others' would cost as much as reading them.
     for (int k = 0; k < (MARK_GHOSTS - MARK_GHOST_FIRST + 3) / 4; k++) {
@@ -524,7 +532,7 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
     float jt = iTime - iTimeCursorChange;
     vec4 cur = iCurrentCursor, prev = iPreviousCursor;
     vec2 cc = cur.xy + vec2(cur.z, -cur.w) * 0.5, pc = prev.xy + vec2(prev.z, -prev.w) * 0.5;
-    float fh = cur.z > cur.w ? cur.z * 2.2 : cur.w; // the font's height, by the rectangle's shape (an underline is a few pixels tall)
+    float fh = cur.z > cur.w ? cur.z * FONT_EM.y / FONT_EM.x : cur.w; // the font's height, by the rectangle's shape (an underline is a few pixels tall)
     float near = 1.0 - length((uv * iResolution.xy - cc) / (fh * JUMP_GHOST_REACH));
     if (jt >= 0.0 && jt < JUMP_GHOST_TIME && iCursorVisible != 0 && cur.w > 0.0 && prev.w > 0.0
         && length(cc - pc) >= fh * 2.0 && near > 0.0) {

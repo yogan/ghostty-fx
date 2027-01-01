@@ -24,11 +24,13 @@ const float STRENGTH = 0.75;
 // on each display: 29 pixels on a monitor at 22 pt, 45 on Retina at 17 pt (see
 // Font size per display in fx/README.md). Rounded, so a few steps larger or
 // smaller change nothing; 2 while the cursor gives no size.
-const float CURSOR_HEIGHT_1X = 26.4;
+// A letter's width and line height, in em; ghostty-fx puts in the preset's font's.
+const vec2 FONT_EM = vec2(0.6, 1.32);
+const float CURSOR_HEIGHT_1X = 20.0 * FONT_EM.y;
 float pixelScale() {
     // by the rectangle's shape: wider than tall is an underline (the style
     // switches before the rectangle does, as on nvim's r)
-    float h = iCurrentCursor.z > iCurrentCursor.w ? iCurrentCursor.z * 2.2 : iCurrentCursor.w;
+    float h = iCurrentCursor.z > iCurrentCursor.w ? iCurrentCursor.z * FONT_EM.y / FONT_EM.x : iCurrentCursor.w;
     if (h < 8.0 || h > 300.0) return 2.0;
     return max(1.0, floor(h / CURSOR_HEIGHT_1X + 0.5));
 }
@@ -55,7 +57,7 @@ void drawCursor(out vec4 fragColor, in vec2 fragCoord)
     vec2 pc = p.xy + vec2(p.z, -p.w) * 0.5;
     vec2 ab = cc - pc;
     if (length(ab) < 0.5) return;
-    float fh = c.z > c.w ? c.z * 2.2 : c.w; // the font's height, by the rectangle's shape (an underline is a few pixels tall)
+    float fh = c.z > c.w ? c.z * FONT_EM.y / FONT_EM.x : c.w; // the font's height, by the rectangle's shape (an underline is a few pixels tall)
 
     // where along the path (0 = old cell, 1 = new cell), and this spot's own
     // time: on a jump each spot sprays LAG later the nearer the new cell it is
@@ -103,14 +105,13 @@ void drawCursor(out vec4 fragColor, in vec2 fragCoord)
     fragColor.a = max(max(fragColor.a, a), max(fragColor.r, max(fragColor.g, fragColor.b)));
 }
 
-// Tag marked stems after drawing the cursor so every glow tap needs only one comparison.
-const int MARKER_COUNT = 5;
+// Tag marked stems after drawing the cursor so every glow tap needs only one
+// comparison. The theme (themes/crt-game) draws marked text in an orange of its
+// own, and nvim's functions in their scheme's blue, moved a few steps.
+const int MARKER_COUNT = 2;
 const vec3 MARKERS[MARKER_COUNT] = vec3[](
-    vec3(178.86, 225.31, 172.27), // #a6e3a7 = green #a6e3a1: tmux session, Claude's cost and context
-    vec3(206.64, 213.71, 246.93), // #cdd6fa = text #cdd6f4: tmux's active tab, fish commands
-    vec3(145.85, 178.78, 238.74), // #89b4f4 = blue #89b4fa: nvim functions
-    vec3(245.12, 226.81, 186.16), // #f9e2b5 = yellow #f9e2af: nvim types
-    vec3(182.47, 189.70, 242.92)  // #b4bef8 = lavender #b4befe: Claude's project directory
+    vec3(174.79, 122.83, 80.28), // #b87848 = peach #6d544a: marked in the theme
+    vec3(82.10, 86.81, 103.46)   // #515769 = blue #515760: functions in nvim
 );
 
 // Off the line from the background to a marker, at most (in 0..1): rounding
@@ -118,18 +119,51 @@ const vec3 MARKERS[MARKER_COUNT] = vec3[](
 // coverage, still over two.
 const float MARK_OFF_LINE = 1.8 / 255.0;
 
+// The theme's colors nearest to the markers, in the same order.
+const vec3 MIMICS[MARKER_COUNT] = vec3[](
+    vec3(105.09, 84.98, 75.54), // #6d544a peach
+    vec3(82.10, 86.81, 95.15)   // #515760 blue
+);
+
+// The screen at p (in pixels), as shown over the background.
+vec3 shownAt(vec2 p) {
+    vec4 P = texture(iChannel0, p / iResolution.xy);
+    return P.rgb + iBackgroundColor * (1.0 - P.a);
+}
+
+// How far q lies off the line to t.
+float offLine(vec3 q, vec3 t) {
+    return length(q - clamp(dot(q, t) / max(dot(t, t), 1e-6), 0.0, 1.02) * t);
+}
+
+// Whether a pixel shown as p, on marker i's line from the background, is
+// really the theme color near it over a panel, dimmed or thinned by a soft
+// edge, which can land on that line too. The panel tells: the darkest of four pixels
+// along the row, spread so that one of them misses every stroke. Only
+// pixels already on a marker's line get here, so the reads cost next to nothing.
+bool isMimic(vec3 p, int i, vec2 fragCoord) {
+    vec3 panel = p;
+    for (int k = 0; k < 4; k++) {
+        float side = k % 2 == 0 ? 1.0 : -1.0;
+        vec3 c = shownAt(fragCoord + side * vec2(k < 2 ? 5.0 : 10.0, 1.0));
+        if (dot(c, vec3(1.0)) < dot(panel, vec3(1.0))) panel = c;
+    }
+    vec3 q = p - panel;
+    return offLine(q, MIMICS[i] / 255.0 - panel) < offLine(q, MARKERS[i] / 255.0 - panel);
+}
+
 // Whether a pixel is a marker's color blended with the background: on the line
 // between them, at least half covered (so rounding can't hide the few steps of
 // blue that tell a marker from its theme color). A letter's stems and its soft
 // edges, also on thin strokes, which have no pixel of the marker's own color.
-bool isMarker(vec4 P) {
+bool isMarker(vec4 P, vec2 fragCoord) {
     vec3 bg = iBackgroundColor;
     vec3 d = P.rgb + bg * (1.0 - P.a) - bg; // as shown, from the background
     if (dot(d, d) < 0.0025) return false; // the background: most pixels
     for (int i = 0; i < MARKER_COUNT; i++) {
         vec3 e = MARKERS[i] / 255.0 - bg;
         float a = dot(d, e) / dot(e, e);
-        if (a >= 0.5 && a <= 1.02 && length(d - a * e) < MARK_OFF_LINE) return true;
+        if (a >= 0.5 && a <= 1.02 && length(d - a * e) < MARK_OFF_LINE) return !isMimic(bg + d, i, fragCoord);
     }
     return false;
 }
@@ -140,6 +174,6 @@ void mainImage(out vec4 color, in vec2 fragCoord) {
     // This preset's final image is opaque. Composite before filtering and
     // use the spare alpha channel as a tag, not as output coverage.
     color = floor(clamp(color, 0.0, 1.0) * 255.0 + 0.5) / 255.0;
-    float tag = ACCENTS && isMarker(color) ? 1.0 : 254.0 / 255.0;
+    float tag = ACCENTS && isMarker(color, fragCoord) ? 1.0 : 254.0 / 255.0;
     color = vec4(color.rgb + iBackgroundColor * (1.0 - color.a), tag);
 }
