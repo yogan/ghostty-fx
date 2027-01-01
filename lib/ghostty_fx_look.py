@@ -164,6 +164,18 @@ def swaps(theme, *sources):
     return new
 
 
+def distinct(theme):
+    """The theme with no color twice: one that two names share is a step off in
+    blue for the second, which nobody sees. Else a tmux config read again in the
+    look would get the wrong one back (Unknown Pleasures' text is its teal)."""
+    found = {}
+    for name in sorted(theme, key=lambda name: (name != "marked", name != "text")):  # these stay as they are
+        color, blue = theme[name], int(theme[name][4:], 16)
+        steps = sorted(range(256), key=lambda value: abs(value - blue))
+        found[name] = next(new for new in (color[:4] + f"{value:02x}" for value in steps) if new not in found.values())
+    return found
+
+
 def files(own):
     """The lines about files in one's own colors, as (kind, from, to, words):
     "file FROM TO", a copy in the look's colors, where after TO words may
@@ -517,6 +529,7 @@ class Look:
         self.state_file = self.folder / "state.json"
         self.state = json.loads(read(self.state_file) or '{"theme": null, "back": {}, "tmux": {}}')
         self.swap = swaps(theme, *tables) if theme else {}
+        self.bars = swaps(distinct(theme), *tables) if theme else {}  # tmux's
         told = json.dumps([theme, self.swap, tables[1], scheme, *([cursive] if cursive else [])]) if theme else ""
         tag = hashlib.sha256(told.encode()).hexdigest()[:8] if theme else None
         self.scheme, self.timer = scheme, None
@@ -536,7 +549,7 @@ class Look:
         for socket in tmux_sockets():
             known = self.state["tmux"].get(socket)
             try:
-                plan = tmux_plan(socket, known, self.swap, self.state["back"])
+                plan = tmux_plan(socket, known, self.bars, self.state["back"])
                 if plan:
                     self.servers[socket] = plan
             except subprocess.TimeoutExpired:
@@ -587,7 +600,7 @@ class Look:
         # table; from those of the theme before too during the switch, and while
         # a silent server still has them
         back = {}
-        for old, new in self.swap.items():
+        for old, new in self.bars.items():
             back.setdefault(new, old)
         self.state["back"] = {**self.state["back"], **back} if theme == "?" or self.silent else back
         write(self.state_file, json.dumps(self.state, indent=1) + "\n")

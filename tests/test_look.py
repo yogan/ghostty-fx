@@ -259,6 +259,25 @@ class LookTest(unittest.TestCase):
         self.fx("off")
         self.assertEqual(looks.tmux(socket, "show-options", "-gwv", "mode-style"), "bg=#45475a\n")
 
+    def test_no_color_twice_in_the_bar(self):
+        theme = looks.distinct({"teal": "c5c9c7", "text": "c5c9c7", "peach": "0000ff", "marked": "0000ff"})
+        self.assertEqual(theme, {"teal": "c5c9c6", "text": "c5c9c7", "peach": "0000fe", "marked": "0000ff"})
+
+    @tmux
+    def test_colors_alike_in_a_look_come_back_apart(self):
+        socket = self.start_tmux()
+        table = self.config / "shaders/fx/themes/one"
+        table.write_text(table.read_text().replace(f"text {AOC['text']}", f"text {AOC['teal']}"))
+        for name, color in (("@text", "cdd6f4"), ("@teal", "94e2d5")):
+            looks.tmux(socket, "set-option", "-g", name, "#" + color)
+        self.fx("one")
+        for name in ("text", "teal"):  # a config read again works these out from the ones in the look
+            looks.tmux(socket, "set-option", "-gF", f"@from_{name}", f"fg=#{{@{name}}}")
+        self.fx("theme")
+        self.fx("off")
+        self.assertEqual([looks.tmux(socket, "show-options", "-gv", f"@from_{name}") for name in ("text", "teal")],
+                         ["fg=#cdd6f4\n", "fg=#94e2d5\n"])
+
     @tmux
     def test_an_option_new_in_a_config_read_again(self):
         # worked out from an option still in the theme, as set -F does
