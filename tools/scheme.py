@@ -45,6 +45,10 @@ CURSIVE = {"aurora": "comment autosuggestion keyword command folder link prompt"
 # yellow too bright; Thermal Camera shows brightness alone, so what is urgent is hot
 BAR = {"acid": {"session": "teal", "date": "peach"}, "crt-game": {"session": "yellow", "cpu": "peach"},
        "thermal": {"warning": "peach", "error": "text"}}
+BRIGHT = {"crt-amber": "green", "matrix": "green"}  # the picked entry's text, where bold is not enough
+# behind the entry picked in a menu, where halfway between these two is not it
+MENU = {"surface0": ("matrix", "watcher", "crt-color", "crt-amber"),
+        "selection": ("unknown-pleasures", "abyss", "night-garden", "synthwave", "tetromino", "thermal", "acid")}
 ALARMS = 4  # the contrast of a warning on a bar's block, at least
 MARK_STEPS = 9  # of blue, so that the shader tells functions and marked text from all else in their color
 FUNCTIONS = ("Function @function @function.call @function.method @function.method.call @method @method.call "
@@ -241,7 +245,7 @@ def table(scheme, groups, term, marked):
             return term[number] if len(term) == 16 else color(TERMINAL[number % 8 - 1])
         name, _, key = a.rpartition(".")
         return resolved(groups, name).get(key, "")[1:].lower()
-    return {**{name: color(name) for name in shader.theme_names() - {"marked", "selection", "session", "cpu", "date", "warning", "high", "error"}}, "marked": marked}
+    return {**{name: color(name) for name in shader.theme_names() - {"marked", "selection", "menu", "menu_text", "session", "cpu", "date", "warning", "high", "error"}}, "marked": marked}
 
 
 def contrast(a, b):
@@ -465,6 +469,9 @@ def main():
     bar = alarms(groups, colors) | {name: shader.switcher()["looks"].quiet(colors[source], colors["surface0"]) if name in ("cpu", "date") else colors[source]
            for name, source in BAR.get(preset, {}).items()}
     colors["selection"] = resolved(groups, "Visual")["bg"][1:].lower()
+    colors.update({"menu": colors[name] for name, presets in MENU.items() if preset in presets})
+    if preset in BRIGHT:
+        colors["menu_text"] = colors[BRIGHT[preset]]
     git = lambda *args: subprocess.run(["git", "-C", plugin, *args], capture_output=True, text=True, check=True).stdout.strip()
     where, commit = git("remote", "get-url", "origin"), git("rev-parse", "--short", "HEAD")
     themes.mkdir(parents=True, exist_ok=True)

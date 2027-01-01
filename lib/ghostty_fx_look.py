@@ -48,10 +48,13 @@ ANSI = ("surface1 red green yellow blue pink teal subtext1 "
 FISH = {
     "normal": "text", "command": "marked", "param": "flamingo", "keyword": "mauve", "quote": "green",
     "redirection": "pink", "end": "peach", "comment": "overlay1", "error": "red", "gray": "overlay0",
-    "selection": "bg surface0", "search_match": "bg surface0", "option": "green", "operator": "pink",
+    "selection": "bg selection", "search_match": "bg menu", "option": "green", "operator": "pink",
     "escape": "maroon", "autosuggestion": "overlay0", "cancel": "red", "cwd": "yellow", "user": "teal",
     "host": "blue", "host_remote": "green", "status": "red",
     "pager_progress": "overlay0", "pager_prefix": "pink", "pager_completion": "text", "pager_description": "overlay0",
+    # the entry picked in the menu is on search_match's color, where overlay0 is too dim
+    "pager_selected_completion": "bold menu_text", "pager_selected_prefix": "bold menu_text",
+    "pager_selected_description": "text",
 }
 # Of the other 240 those that apps without colors of their own (tig) draw bars with, as
 # the 16 have none for it: a selected line, and what changed in an added or removed one.
@@ -102,7 +105,8 @@ def parse_theme(text):
     """A preset's table: name -> color. What of tmux's bar it leaves out: the
     session name is green like its icon, the CPU's and the date's icons are its
     yellow and sapphire, toned down. Warnings are its yellow, errors its red, and
-    what lies between them is halfway."""
+    what lies between them is halfway. The entry picked in a menu is halfway
+    between a panel and a selection, its text the normal one."""
     theme = {}
     for words in lines(text):
         if words[0] in ("cursive", "code"):
@@ -118,6 +122,10 @@ def parse_theme(text):
     if "yellow" in theme and "red" in theme:
         warning, error = theme.setdefault("warning", theme["yellow"]), theme.setdefault("error", theme["red"])
         theme.setdefault("high", mix(warning, error, 50))
+    if "surface0" in theme and "selection" in theme:
+        theme.setdefault("menu", mix(theme["surface0"], theme["selection"], 50))
+    if "text" in theme:
+        theme.setdefault("menu_text", theme["text"])
     return theme
 
 
@@ -174,6 +182,16 @@ def swaps(theme, *sources):
             raise ValueError(f"the theme has no color {missing[0]}, for {words[0]}")
         new[words[0]] = theme[words[1]] if len(words) == 2 else mix(theme[words[1]], theme[words[3]], int(words[2]))
     return new
+
+
+def menu_options(theme):
+    """What fzf's options get at their end: the line picked as in fish's menu, and
+    the frame, for which fzf takes a gray of its own, in no theme: some presets
+    take it for marked text. This is about as bright."""
+    return f" --color=bg+:#{theme['menu']},fg+:#{theme['menu_text']},border:#{mix(theme['surface2'], theme['overlay0'], 50)}" if theme else ""
+
+
+MENU_OPTIONS = re.compile(r" --color=bg\+:#\w{6},fg\+:#\w{6},border:#\w{6}$")
 
 
 def distinct(theme):
@@ -290,14 +308,14 @@ def tmux_set(socket, options):
         tmux(socket, *args)
 
 
-def tmux_plan(socket, known, swap, back):
+def tmux_plan(socket, known, swap, back, menus=""):
     """What to set in a server for the new look: its entry for the state, or
     None where there is nothing to do. An option counts as changed by us while
     it still has a value we gave it; else its config was read again, and what
     it has now is its own. Its own can hold the theme's colors: those a config
     works out from options still in the theme, in an option it did not have
     before too, and the fzf colors of the themed shell it was started from.
-    back turns them into the normal ones."""
+    back turns them into the normal ones. menus is what fzf's options get (menu_options)."""
     pid = tmux(socket, "display-message", "-p", "#{pid}").strip()
     known = known if known and known["pid"] == pid else dict(pid=pid, options=[])
     ours = {(scope, name): (was, given) for scope, name, was, given in known["options"]}
@@ -307,7 +325,8 @@ def tmux_plan(socket, known, swap, back):
         was, given = ours.get((scope, name), (None, []))
         if value not in given:
             was = replace(value, back) if ours or scope == "env" else value
-        new = replace(was, swap)
+            was = MENU_OPTIONS.sub("", was) if scope == "env" else was
+        new = replace(was, swap) + (menus if scope == "env" else "")
         if new != value or new != was:
             options.append([scope, name, was, [value, new]])
     return dict(pid=pid, options=options) if options else None
@@ -407,7 +426,7 @@ def fish_script(theme, swap, cursive=()):
     in the variables other programs take theirs from."""
     colors = []
     for role, name in FISH.items():
-        value = ("--background=" if name.startswith("bg ") else "") + theme[name.split()[-1]] + (" --italics" if role in cursive else "")
+        value = ("--background=" if name.startswith("bg ") else "") + theme[name.split()[-1]] + (" --bold" if name.startswith("bold ") else "") + (" --italics" if role in cursive else "")
         variable = f"fish_pager_color_{role[6:]}" if role.startswith("pager_") else f"fish_color_{role}"
         colors.append(f"    __ghostty_fx_set {variable} {value}")
     # in one word, as a control sequence, which Pure takes too: its own setup, read
@@ -424,7 +443,12 @@ def fish_script(theme, swap, cursive=()):
     return f"""# Written by ghostty-fx. For the shell at hand: source {{this file}} [off]
 if test "$argv[1]" = off
     for saved in (set -gn | string match '__ghostty_fx_was_*')
-        set -g (string replace __ghostty_fx_was_ '' $saved) $$saved
+        set -l name (string replace __ghostty_fx_was_ '' $saved)
+        if test -n "$$saved"
+            set -g $name $$saved
+        else # it was not set
+            set -eg $name
+        end
         set -e $saved
     end
 else
@@ -443,6 +467,7 @@ else
     end
 {chr(10).join(colors)}
     set -q FZF_DEFAULT_OPTS; and __ghostty_fx_swap FZF_DEFAULT_OPTS {hexes}
+    set -q FZF_DEFAULT_OPTS; and __ghostty_fx_set FZF_DEFAULT_OPTS "$FZF_DEFAULT_OPTS{menu_options(theme)}"
     set -q LS_COLORS; and __ghostty_fx_swap LS_COLORS {decimals}{slanted}
     functions -e __ghostty_fx_set __ghostty_fx_swap
 end
@@ -540,12 +565,16 @@ class Look:
     is asked."""
 
     def __init__(self, config, theme, tables, shader="", again=False, scheme="", cursive=(), code=None):
+        if theme:
+            theme = {"selection": theme["surface1"], "menu": theme["surface1"], "menu_text": theme["text"], **theme}  # one pushed before themes had them
         self.folder = config / "fx-theme"
         self.state_file = self.folder / "state.json"
         self.state = json.loads(read(self.state_file) or '{"theme": null, "back": {}, "tmux": {}}')
         self.swap = swaps(theme, *tables) if theme else {}
         self.bars = swaps(distinct(theme), *tables) if theme else {}  # tmux's
-        told = json.dumps([theme, self.swap, tables[1], scheme, *([cursive] if cursive else []), *([code] if code else [])]) if theme else ""
+        fish = fish_script(theme, self.swap, cursive) if theme else ""
+        # with the script, so that open shells follow when only that is another
+        told = json.dumps([fish, theme, self.swap, tables[1], scheme, *([cursive] if cursive else []), *([code] if code else [])]) if theme else ""
         tag = hashlib.sha256(told.encode()).hexdigest()[:8] if theme else None
         self.scheme, self.timer = scheme, None
         self.busy = self.state["theme"] != tag or bool(again and theme)
@@ -556,7 +585,7 @@ class Look:
         self.lag = self.first(shader)
         script = self.folder / f"{tag}.fish"
         if theme:
-            write(script, fish_script(theme, self.swap, cursive))
+            write(script, fish)
         coded = {words[0]: code[words[1]] for words in lines(tables[0]) if words[1] in (code or {})}
         # they take a moment to start: side by side
         self.others = [Nvims(self.swap, scheme), Fishes(script if theme else None), Bat({**self.swap, **coded})]
@@ -565,7 +594,7 @@ class Look:
         for socket in tmux_sockets():
             known = self.state["tmux"].get(socket)
             try:
-                plan = tmux_plan(socket, known, self.bars, self.state["back"])
+                plan = tmux_plan(socket, known, self.bars, self.state["back"], menu_options(theme))
                 if plan:
                     self.servers[socket] = plan
             except subprocess.TimeoutExpired:

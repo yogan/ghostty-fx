@@ -379,7 +379,7 @@ terminal's bright red and green, which difftastic draws changes in, and `selecti
 is behind selected text and tig's selected line.
 `check` insists on all of them. `marked` is for marked text, `type` for classes and
 types, whose marker is mostly too common to stand out. `session`, tmux's session name, may be
-left out and is `green` then, like its icon; so may `cpu` and `date`, the icons at the right of tmux's bar: `yellow` and `sapphire` then, toned down to one brightness, and
+left out and is `green` then, like its icon; so may `menu`, behind the entry picked in fish's and fzf's menus: halfway from `surface0` to `selection` then, and `menu_text`, that entry's text: `text`, in bold; so may `cpu` and `date`, the icons at the right of tmux's bar: `yellow` and `sapphire` then, toned down to one brightness, and
 `warning`, `high` and `error`, for numbers that near their limit in Claude's statusline: `yellow`, `red` and halfway then. The schemes' are those of nvim's diagnostics. Dark only. For a shader
 that finds marked text by its color, no other color may come near `marked`:
 `check` tests that for each preset that finds it by hue.

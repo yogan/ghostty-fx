@@ -278,7 +278,7 @@ def theme_swap(theme):
 
 
 # names a theme has beside those in the normal look's table, for one's own colors
-THEME_MORE = {"heading", "removed", "removed_part", "added", "added_part", "removed_text", "added_text", "selection"}
+THEME_MORE = {"heading", "removed", "removed_part", "added", "added_part", "removed_text", "added_text", "selection", "menu", "menu_text"}
 
 
 # how a preset with a theme finds marked text, by a color's red, green and blue

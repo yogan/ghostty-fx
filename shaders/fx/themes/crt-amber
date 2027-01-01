@@ -48,6 +48,8 @@ removed_text a67319
 added_text ffe6b0
 # selected text, and the selected line in tig
 selection 68470f
+menu 2f1f05
+menu_text ffb52e
 # numbers that near their limit: brighter, as there is no red
 warning f0a82a
 error ffb52e

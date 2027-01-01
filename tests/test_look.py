@@ -239,9 +239,10 @@ class LookTest(unittest.TestCase):
         self.assertEqual(value("-gwv", "mode-style"), "bg=#222240\n")
         self.assertEqual(value("-gv", "@lines"), "#cccccc\n#ff6b6b\n")
         self.assertEqual(value("-gv", "@odd"), "#{?x,#[fg=#cccccc]󱙺,'\"$HOME\\} ;\n")
-        self.assertIn('--marker="*" --color=hl:#7ea6ff', self.options(socket)[-1])
+        self.assertIn('--marker="*" --color=hl:#7ea6ff --color=bg+', self.options(socket)[-1])
         self.fx("two")  # straight to another
         self.assertEqual(value("-gwv", "mode-style"), f"bg=#{OTHER['surface0']}\n")
+        self.assertEqual(self.options(socket)[-1].count("border:"), 1)
         self.fx("plain")
         self.assertEqual(self.options(socket), before)
 
@@ -391,9 +392,40 @@ class LookTest(unittest.TestCase):
         start = "set -g fish_color_command 123456; set -gx FZF_DEFAULT_OPTS --color=fg:#cdd6f4; set -gx LS_COLORS 'di=0;38;2;138;173;244:x=1'"
         self.fx("one")
         self.assertEqual(shell(f"{start}; source $ghostty_fx_colors; {say}; source $ghostty_fx_colors off; {say}")[:2],
-                         ["ffff66 --color=fg:#cccccc di=0;38;2;126;166;255:x=1", "123456 --color=fg:#cdd6f4 di=0;38;2;138;173;244:x=1"])
+                         [f"ffff66 --color=fg:#cccccc{looks.menu_options(AOC)} di=0;38;2;126;166;255:x=1", "123456 --color=fg:#cdd6f4 di=0;38;2;138;173;244:x=1"])
         self.fx("off")
         self.assertEqual(shell("echo $ghostty_fx_colors")[0], "")
+
+    @fish
+    def test_the_selection_in_menus(self):
+        (self.home / ".config/fish").mkdir()
+        shell = lambda code: subprocess.run([looks.program("fish"), "-c", code], capture_output=True, text=True, check=True).stdout.split("\n")
+        say = 'echo "$fish_color_search_match $fish_pager_color_selected_completion" (string split -- " --color=" $FZF_DEFAULT_OPTS)[-1] "$fish_pager_color_selected_completion[1] "(set -q fish_pager_color_selected_description; and echo set)'
+        start = "set -g fish_color_search_match --background=313244; set -gx FZF_DEFAULT_OPTS --color=bg+:#313244"
+        self.fx("one")
+        out = shell(f"{start}; source $ghostty_fx_colors; {say}; source $ghostty_fx_colors off; {say}; set -q fish_pager_color_selected_description; or echo gone")
+        self.assertEqual(out[0], f"--background={AOC['menu']} {AOC['menu_text']} --bold {looks.menu_options(AOC).split('=')[1]} {AOC['menu_text']} set")
+        self.assertEqual(out[-2], "gone")  # as it was: not set
+
+    def test_selections_stand_out(self):
+        for path in (ROOT / "shaders/fx/themes").iterdir():
+            if path.suffix or path.name == "catppuccin" or not path.is_file():
+                continue
+            theme = looks.parse_theme(path.read_text())
+            light = {name: looks.luminance(theme[name]) + 0.05 for name in ("base", "menu", "selection")}
+            self.assertGreater(light["selection"] / light["base"], 1.1, path.name)
+            if path.name not in ("crt-color", "crt-game"):  # which brighten it
+                self.assertGreater(light["menu"] / light["base"], 1.15, path.name)
+
+    @fish
+    def test_open_shells_follow_a_script_that_changed_alone(self):
+        (self.home / ".config/fish").mkdir()
+        which = lambda: subprocess.run([looks.program("fish"), "-c", "echo $ghostty_fx_colors"], capture_output=True, text=True).stdout
+        self.fx("one")
+        before = which()
+        with mock.patch.dict(looks.FISH, {"command": "red"}):
+            self.fx("one")
+        self.assertNotEqual(which(), before)
 
     @fish
     def test_cursive(self):

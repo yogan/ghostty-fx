@@ -49,6 +49,8 @@ removed_text 7da32c
 added_text cfffe6
 # selected text, and the selected line in tig
 selection 14492a
+menu 0a1e11
+menu_text 36ff92
 # numbers that near their limit: warmer and brighter, as there is no red
 warning 9dcd36
 error c0fb41
