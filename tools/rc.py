@@ -15,9 +15,11 @@ differs from what is pushed (compare-power.py's candidates()).
   demote PRESET     the reverse: fx-rc without it, one commit adding it back
                     at the bottom of fx-candidates (to release the others)
   place PRESET      its place in order (--after ID), in every commit of both
+  land              from the worktree on looks: all tests, then fx-candidates in
+                    the live checkout fast-forwarded to it
 
-Every command needs fx-candidates checked out and a clean tree; it leaves the
-old tip as refs/backup/fx-candidates-<time>. Nothing is pushed.
+Every command but land needs fx-candidates checked out and a clean tree; it leaves
+the old tip as refs/backup/fx-candidates-<time>. Nothing is pushed.
 """
 
 import argparse
@@ -31,6 +33,10 @@ import time
 
 ROOT = Path(__file__).resolve().parents[1]
 RC, CANDIDATES, MAIN = "fx-rc", "fx-candidates", "main"
+LOOKS = "looks"
+# a measuring run itself, not a shell or another pgrep that only names it (as in .githooks/pre-commit)
+MEASURING = r"^[^ ]*([Pp]ython[0-9.]*|sudo|uv) .*compare-power[.]py run"
+DOCS = ("shaders/fx/README.md", "README.md")  # each has a table with a row per preset
 
 
 def git(*args, input=None, env=None, check=True):
@@ -64,8 +70,34 @@ def ready():
     for low, high in ((MAIN, RC), (RC, CANDIDATES)):
         if subprocess.run(["git", "merge-base", "--is-ancestor", low, high], cwd=ROOT).returncode:
             raise SystemExit(f"{high} is not on top of {low}: restack first")
-    if subprocess.run(["pgrep", "-f", "compare-power.py run"], capture_output=True).returncode == 0:
+    if subprocess.run(["pgrep", "-f", MEASURING], capture_output=True).returncode == 0:
         raise SystemExit("a measurement is running: wait for it (moving refs rebuilds the page)")
+
+
+def land(_):
+    """What is committed on looks, once all tests pass, into the live checkout.
+    By fast-forward only, so what Ghostty runs then is what was tested."""
+    if git("symbolic-ref", "--short", "HEAD", check=False) != LOOKS:
+        raise SystemExit(f"run this in the worktree on {LOOKS}")
+    if git("status", "--porcelain", "--untracked-files=no"):
+        raise SystemExit("the tree has changes, so the tests would not test what is committed: commit them first")
+    head = git("rev-parse", "HEAD")
+    if head == git("rev-parse", CANDIDATES):
+        raise SystemExit(f"{CANDIDATES} is there already")
+    if subprocess.run(["git", "merge-base", "--is-ancestor", CANDIDATES, head], cwd=ROOT).returncode:
+        raise SystemExit(f"{LOOKS} is not on top of {CANDIDATES}: rebase it first")
+    if subprocess.run(["pgrep", "-f", MEASURING], capture_output=True).returncode == 0:
+        raise SystemExit("a measurement is running: wait for it (moving refs rebuilds the page)")
+    # "worktree <path>", "HEAD <sha>", "branch <ref>" for each
+    places = [block.splitlines() for block in git("worktree", "list", "--porcelain").split("\n\n")]
+    live = next((lines[0].removeprefix("worktree ") for lines in places if f"branch refs/heads/{CANDIDATES}" in lines), None)
+    if not live:
+        raise SystemExit(f"no checkout is on {CANDIDATES}")
+    if subprocess.run([sys.executable, ROOT / "tools/tests.py"], cwd=ROOT).returncode:
+        raise SystemExit("nothing moved")
+    if git("rev-parse", "HEAD") != head or git("status", "--porcelain", "--untracked-files=no"):
+        raise SystemExit("the checkout changed during the tests (another session?): nothing moved, run it again")
+    print(git("-C", live, "merge", "--ff-only", head))
 
 
 def backup():
@@ -170,7 +202,7 @@ open(path, "w").write("\\n".join(rest) + "\\n")
 
 def promote(args):
     """One commit on fx-rc with the preset (its shader, the cursor shaders it
-    names, its cursor-table row in shaders/fx/README.md, its id in order),
+    names, its rows in both READMEs' tables, its id in order),
     as fx-candidates has it; each fx-candidates commit above rewritten with
     those as on fx-rc (dropped where nothing else is left), so the tip's tree
     stays as it was."""
@@ -191,16 +223,24 @@ def promote(args):
     files = [f"shaders/fx/{preset}.glsl"] + [f"shaders/fx/{c}" for c in cursors]
     if shared:
         print(f"cursor shaders other presets use too, now on {RC} for them as well: {', '.join(sorted(shared))}")
-    readme = show(tip, "shaders/fx/README.md").splitlines(keepends=True)
-    row = next((l for l in readme if l.startswith(f"| {name} |")), None)
-    if row is None:
-        print(f"no cursor-table row of its own (| {name} |) in shaders/fx/README.md: add it on {RC} by hand")
+    rc = git("rev-parse", RC)
+    rows = {}  # by file: the preset's row, and the last one before it that fx-rc has too
+    for doc in DOCS:
+        lines = show(tip, doc).splitlines(keepends=True)
+        there = show(rc, doc).splitlines(keepends=True)
+        at = next((i for i, l in enumerate(lines) if l.startswith(f"| {name} |")), None)
+        if at is None:
+            print(f"no row of its own (| {name} |) in {doc}: add it on {RC} by hand")
+            continue
+        rows[doc] = lines[at], next((l for l in reversed(lines[:at]) if l.startswith("| ") and l in there), None)
 
-    def with_row(text, before):
-        """text with the preset's row as on the tip: replaced, or put after the
-        row that comes before it there."""
-        if row is None or text is None:
+    def with_row(rev, doc):
+        """The file at rev with the preset's row as on the tip: replaced, or put
+        after the row that comes before it there."""
+        text = show(rev, doc)
+        if doc not in rows or text is None:
             return text
+        row, before = rows[doc]
         lines = text.splitlines(keepends=True)
         hit = [i for i, l in enumerate(lines) if l.startswith(f"| {name} |")]
         if hit:
@@ -212,25 +252,19 @@ def promote(args):
             lines.insert(at[0] + 1, row)
         return "".join(lines)
 
-    # on fx-rc: the preset's files, its row, its id at the end of order
-    rc = git("rev-parse", RC)
-    rc_readme = show(rc, "shaders/fx/README.md")
-    before = None
-    if row is not None:
-        i = readme.index(row)
-        before = next((l for l in reversed(readme[:i]) if l.startswith("| ") and l in rc_readme.splitlines(keepends=True)), None)
+    # on fx-rc: the preset's files, its rows, its id at the end of order
     order = show(rc, "shaders/fx/order").rstrip("\n").split("\n")
     changes = {path: show(tip, path) for path in files}
     changes["shaders/fx/order"] = "\n".join(order + ([preset] if preset not in order else [])) + "\n"
-    changes["shaders/fx/README.md"] = with_row(rc_readme, before)
+    changes |= {doc: with_row(rc, doc) for doc in DOCS}
     message = args.message or f"feat({preset}): {name}\n"
     new_rc = commit(tree(rc, changes), rc, message)
 
-    # fx-candidates on top, the preset's files and row as on fx-rc
+    # fx-candidates on top, the preset's files and rows as on fx-rc
     head = new_rc
     for c in git("rev-list", "--reverse", f"{rc}..{tip}").split():
         own = {path: show(new_rc, path) for path in files}
-        own["shaders/fx/README.md"] = with_row(show(c, "shaders/fx/README.md"), before)
+        own |= {doc: with_row(c, doc) for doc in DOCS}
         t = tree(c, own)
         if t == treeid(head):
             print(f"  dropped (only {preset}): {git('log', '-1', '--format=%h %s', c)}")
@@ -248,8 +282,8 @@ def promote(args):
 
 def demote(args):
     """The reverse of promote: each fx-rc commit rewritten without the preset
-    (its shader and cursor shaders as main has them, its cursor-table row and
-    its id in order too; dropped where nothing else is left), then one commit
+    (its shader and cursor shaders as main has them, its rows in the READMEs
+    and its id in order too; dropped where nothing else is left), then one commit
     adding it back at the bottom of fx-candidates. That commit's tree is the
     old fx-rc tip's, so every fx-candidates commit keeps its tree and diff.
     Cursor shaders other release candidates use stay on fx-rc."""
@@ -262,15 +296,15 @@ def demote(args):
               if p.endswith(".glsl") and p[:-5] != preset]
     used = {f for o in others for f in (preset_parts(rc, o)[0] or [])[1:]}
     files = [f for f in files if f not in used]
-    main_readme = show(MAIN, "shaders/fx/README.md")
     main_order = show(MAIN, "shaders/fx/order").split()
-    released_row = next((l for l in main_readme.splitlines(keepends=True) if l.startswith(f"| {name} |")), None)
+    released_rows = {doc: next((l for l in show(MAIN, doc).splitlines(keepends=True) if l.startswith(f"| {name} |")), None)
+                     for doc in DOCS}
 
     def without(c):
         changes = {f: show(MAIN, f) for f in files}
-        readme = show(c, "shaders/fx/README.md").splitlines(keepends=True)
-        readme = [released_row if l.startswith(f"| {name} |") else l for l in readme]
-        changes["shaders/fx/README.md"] = "".join(l for l in readme if l is not None)
+        for doc, released in released_rows.items():
+            lines = [released if l.startswith(f"| {name} |") else l for l in show(c, doc).splitlines(keepends=True)]
+            changes[doc] = "".join(l for l in lines if l is not None)
         if preset not in main_order:
             order = show(c, "shaders/fx/order").rstrip("\n").split("\n")
             changes["shaders/fx/order"] = "\n".join(o for o in order if o != preset) + "\n"
@@ -367,6 +401,7 @@ def main():
     o.add_argument("preset")
     o.add_argument("--after", help="the id it follows (default: first)")
     o.set_defaults(run=place)
+    sub.add_parser("land").set_defaults(run=land)
     args = parser.parse_args()
     args.run(args)
 
