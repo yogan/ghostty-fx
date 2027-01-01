@@ -1,13 +1,16 @@
 // ghostty-fx: Abyss
+// ghostty-fx-font: Spline Sans Mono; 2x 17 pt; 1x 22 pt; cask font-spline-sans-mono
+// ghostty-fx-theme: themes/abyss
+// ghostty-fx-accent: blue
 // ghostty-fx-config: cursor-color = #74f0c8
 // ghostty-fx-config: cursor-text = #1e1e2e
 // ghostty-fx-variants: Open water: JELLIES=false, lighter
-// Power (GPU over effects off; M5 Pro, December 2026; code 8d7ebdb8; see fx/README.md, Battery cost):
-// external 0.53 W, with accents 0.70 W; built-in 3.22 W, with accents 3.80 W.
+// Power (GPU over effects off; M5 Pro, December 2026; code c1aee6db; see fx/README.md, Battery cost):
+// external 0.51 W, Open water 0.30 W; built-in 3.99 W, Open water 1.70 W.
 // Power (GPU over effects off; M4 Pro, December 2026; see fx/README.md, Battery cost):
-// external not measured, with accents not measured; built-in not measured, with accents not measured.
-// Accents: text the apps mark glows or stands out (see "Marked text"
-// below); ACCENTS false leaves it out, as when running light. Marked text is
+// external not measured, Open water not measured; built-in not measured, Open water not measured.
+// Marked text: what the apps mark glows or stands out (see "Marked text"
+// below); ACCENTS false leaves it out. Marked text is
 // bioluminescent: its letters glow cold from within, and a cold light in
 // their color breathes slowly, thinly, just around them.
 // The deep sea at night, behind the terminal (own shader, cursor included):
@@ -52,6 +55,13 @@
 // out and calm again within two or three seconds; typing leaves a faint sway
 // around the cursor.
 
+// Trims (what was tried to make it cheaper; see /fx-trim).
+// December 2026, M5 Pro, built-in 3.80 W (not measured since):
+// - in: one copy of the marked-text test instead of five (identical), the four
+//   noises of the shafts shared by a 2x2 block, one for each pixel (the same to the eye by
+//   look, 0.03): together about 5% less GPU.
+// - no gain: loops kept rolled.
+
 // The parts, each on its own (for measuring, as in "abyss:JELLIES=false").
 const bool RAYS = true;
 const bool PLANKTON = true;
@@ -85,11 +95,12 @@ const float WAVE_PERIOD = 40.0; // seconds between waves of light (divides 600)
 // on each display: 29 pixels on a monitor at 22 pt, 45 on Retina at 17 pt (see
 // Font size per display in fx/README.md). Rounded, so a few steps larger or
 // smaller change nothing; 2 while the cursor gives no size.
-const float CURSOR_HEIGHT_1X = 26.4;
+const vec2 FONT_EM = vec2(0.6, 1.2); // a letter's width and line height, in em
+const float CURSOR_HEIGHT_1X = 18.0 * FONT_EM.y;
 float pixelScale() {
     // by the rectangle's shape: wider than tall is an underline (the style
     // switches before the rectangle does, as on nvim's r)
-    float h = iCurrentCursor.z > iCurrentCursor.w ? iCurrentCursor.z * 2.2 : iCurrentCursor.w;
+    float h = iCurrentCursor.z > iCurrentCursor.w ? iCurrentCursor.z * FONT_EM.y / FONT_EM.x : iCurrentCursor.w;
     if (h < 8.0 || h > 300.0) return 2.0;
     return max(1.0, floor(h / CURSOR_HEIGHT_1X + 0.5));
 }
@@ -132,25 +143,22 @@ float noise(vec2 p) {
 
 // The font's height from the cursor, by its shape (see pixelScale()).
 float fontHeight() {
-    float h = iCurrentCursor.z > iCurrentCursor.w ? iCurrentCursor.z * 2.2 : iCurrentCursor.w;
+    float h = iCurrentCursor.z > iCurrentCursor.w ? iCurrentCursor.z * FONT_EM.y / FONT_EM.x : iCurrentCursor.w;
     return h < 8.0 || h > 300.0 ? CURSOR_HEIGHT_1X * 2.0 : h;
 }
 
 // ---------- Marked text ----------
-// Text the apps mark (tmux, fish, nvim, Claude's statusline) comes in a theme
-// color moved a few steps in blue, which looks the same: see "Marked text" in
-// aoc.glsl, where this comes from. tools/shader.py check keeps MARKERS in step
+// Text the apps mark (tmux, fish, nvim, Claude's statusline) comes in a
+// color of its own (themes/abyss), nvim's functions in their scheme's, moved a few
+// steps in blue, which looks the same: see "Marked text" in fx/README.md. tools/shader.py check keeps MARKERS in step
 // with the hex in their comments. ACCENTS false leaves all of it out.
 // Here marked letters are told from the five reads the seam around letters
 // takes anyway, no more: this pixel and the four beside it (markFit).
 const bool ACCENTS = true;
-const int MARKER_COUNT = 5;
+const int MARKER_COUNT = 2;
 const vec3 MARKERS[MARKER_COUNT] = vec3[](
-    vec3(178.86, 225.31, 172.27), // #a6e3a7 = green #a6e3a1: tmux session, Claude's cost and context
-    vec3(206.64, 213.71, 246.93), // #cdd6fa = text #cdd6f4: tmux's active tab, fish commands
-    vec3(145.85, 178.78, 238.74), // #89b4f4 = blue #89b4fa: nvim functions
-    vec3(245.12, 226.81, 186.16), // #f9e2b5 = yellow #f9e2af: nvim types
-    vec3(182.47, 189.70, 242.92)  // #b4bef8 = lavender #b4befe: Claude's project directory
+    vec3(146.79, 182.68, 200.79), // #89b8cb = teal #89b8c2: marked in the theme
+    vec3(137.51, 159.17, 203.05)  // #84a0cf = blue #84a0c6: functions in nvim
 );
 // One pixel of the screen, unfiltered, as Ghostty drew it (premultiplied).
 vec4 markTexel(vec2 p) {
@@ -182,23 +190,19 @@ bool isMarker(vec4 P) {
 // Marked coverage of the pixel P over its background B (both premultiplied,
 // as they come): P lies on the line from B to a marker's color as far as
 // marked text covers it (Ghostty blends a letter's edges along that line,
-// see aoc.glsl). rgb the marker's color times that, a the coverage; zero
+// see fx/README.md). rgb the marker's color times that, a the coverage; zero
 // where P is no such blend. So a letter's soft edges count, not only its
 // stems, and every pixel is told on its own.
 // The theme colors the markers imitate, in the same order (as acid.glsl
 // keeps them): ordinary text in one of them can land within MARK_FIT of
 // the marker's line, but fits its own better.
 const vec3 MIMICS[MARKER_COUNT] = vec3[](
-    vec3(178.86, 225.31, 167.04), // #a6e3a1 green
-    vec3(206.64, 213.71, 241.39), // #cdd6f4 text
-    vec3(145.85, 178.78, 244.37), // #89b4fa blue
-    vec3(245.12, 226.81, 180.91), // #f9e2af yellow
-    vec3(181.83, 189.68, 249.02)  // #b4befe lavender
+    vec3(146.79, 182.68, 192.50), // #89b8c2 teal
+    vec3(137.51, 159.17, 194.66)  // #84a0c6 blue
 );
-const float MARK_FIT = 1.2; // how far off the line a pixel may be, in steps of 255 (as aoc.glsl)
-const float MARK_MIN = 0.55; // coverage below which a marker is not told: below 0.3 it looks like its
-                             // theme color, and below about half like dim text (overlay0 #6c7086 is
-                             // text #cdd6f4 at 46% over the tmux bar #181825, on the very same line)
+const float MARK_FIT = 1.2; // how far off the line a pixel may be, in steps of 255
+const float MARK_MIN = 0.55; // coverage below which a marker is not told: thin, it looks like
+                             // the color it imitates, or like dim text
 vec4 markFit(vec4 P, vec4 B) {
     vec4 q = P - B;
     vec4 best = vec4(0.0);
@@ -238,27 +242,40 @@ vec3 overBackground(vec4 c) {
 // (the flicker runs across the shafts, not along them), fading with depth
 // (whole numbers of cycles in the 600 s clock). Near the top, the surface's
 // glimmer.
-vec3 rays(vec2 f1, vec2 res1, float time) {
-    float turn = TAU * time / 600.0;
+// Its four noises differ by nothing within a 2x2 block: each pixel works out
+// one, and the block shares them (n, see mainImage).
+float fanAcross(vec2 f1, vec2 res1, float turn) {
     vec2 src = vec2(res1.x * (0.4 + 0.05 * sin(turn)), -0.8 * res1.y - 300.0);
     vec2 v = f1 - src;
-    float a = v.x / v.y * 6.0; // across the fan
+    return v.x / v.y * 6.0;
+}
+float raysNoise(vec2 f1, vec2 res1, float time, vec2 cell) {
+    float turn = TAU * time / 600.0;
+    float a = fanAcross(f1, res1, turn);
+    return noise1(cell.y < 0.5 ? (cell.x < 0.5 ? a * 0.7 + 1.4 * sin(turn * 2.0) + 40.0
+                                               : a * 1.9 - 1.1 * sin(turn * 3.0 + 1.0) + 90.0)
+                               : (cell.x < 0.5 ? a * 4.6 + 0.9 * sin(turn * 5.0 + 2.0) + 17.0
+                                               : a * 3.3 + 2.6 * sin(turn * 13.0) + 1.7 * sin(turn * 29.0 + 1.0) + 7.0));
+}
+vec3 rays(vec2 f1, vec2 res1, float time, vec4 n) {
+    float turn = TAU * time / 600.0;
+    float a = fanAcross(f1, res1, turn); // across the fan
     // brightest where the sun is above, less and less to either side
     float a0 = 0.4 * sin(turn * 2.0 + 0.5);
     float pool = exp(-(a - a0) * (a - a0) * 0.1);
     // many soft shafts of every width, three layers sliding to and fro across
     // the fan at their own pace, so they never line up evenly: a broad haze,
     // and finer shafts within it
-    float haze = noise1(a * 0.7 + 1.4 * sin(turn * 2.0) + 40.0);
-    float mid = noise1(a * 1.9 - 1.1 * sin(turn * 3.0 + 1.0) + 90.0);
+    float haze = n.x;
+    float mid = n.y;
     float shafts = 0.3 * smoothstep(0.15, 0.85, haze)
                  + 0.5 * smoothstep(0.4, 0.9, mid) * (0.4 + 0.6 * haze);
     if (mid > 0.3) { // (the finest only within the others)
-        float fine = noise1(a * 4.6 + 0.9 * sin(turn * 5.0 + 2.0) + 17.0);
+        float fine = n.z;
         shafts += 0.35 * smoothstep(0.5, 0.95, fine) * smoothstep(0.3, 0.6, mid);
     }
     // the waves above: each shaft flickering, a few times a minute
-    float flicker = noise1(a * 3.3 + 2.6 * sin(turn * 13.0) + 1.7 * sin(turn * 29.0 + 1.0) + 7.0);
+    float flicker = n.w;
     shafts *= (0.5 + 0.75 * flicker) * (0.25 + 1.1 * pool);
     float y = f1.y / res1.y;
     float depth = exp(-y * 1.8);
@@ -1080,8 +1097,8 @@ vec3 lureLight(vec2 p) {
     vec2 pc = pr.xy + vec2(pr.z, -pr.w) * 0.5;
     vec2 move = cc - pc;
     if (length(move) < 0.5) return vec3(0.0);
-    float height = c.z > c.w ? c.z * 2.2 : c.w;
-    float width = c.z < 0.3 * height || c.z > c.w ? height / 2.2 : c.z; // a bar or an underline
+    float height = c.z > c.w ? c.z * FONT_EM.y / FONT_EM.x : c.w;
+    float width = c.z < 0.3 * height || c.z > c.w ? height * FONT_EM.x / FONT_EM.y : c.z; // a bar or an underline
     float row = floor(height * 1.08 + 0.5);
     float rows = floor(abs(move.y) / row + 0.5);
     float seed = mod(iTimeCursorChange, 600.0);
@@ -1188,8 +1205,8 @@ float surge(vec2 p, float ps) {
     vec2 move = cc - pc;
     float len = length(move);
     if (len < 0.5) return 0.0;
-    float height = c.z > c.w ? c.z * 2.2 : c.w;
-    float width = c.z < 0.3 * height || c.z > c.w ? height / 2.2 : c.z;
+    float height = c.z > c.w ? c.z * FONT_EM.y / FONT_EM.x : c.w;
+    float width = c.z < 0.3 * height || c.z > c.w ? height * FONT_EM.x / FONT_EM.y : c.z;
     float row = floor(height * 1.08 + 0.5);
     bool jump = floor(abs(move.y) / row + 0.5) >= 2.0 || abs(move.x) >= width * JUMP_ACROSS;
     float d = length(p - cc);
@@ -1229,6 +1246,17 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord0)
     float slot = mod(iTime, 600.0) / NEON_HOLD;
     int ni = int(slot) % NEONS;
     CURSOR = mix(NEON[ni], NEON[(ni + 1) % NEONS], smoothstep(0.6, 1.0, fract(slot)));
+    vec4 fan = vec4(0.0); // the shafts' noises (outside any branch: shared by the block)
+    if (RAYS) {
+        vec2 cell = mod(floor(fragCoord0), 2.0);
+        vec2 side = vec2(cell.x == (dFdx(cell.x) > 0.0 ? 0.0 : 1.0) ? 1.0 : -1.0,
+                         cell.y == (dFdy(cell.y) > 0.0 ? 0.0 : 1.0) ? 1.0 : -1.0);
+        float own = raysNoise((fragCoord0 + 0.5 * side) / ps, res / ps, mod(iTime, 600.0), cell);
+        float beside = own + side.x * dFdx(own);
+        vec2 row = cell.x < 0.5 ? vec2(own, beside) : vec2(beside, own);
+        vec2 other = row + side.y * dFdy(row);
+        fan = cell.y < 0.5 ? vec4(row, other) : vec4(other, row);
+    }
     // the whole screen wobbling gently, as seen through moving water
     vec2 fragCoord = fragCoord0;
     if (WOBBLE_TEXT) {
@@ -1239,7 +1267,7 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord0)
         vec4 c = iCurrentCursor;
         if (iCursorVisible != 0 && min(c.z, c.w) > 0.0) {
             vec2 cc = c.xy + vec2(c.z, -c.w) * 0.5;
-            float fh = c.z > c.w ? c.z * 2.2 : c.w;
+            float fh = c.z > c.w ? c.z * FONT_EM.y / FONT_EM.x : c.w;
             float near = 1.0 - smoothstep(0.5 * fh, 1.5 * fh, sdBox(fragCoord0, cc, c.zw * 0.5));
             // stirred by the cursor: the same water, swaying harder and faster
             float st = SURGE ? surge(fragCoord0, ps) : 0.0;
@@ -1278,31 +1306,29 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord0)
     // the more a shader keeps at a time).
     vec3 accent = vec3(0.0);
     if (ACCENTS) {
+        // a letter's pixel over the clearest of the four beside it (its
+        // background), or beside letters, in the dark seam, each of the four
+        // over this pixel: one copy of the test for both, as five took
+        // registers from the whole shader
+        vec4 B = src, m = vec4(0.0);
         if (ink > 0.0) {
-            // a letter's pixel, over the clearest of the four beside it (its background)
-            vec4 B = i1 < i2 ? n1 : n2;
+            B = i1 < i2 ? n1 : n2;
             float iB = min(i1, i2);
             if (i3 < iB) { B = n3; iB = i3; }
             if (i4 < iB) B = n4;
-            vec4 m = markFit(src, B);
-            if (m.a > 0.0) {
-                vec3 own = m.rgb / m.a;
-                accent = mix(own, GLOW, 0.4) * m.a * MARK_LIT;
-            }
-        } else if (seam > 0.0) {
-            // beside letters, in the dark seam: the nearest marked one's light
-            vec4 m = markFit(n1, src), m2 = markFit(n2, src), m3 = markFit(n3, src), m4 = markFit(n4, src);
-            if (m2.a > m.a) m = m2;
-            if (m3.a > m.a) m = m3;
-            if (m4.a > m.a) m = m4;
-            if (m.a > 0.0) {
-                vec3 own = m.rgb / m.a;
-                float breathe = 0.75 + 0.25 * sin(TAU * 60.0 * time / 600.0 + uv.x * 3.0); // every 10 s
-                accent = mix(own, GLOW, 0.55) * m.a * MARK_GLOW * breathe * dark;
-            }
+        }
+        int tries = (ink > 0.0 ? 1 : seam > 0.0 ? 4 : 0) + int(min(iTime, 0.0));
+        for (int i = 0; i < tries; i++) {
+            vec4 mi = markFit(ink > 0.0 ? src : i < 2 ? (i < 1 ? n1 : n2) : (i < 3 ? n3 : n4), B);
+            if (mi.a > m.a) m = mi;
+        }
+        if (m.a > 0.0) {
+            vec3 own = m.rgb / m.a;
+            float breathe = 0.75 + 0.25 * sin(TAU * 60.0 * time / 600.0 + uv.x * 3.0); // every 10 s
+            accent = ink > 0.0 ? mix(own, GLOW, 0.4) * m.a * MARK_LIT
+                               : mix(own, GLOW, 0.55) * m.a * MARK_GLOW * breathe * dark;
         }
     }
-
 
     // deep water where the background is (opaque: over the terminal's
     // background color, so empty cells don't turn black either)
@@ -1313,7 +1339,7 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord0)
         float stir = 0.0; // the jellies stir the plankton they pass
         vec3 jl = JELLIES ? jellies(f1, res1, time, stir) * 1.15 : vec3(0.0);
         if (PLANKTON) light += plankton(f1, res1, time, min(stir, 1.0));
-        if (RAYS) light += rays(f1, res1, time);
+        if (RAYS) light += rays(f1, res1, time, fan);
         light += jl;
         if (VISITORS) light += visitors(f1, res1, time);
         if (COMB) light += combs(f1, res1, time);
