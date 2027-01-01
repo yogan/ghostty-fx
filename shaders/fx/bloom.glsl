@@ -75,9 +75,13 @@ float bloomScale() {
 // Filled cells (a block cursor, a search hit, a tag in tmux) are lit all over, so
 // their own glow burned them white, letter and all. Where more of the
 // surroundings is bright than letters ever fill, the glow falls to FILL_GLOW. A
-// dim panel hardly counts: text on it glows as anywhere.
+// dim panel hardly counts. But round bold letters surround their insides as much as
+// that, and where the glow fell away in there they were black holes on a dim panel (a
+// selection): a pixel as bright as such a panel (PANEL) keeps more of it, PANEL_GLOW.
 const vec2 FILLED = vec2(0.52, 0.72); // the bright share, from where it falls to where it has
 const float FILL_GLOW = 0.12;
+const vec4 PANEL = vec4(0.11, 0.15, 0.28, 0.36); // brightness: from, whole, to there, gone
+const float PANEL_GLOW = 0.35;
 
 float lum(vec4 c) {
   return 0.299 * c.r + 0.587 * c.g + 0.114 * c.b;
@@ -117,7 +121,10 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
   vec4 pair = 2.0 * glow + side.x * dFdx(glow);
   float litPair = 2.0 * lit + side.x * dFdx(lit);
   float share = (2.0 * litPair + side.y * dFdy(litPair)) / (4.0 * all);
-  color += (2.0 * pair + side.y * dFdy(pair)) / 4.0 * mix(1.0, FILL_GLOW, smoothstep(FILLED.x, FILLED.y, share));
+  float here = lum(color);
+  float panel = smoothstep(PANEL.x, PANEL.y, here) * (1.0 - smoothstep(PANEL.z, PANEL.w, here));
+  float keep = mix(1.0, mix(FILL_GLOW, PANEL_GLOW, panel), smoothstep(FILLED.x, FILLED.y, share));
+  color += (2.0 * pair + side.y * dFdy(pair)) / 4.0 * keep;
 
   fragColor = color;
 }
