@@ -1,0 +1,82 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Colors and fonts</title>
+<link rel="stylesheet" href="fonts.css">
+<style>
+:root{color-scheme:dark;--ink:#e3e8ea;--dim:#96a3a8;--line:#262e32;--on:#ffb454}
+*{box-sizing:border-box}body{margin:0;background:#0b0d0f;color:var(--ink);font:13px/1.35 system-ui;display:grid;grid-template-columns:330px minmax(0,1fr);height:100dvh;overflow:hidden}
+aside{--row:23px;display:flex;flex-direction:column;gap:9px;padding:9px 10px;overflow-y:auto;border-right:1px solid var(--line)}
+fieldset{border:0;margin:0;padding:0;display:grid;gap:1px;min-width:0}legend{padding:0;margin-bottom:2px;font-size:12px;color:var(--dim);width:100%;display:flex;justify-content:space-between}
+label{display:block;border-radius:7px;cursor:pointer;border:1px solid transparent;padding:0 8px;height:var(--row);line-height:calc(var(--row) - 2px);white-space:nowrap;overflow:hidden}label:hover{background:#171c1f}
+label:has(:checked){border-color:var(--on);background:#ffb45418}label:has(:focus-visible){outline:2px solid #fff;outline-offset:1px}input{position:absolute;opacity:0;pointer-events:none}
+#preset{grid-template-columns:5fr 4fr;gap:2px}#preset legend{grid-column:1/-1}#preset label{font-weight:600;color:var(--dim);display:flex;justify-content:space-between}#preset .done::after{content:"✓";color:#8ff0bd}#preset label:has(:checked){color:var(--ink)}
+#app{grid-template-columns:repeat(5,auto);gap:4px}#app label{padding:0 4px;border-color:var(--line);text-align:center}#app label:has(:checked){border-color:var(--on)}#app legend{grid-column:1/-1}
+.sw{display:flex;border-radius:4px;padding:3px 4px;gap:2px;flex:none}.sw i{width:8px;height:12px;border-radius:2px}
+#font label{font-size:14px}
+kbd{font:inherit;font-size:11px;border:1px solid #39444a;border-radius:4px;padding:0 4px}
+.row{display:grid;grid-template-columns:minmax(0,1fr) 24px;align-items:center}.row label{display:flex;align-items:center;gap:8px}.row label>:first-of-type{flex:1;overflow:hidden;text-overflow:ellipsis}
+.tag{flex:none;font:600 10px/15px system-ui;border-radius:4px;padding:0 5px;background:#2b353a;color:#c3ced2}.tag.recommended{background:#1d4a36;color:#8ff0bd}.tag.used{background:#4a3320;color:#ffc98a}
+.bin{background:none;color:#66747a;padding:0;height:var(--row);display:grid;place-items:center}.bin:hover,.bin:focus-visible{color:#fff}.bin:disabled{visibility:hidden}.bin svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
+.out label{opacity:.38;text-decoration:line-through}.info{color:var(--dim);font-size:12px;line-height:16px;height:16px;padding-left:9px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#pick{margin-top:auto;display:grid;gap:5px;border-top:1px solid var(--line);padding-top:7px}
+#ref{display:flex;justify-content:space-between;gap:8px;font-size:12px;color:var(--dim);white-space:nowrap}#ref>:first-child{overflow:hidden;text-overflow:ellipsis}#ref b{font-weight:400;color:#b9c4c7}
+#picks{margin:0;display:grid;grid-template-columns:auto minmax(0,1fr);gap:1px 12px;font-size:12px;line-height:17px;color:var(--dim)}#picks dt,#picks dd{margin:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#picks dd{color:#b9c4c7}#picks .none{color:#5b686e}
+.head{display:flex;justify-content:space-between;align-items:center;font-size:12px;color:var(--dim);margin-top:3px}#copy{background:none;border:1px solid #39444a;color:#b9c4c7;font-weight:400;font-size:11px;line-height:14px;padding:1px 8px}#copy:hover{color:#fff;border-color:#66747a}#copy:disabled{opacity:.4;cursor:default}button{font:inherit;color:#111;background:var(--on);border:0;border-radius:7px;padding:3px;cursor:pointer;font-weight:600}
+main{min-width:0;overflow:auto;display:grid}/* one pixel of the picture is one of the screen: never scaled */
+main img{margin:auto;display:block;width:calc(var(--w)*1px/var(--dpr))}
+#missing{margin:auto;color:var(--dim)}#progress{color:var(--on)}[hidden]{display:none!important}
+#now{position:fixed;right:14px;top:10px;background:#000c;border:1px solid var(--on);border-radius:7px;padding:4px 10px;font-size:15px}
+@media(max-height:760px){aside{--row:20px;gap:5px;padding:6px 10px}#font label{font-size:13px}}
+</style>
+<aside>
+<fieldset id="preset"><legend>Preset <kbd>P</kbd></legend></fieldset>
+<div id="ref"><span>Now: <b id="ref-name"></b></span><span>hold <kbd>Space</kbd></span></div>
+<fieldset id="color"><legend>Colors <span><kbd>↑</kbd> <kbd>↓</kbd> &nbsp;rule out <kbd>C</kbd></span></legend><div class="info" id="color-info" aria-live="polite"></div></fieldset>
+<fieldset id="font"><legend>Font <span><kbd>←</kbd> <kbd>→</kbd> &nbsp;rule out <kbd>F</kbd></span></legend><div class="info" id="font-info" aria-live="polite"></div></fieldset>
+<fieldset id="app"><legend>App <span><kbd>1</kbd>–<kbd>5</kbd></span></legend></fieldset>
+<div id="pick"><div id="progress" role="status" hidden></div><button id="take">Take this pair <kbd>Enter</kbd></button><div class="head"><span>Your picks</span><button id="copy" aria-live="polite">Copy</button></div><dl id="picks"></dl></div>
+</aside><main><img id="shot" alt=""><p id="missing" hidden>Not taken yet</p></main><div id="now" hidden>Now</div>
+<script>
+// data.js calls group() with everything; while pictures are missing it is read again
+let DATA,APPS,SHOTS,KEY,first;
+const group=d=>{const same=JSON.stringify([d.apps,d.presets]);if(first&&same!==first){location.reload();return}
+ DATA=d.presets;APPS=d.apps;SHOTS=d.shots;KEY=d.key;document.title=d.title;
+ const n=Object.keys(SHOTS).length;$("progress").hidden=n>=d.total;$("progress").textContent=`${n*APPS.length} of ${d.total*APPS.length} pictures so far`;
+ if(first)show();else{first=same;start()}
+ if(n<d.total)setTimeout(()=>{const s=document.createElement("script");s.src="data.js?"+Date.now();s.onload=()=>s.remove();document.head.append(s)},4000)};
+const $=id=>document.getElementById(id),val=n=>document.querySelector(`input[name=${n}]:checked`)?.value,all=n=>[...document.getElementsByName(n)];
+let store={};const save=()=>{try{localStorage[KEY]=JSON.stringify(store)}catch{}};
+const outs=n=>((store.out[val("preset")]??={})[n]??=[]),left=n=>all(n).filter(x=>!outs(n).includes(x.value));
+const fill=(id,list,keep)=>{const f=$(id);f.querySelectorAll(".row,label").forEach(l=>l.remove());const on=list.some(x=>x.id===keep)?keep:list[0].id;
+ for(const x of list){const l=document.createElement("label"),r=document.createElement("input"),s=document.createElement("span");r.type="radio";r.name=id;r.value=x.id;r.checked=x.id===on;s.textContent=x.name;l.append(r,s);
+  if(x.sw){const w=document.createElement("span");w.className="sw";w.style.background=x.sw[0];x.sw.slice(1).forEach(c=>{const i=document.createElement("i");i.style.background=c;w.append(i)});l.append(w)}
+  if(x.css)s.style.fontFamily=x.css;
+  for(const[kind,text,title]of[x.used?.length&&["used","used","Used by "+x.used.join(", ")],x.tag&&[x.tag,x.tag==="recommended"?"rec.":x.tag,x.tag]].filter(Boolean)){const t=document.createElement("span");t.className="tag "+kind;t.textContent=text;t.title=title;s.after(t)}
+  if(id!=="color"&&id!=="font"){f.append(l);continue}
+  const gone=outs(id).includes(x.id),row=document.createElement("div"),b=document.createElement("button");row.className=gone?"row out":"row";b.className="bin";b.title=b.ariaLabel=(gone?"Bring back ":"Rule out ")+x.name;
+  b.innerHTML=`<svg viewBox="0 0 16 16" aria-hidden="true"><path d="${gone?"M3 6h6.5a3.5 3.5 0 0 1 0 7H6M6 3 3 6l3 3":"M2.5 4h11M6 4V2.5h4V4M4 4l.6 9.5h6.8L12 4M6.7 6.5v4.5M9.3 6.5v4.5"}"/></svg>`;
+  b.disabled=!gone&&list.filter(y=>!outs(id).includes(y.id)).length<2;b.onclick=()=>bin(id,x.id);row.append(l,b);$(id+"-info").before(row)}};
+// a ruled out one stays in the list, dimmed, and the arrow keys pass over it
+const bin=(n,v)=>{const o=outs(n),i=o.indexOf(v);let on=val(n);if(i>=0)o.splice(i,1);else{if(left(n).length<2)return;if(on===v)on=near(n,1);o.push(v)}fill(n,cur()[n==="color"?"colors":"fonts"],on);show()};
+const cur=()=>DATA.find(p=>p.id===val("preset")),file=(p,c,f,a)=>{const n=`${p}-${c}-${f}`;return SHOTS[n]?`shots/${n}-${a}.webp?${SHOTS[n]}`:""};
+let held=false;
+const near=(n,d)=>{const r=all(n),m=r.length,o=n==="color"||n==="font"?outs(n):[];let i=r.findIndex(x=>x.checked);for(let k=0;k<m;k++){i=(i+d+m)%m;if(!o.includes(r[i].value))break}return r[i].value};
+const show=()=>{const p=cur(),c=p.colors.find(x=>x.id===val("color")),f=p.fonts.find(x=>x.id===val("font")),a=val("app");store.at[p.id]=[c.id,f.id];store.preset=p.id;store.app=a;save();
+ const pic=held?file(p.id,"now","now",a):file(p.id,c.id,f.id,a);if(pic&&$("shot").getAttribute("src")!==pic)$("shot").src=pic;$("shot").hidden=!pic;$("missing").hidden=!!pic;$("shot").alt=`${p.name}: ${c.name}, ${f.name}`;$("now").hidden=!held;for(const[n,x]of[["color",c],["font",f]])$(n+"-info").textContent=$(n+"-info").title=[x.used?.length&&`Used by ${x.used.join(", ")}.`,x.note].filter(Boolean).join(" ");$("ref-name").textContent=p.now.color.name+" + "+p.now.font.name;
+ $("picks").replaceChildren(...DATA.flatMap(q=>{const t=picked(q),a=document.createElement("dt"),b=document.createElement("dd");a.textContent=q.name;b.textContent=b.title=t||"not yet";if(!t)b.className="none";return[a,b]}));$("copy").disabled=!DATA.some(picked);
+ for(const x of all("preset")){const q=DATA.find(d=>d.id===x.value);x.parentElement.classList.toggle("done",!!picked(q))}
+ for(const l of ["color","font"])document.querySelector(`#${l} label:has(:checked)`)?.scrollIntoView({block:"nearest"});
+ for(const d of[1,-1])for(const u of[file(p.id,near("color",d),f.id,a),file(p.id,c.id,near("font",d),a)])if(u)new Image().src=u};
+const load=()=>{const p=cur(),[c,f]=store.at[p.id]||[];$("color").hidden=p.colors.length<2;fill("color",p.colors,c);fill("font",p.fonts,f);show()};
+const step=(n,d)=>{const v=near(n,d);all(n).find(x=>x.value===v).checked=true};
+// a pick whose colors or font have left the page counts as none
+const picked=q=>{const t=store.taken[q.id],c=t&&q.colors.find(x=>x.id===t[0]),f=t&&q.fonts.find(x=>x.id===t[1]);return c&&f?(q.colors.length>1?c.name+" + ":"")+f.name:""};
+const copy=async()=>{const b=$("copy"),text=DATA.filter(picked).map(q=>q.name+": "+picked(q)).join("\n");b.blur();try{await navigator.clipboard.writeText(text);b.textContent="Copied"}catch{getSelection().selectAllChildren($("picks"));b.textContent="Press ⌘C"}setTimeout(()=>b.textContent="Copy",2000)};
+const take=()=>{store.taken[cur().id]=[val("color"),val("font")];show()};
+const start=()=>{try{store=JSON.parse(localStorage[KEY]||"{}")}catch{store={}}store.at??={};store.taken??={};store.out??={};fill("preset",DATA,store.preset);fill("app",APPS,store.app||"nvim");load()};
+$("take").onclick=take;$("copy").onclick=copy;
+document.addEventListener("change",e=>{e.target.name==="preset"?load():show();e.target.blur()});
+const real=()=>{const m=document.querySelector("main");m.style.setProperty("--w",$("shot").naturalWidth);m.style.setProperty("--dpr",devicePixelRatio)};$("shot").onload=real;addEventListener("resize",real);
+addEventListener("keydown",e=>{if(e.metaKey||e.ctrlKey||e.altKey)return;const k=e.key,ar={ArrowUp:["color",-1],ArrowDown:["color",1],ArrowLeft:["font",-1],ArrowRight:["font",1]}[k];
+ if(k===" "){e.preventDefault();if(!e.repeat){held=true;show()}}else if(k==="Enter"){if(e.target.tagName!=="BUTTON"){e.preventDefault();take()}}
+ else if(ar){e.preventDefault();step(...ar);show()}else if(k==="c"||k==="f"){const n=k==="c"?"color":"font";if(!e.repeat&&!outs(n).includes(val(n)))bin(n,val(n))}else if(k.toLowerCase()==="p"){step("preset",1);load()}else if(all("app")[k-1]){all("app")[k-1].checked=true;show()}});
+addEventListener("keyup",e=>{if(e.key===" "){e.preventDefault();held=false;show()}});addEventListener("blur",()=>{if(held){held=false;show()}});
+</script><script src="data.js"></script></html>
