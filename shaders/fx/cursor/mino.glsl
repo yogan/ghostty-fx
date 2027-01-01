@@ -69,11 +69,13 @@ const float BLOCK_TAG = 254.0 / 255.0;
 // on each display: 29 pixels on a monitor at 22 pt, 45 on Retina at 17 pt (see
 // Font size per display in fx/README.md). Rounded, so a few steps larger or
 // smaller change nothing; 2 while the cursor gives no size.
-const float CURSOR_HEIGHT_1X = 26.4;
+// A letter's width and line height, in em; ghostty-fx puts in the preset's font's.
+const vec2 FONT_EM = vec2(0.6, 1.32);
+const float CURSOR_HEIGHT_1X = 18.0 * FONT_EM.y;
 float pixelScale() {
     // by the rectangle's shape: wider than tall is an underline (the style
     // switches before the rectangle does, as on nvim's r)
-    float h = iCurrentCursor.z > iCurrentCursor.w ? iCurrentCursor.z * 2.2 : iCurrentCursor.w;
+    float h = iCurrentCursor.z > iCurrentCursor.w ? iCurrentCursor.z * FONT_EM.y / FONT_EM.x : iCurrentCursor.w;
     if (h < 8.0 || h > 300.0) return 2.0;
     return max(1.0, floor(h / CURSOR_HEIGHT_1X + 0.5));
 }
@@ -210,8 +212,8 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord)
     if (paintCursor(fragColor, fragCoord, c, block && !hollow, hollow, light)) return;
 
     float ps = pixelScale();
-    float fh = under ? c.z * 2.2 : c.w; // the font's height for every shape
-    float cw = c.z > fh * 0.3 ? c.z : fh / 2.2; // a bar gives no width: a cell's, from the font
+    float fh = under ? c.z * FONT_EM.y / FONT_EM.x : c.w; // the font's height for every shape
+    float cw = c.z > fh * 0.3 ? c.z : fh * FONT_EM.x / FONT_EM.y; // a bar gives no width: a cell's, from the font
     vec2 cc = c.xy + vec2(c.z, -c.w) * 0.5;
     vec2 pc = p.xy + vec2(p.z, -p.w) * 0.5;
     float t = iTime - iTimeCursorChange;

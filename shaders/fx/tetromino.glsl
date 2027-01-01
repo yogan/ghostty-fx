@@ -1,10 +1,13 @@
 // ghostty-fx: Tetromino
+// ghostty-fx-font: Geist Mono; 2x 17 pt; 1x 22 pt; cask font-geist-mono
+// ghostty-fx-theme: themes/tetromino
+// ghostty-fx-accent: purple
 // ghostty-fx-cursor: cursor/mino.glsl
-// Power (GPU over effects off; M5 Pro, December 2026; code c6f26045; see fx/README.md, Battery cost):
-// external 0.45 W; built-in 2.40 W.
+// Power (GPU over effects off; M5 Pro, December 2026; code 4663b821; see fx/README.md, Battery cost):
+// external 0.47 W, Tide 0.43 W, Ember 0.52 W, Prism 0.47 W, Cosmos 0.41 W, Petal 0.48 W, Storm 0.46 W; built-in 2.68 W, Tide 2.90 W, Ember 3.23 W, Prism 2.92 W, Cosmos 2.61 W, Petal 3.14 W, Storm 2.92 W.
 // Power (GPU over effects off; M4 Pro, December 2026; see fx/README.md, Battery cost):
-// external not measured; built-in not measured.
-// No accents: text the apps mark looks as any other.
+// external not measured, Tide not measured, Ember not measured, Prism not measured, Cosmos not measured, Petal not measured, Storm not measured; built-in not measured, Tide not measured, Ember not measured, Prism not measured, Cosmos not measured, Petal not measured, Storm not measured.
+// No marked text: what the apps mark looks as any other.
 // A falling-block game playing itself behind the terminal, opaque (own
 // shader), through six stages of 100 s, each with its own scenery, block
 // skin and colors (a ten-minute loop):
@@ -64,8 +67,7 @@ const bool FIGURES = true; // the large shapes drawn in points: manta, rings, ga
 const bool BURSTS = true; // line clears bursting out of the field, shockwaves and lock rings
 const bool NEXT_QUEUE = true; // the next three pieces beside the field
 const bool GHOST = true; // where the falling piece will land
-// Ctrl+Shift+Cmd+C and X step through the stages, each held on its own
-// (the parts above stay variants to set by name: ghostty-fx variant FIGURES=false).
+// Its variants are the stages, each held on its own (Ctrl+Shift+Cmd+Down).
 // ghostty-fx-variants: STAGE
 const int STAGE = 0; // the stage: all | tide | ember | prism | cosmos | petal | storm
 const float GHOST_LIGHT = 0.12; // how faint: we only watch, we need no help
@@ -142,11 +144,12 @@ const vec3 LIGHT[6] = vec3[](
 // on each display: 29 pixels on a monitor at 22 pt, 45 on Retina at 17 pt (see
 // Font size per display in fx/README.md). Rounded, so a few steps larger or
 // smaller change nothing; 2 while the cursor gives no size.
-const float CURSOR_HEIGHT_1X = 26.4;
+const vec2 FONT_EM = vec2(0.6, 1.3); // a letter's width and line height, in em
+const float CURSOR_HEIGHT_1X = 18.0 * FONT_EM.y;
 float pixelScale() {
     // by the rectangle's shape: wider than tall is an underline (the style
     // switches before the rectangle does, as on nvim's r)
-    float h = iCurrentCursor.z > iCurrentCursor.w ? iCurrentCursor.z * 2.2 : iCurrentCursor.w;
+    float h = iCurrentCursor.z > iCurrentCursor.w ? iCurrentCursor.z * FONT_EM.y / FONT_EM.x : iCurrentCursor.w;
     if (h < 8.0 || h > 300.0) return 2.0;
     return max(1.0, floor(h / CURSOR_HEIGHT_1X + 0.5));
 }
