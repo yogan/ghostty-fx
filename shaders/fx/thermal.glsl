@@ -1,12 +1,15 @@
 // ghostty-fx: Thermal Camera
+// ghostty-fx-font: Martian Mono; 2x 17 pt; 1x 22 pt; styles Cn Rg, Cn Bd; cask font-martian-mono
+// ghostty-fx-theme: themes/thermal
+// ghostty-fx-accent: red
 // ghostty-fx-config: cursor-style = bar
 // ghostty-fx-variants: Plain: ACCENTS=false, lighter
-// Power (GPU over effects off; M5 Pro, December 2026; code 7f615a24; see fx/README.md, Battery cost):
-// external 0.39 W, with accents 0.54 W; built-in 2.02 W, with accents 2.96 W.
+// Power (GPU over effects off; M5 Pro, December 2026; code 0e04f210; see fx/README.md, Battery cost):
+// external 0.57 W, Plain 0.42 W; built-in 2.89 W, Plain 2.08 W.
 // Power (GPU over effects off; M4 Pro, December 2026; see fx/README.md, Battery cost):
-// external 0.40 W, with accents 0.80 W; built-in 3.36 W, with accents 7.70 W.
-// Accents: text the apps mark glows or stands out (see "Marked text"
-// below); ACCENTS false leaves it out, as when running light. Marked text runs hot: white-hot letters, and heat
+// external 0.80 W, Plain 0.40 W; built-in 7.70 W, Plain 3.36 W.
+// Marked text: what the apps mark glows or stands out (see "Marked text"
+// below); ACCENTS false leaves it out (its Plain variant). Marked text runs hot: pale yellow letters, and heat
 // stirring behind them, red areas welling up and drifting upward as warm air
 // does, as around the cursor while typing.
 // The terminal through an infrared camera, for ghostty-fx (own shader):
@@ -20,7 +23,11 @@
 // - viewfinder overlay: corner brackets and a color scale.
 
 const float SENSOR_PIXEL = 4.0; // sensor resolution of the background heat, in screen pixels
-const float GLOW = 0.9; // how much heat spreads around text
+const float GLOW = 0.4; // how much heat spreads around marked text
+const float TEXT_GLOW = 0.3; // and around other text: a page of prose adds up to white
+const float TEXT_WARM = 0.6; // heat of text up to which it shows as it is (comments and side columns);
+const float TEXT_HOT = 0.45; // how much of the heat above that shows: orange-yellow, below marked text's pale yellow
+const vec2 GLOW_FROM = vec2(0.45, 0.9); // heat of text that starts to radiate, and that does so in full: side columns stay cool
 const float GLOW_RADIUS = 9.0; // in screen pixels
 const float AMBIENT = 0.1; // background temperature, 0 = black
 const float BLOBS = 0.14; // drifting warm blobs on the background
@@ -35,18 +42,20 @@ const float RETICLE = 0.7; // opacity of the spot-meter crosshair
 const float RETICLE_FOLLOW = 28.0; // how fast it tracks a cursor move (settles in about 5 / this seconds)
 const float HUD = 0.35; // opacity of the viewfinder overlay
 const float SCALE_ALPHA = 0.45; // opacity of the color scale
-const float MARK_HEAT = 1.0; // temperature of marked text: white-hot
-const float STIR_HEAT = 0.3; // the heat it adds at the hottest, as the cursor's does: on text's own warmth, orange
+const float MARK_HEAT = 0.84; // temperature of marked text: pale yellow; 1.0, white, glares
+const float STIR_HEAT = 0.2; // the heat it adds at the hottest, as the cursor's does: on text's own warmth, orange
 const float STIR_REACH = 5.0; // how strongly the marked letters nearby count
 const float STIR_SIZE = 22.0; // the areas' size, in pixels of a 1x screen
 const float STIR_RISE = 0.9; // how fast they drift upward
+const float PANEL_COOL = 0.17; // how much cooler a light panel (tmux's active tab) gets behind marked text, instead
 
+const vec2 FONT_EM = vec2(0.6, 1.2); // a letter's width and line height, in em
 // The font's height from the cursor rectangle, by its shape: wider than tall
 // is an underline, a cell wide (0.6 em of a 1.32 em row); a block or bar keeps
 // the font's height. Not iCurrentCursor.w alone: an underline is a few pixels.
 float cursorFont() {
     vec4 r = iCurrentCursor;
-    return r.z > r.w ? r.z * 2.2 : r.w;
+    return r.z > r.w ? r.z * FONT_EM.y / FONT_EM.x : r.w;
 }
 
 // Ironbow-like palette: 0 = cold, 1 = hot.
@@ -111,22 +120,20 @@ float line(float d, float w) {
 }
 
 // ---------- Marked text ----------
-// Text the apps mark (tmux, fish, nvim, Claude's statusline) comes in a theme
-// color moved a few steps in blue, which looks the same: see "Marked text" in
-// aoc.glsl, where this comes from. tools/shader.py check keeps MARKERS in step
+// Text the apps mark (tmux, fish, nvim, Claude's statusline) comes in a color
+// of its own (themes/thermal), nvim's functions in their scheme's, moved a few steps
+// in blue, which looks the same: see "Marked text" in fx/README.md.
+// tools/shader.py check keeps MARKERS in step
 // with the hex in their comments. ACCENTS false leaves all of it out.
 // Here marked letters are told by their stems alone: a pixel in a marker's
 // own color, one read where telling their soft edges takes a dozen and a
-// fit to every theme color (as aoc.glsl does). The edges keep the heat of
-// other text, which next to white-hot hardly shows.
+// fit to every theme color. The edges keep the heat of
+// other text, which next to it hardly shows.
 const bool ACCENTS = true;
-const int MARKER_COUNT = 5;
+const int MARKER_COUNT = 2;
 const vec3 MARKERS[MARKER_COUNT] = vec3[](
-    vec3(178.86, 225.31, 172.27), // #a6e3a7 = green #a6e3a1: tmux session, Claude's cost and context
-    vec3(206.64, 213.71, 246.93), // #cdd6fa = text #cdd6f4: tmux's active tab, fish commands
-    vec3(145.85, 178.78, 238.74), // #89b4f4 = blue #89b4fa: nvim functions
-    vec3(245.12, 226.81, 186.16), // #f9e2b5 = yellow #f9e2af: nvim types
-    vec3(182.47, 189.70, 242.92)  // #b4bef8 = lavender #b4befe: Claude's project directory
+    vec3(148.59, 180.80, 232.32), // #8cb6ed = blue #8cb6ff: marked in the theme
+    vec3(148.59, 180.80, 240.74)  // #8cb6f6 = blue #8cb6ff: functions in nvim
 );
 // One pixel of the screen, unfiltered, as Ghostty drew it (premultiplied).
 vec4 markTexel(vec2 p) {
@@ -144,18 +151,52 @@ bool markSame(vec4 a, vec4 b) {
 // coverage, still over two.
 const float MARK_OFF_LINE = 1.8 / 255.0;
 
+// The colors the markers imitate, in the same order.
+const vec3 MIMICS[MARKER_COUNT] = vec3[](
+    vec3(148.59, 180.80, 249.18), // #8cb6ff blue
+    vec3(148.59, 180.80, 249.18)  // #8cb6ff blue
+);
+
+// The screen at p (in pixels), as shown over the background.
+vec3 shownAt(vec2 p) {
+    vec4 P = markTexel(p);
+    return P.rgb + iBackgroundColor * (1.0 - P.a);
+}
+
+// How far q lies off the line to t.
+float offLine(vec3 q, vec3 t) {
+    return length(q - clamp(dot(q, t) / max(dot(t, t), 1e-6), 0.0, 1.02) * t);
+}
+
+// Whether a pixel shown as p, on marker i's line from the background, is
+// really the theme color it imitates over a panel: blue dimmed or thinned by a
+// soft edge over surface 0 (Claude's statusline) lands on the line of the
+// marked blue over the glass. The panel tells: the darkest of four pixels
+// along the row, spread so that one of them misses every stroke. Only
+// pixels already on a marker's line get here, so the reads cost next to nothing.
+bool isMimic(vec3 p, int i, vec2 at) {
+    vec3 panel = p;
+    for (int k = 0; k < 4; k++) {
+        float side = k % 2 == 0 ? 1.0 : -1.0;
+        vec3 c = shownAt(at + side * vec2(k < 2 ? 5.0 : 10.0, 1.0));
+        if (dot(c, vec3(1.0)) < dot(panel, vec3(1.0))) panel = c;
+    }
+    vec3 q = p - panel;
+    return offLine(q, MIMICS[i] / 255.0 - panel) < offLine(q, MARKERS[i] / 255.0 - panel);
+}
+
 // Whether a pixel is a marker's color blended with the background: on the line
 // between them, at least half covered (so rounding can't hide the few steps of
 // blue that tell a marker from its theme color). A letter's stems and its soft
 // edges, also on thin strokes, which have no pixel of the marker's own color.
-bool isMarker(vec4 P) {
+bool isMarker(vec4 P, vec2 at) {
     vec3 bg = iBackgroundColor;
     vec3 d = P.rgb + bg * (1.0 - P.a) - bg; // as shown, from the background
     if (dot(d, d) < 0.0025) return false; // the background: most pixels
     for (int i = 0; i < MARKER_COUNT; i++) {
         vec3 e = MARKERS[i] / 255.0 - bg;
         float a = dot(d, e) / dot(e, e);
-        if (a >= 0.5 && a <= 1.02 && length(d - a * e) < MARK_OFF_LINE) return true;
+        if (a >= 0.5 && a <= 1.02 && length(d - a * e) < MARK_OFF_LINE) return !isMimic(bg + d, i, at);
     }
     return false;
 }
@@ -170,11 +211,11 @@ bool isMarker(vec4 P) {
 // on each display: 29 pixels on a monitor at 22 pt, 45 on Retina at 17 pt (see
 // Font size per display in fx/README.md). Rounded, so a few steps larger or
 // smaller change nothing; 2 while the cursor gives no size.
-const float CURSOR_HEIGHT_1X = 26.4;
+const float CURSOR_HEIGHT_1X = 18.0 * FONT_EM.y;
 float pixelScale() {
     // by the rectangle's shape: wider than tall is an underline (the style
     // switches before the rectangle does, as on nvim's r)
-    float h = iCurrentCursor.z > iCurrentCursor.w ? iCurrentCursor.z * 2.2 : iCurrentCursor.w;
+    float h = iCurrentCursor.z > iCurrentCursor.w ? iCurrentCursor.z * FONT_EM.y / FONT_EM.x : iCurrentCursor.w;
     if (h < 8.0 || h > 300.0) return 2.0;
     return max(1.0, floor(h / CURSOR_HEIGHT_1X + 0.5));
 }
@@ -229,10 +270,11 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord)
     // so the heat stirs behind text, not on it
     float marked = 0.0;
     float ink = 0.0;
+    float panel = 0.0; // whether it is a light panel, surface 1 and up
     if (ACCENTS) {
         vec2 q = fragCoord + shimmer * SHIMMER * res;
         vec4 P = markTexel(q);
-        marked = isMarker(P) ? 1.0 : 0.0;
+        marked = isMarker(P, q) ? 1.0 : 0.0;
         // Glass shows text by its coverage; an opaque pixel is text unless
         // it matches the pixels a third of a row to each side (a panel's
         // own background).
@@ -240,6 +282,7 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord)
         else {
             float row = iCurrentCursor.w > 0.0 ? cursorFont() : 24.0;
             ink = markSame(P, markTexel(q + vec2(0.3, 0.12) * row)) && markSame(P, markTexel(q - vec2(0.3, 0.12) * row)) ? 0.0 : 1.0;
+            if (ink == 0.0) panel = smoothstep(0.14, 0.2, distance(P.rgb, iBackgroundColor) / max(distance(iForegroundColor, iBackgroundColor), 0.2));
         }
     }
     float glow = 0.0;
@@ -255,15 +298,15 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord)
         float a = float(i) * 0.785398;
         vec2 o = vec2(cos(a), sin(a)) * GLOW_RADIUS * ps / res;
         float h1 = heatAt(uv + o), h2 = heatAt(uv + o * 2.0);
-        glow += h1 + 0.5 * h2;
+        glow += smoothstep(GLOW_FROM.x, GLOW_FROM.y, h1) + 0.5 * smoothstep(GLOW_FROM.x, GLOW_FROM.y, h2);
         // whether the same points are on marked letters: a letter's stem,
         // its marker's own color, read at a pixel's center, as between pixels
         // the screen reads as a blend. A read of its own, so only where the
         // heat there is above the background's: a marked letter always is
-        // (on the background, most points, it saved a third of the accents).
+        // (on the background, most points, it saved a third of what marked text costs).
         if (ACCENTS) {
-            if (h1 > 0.0) markGlow += isMarker(texture(iChannel0, (floor((uv + o) * res) + 0.5) / res)) ? 1.0 : 0.0;
-            if (h2 > 0.0) markGlow += isMarker(texture(iChannel0, (floor((uv + o * 2.0) * res) + 0.5) / res)) ? 0.5 : 0.0;
+            if (h1 > 0.0) markGlow += isMarker(texture(iChannel0, (floor((uv + o) * res) + 0.5) / res), (uv + o) * res) ? 1.0 : 0.0;
+            if (h2 > 0.0) markGlow += isMarker(texture(iChannel0, (floor((uv + o * 2.0) * res) + 0.5) / res), (uv + o * 2.0) * res) ? 0.5 : 0.0;
         }
     }
     vec2 sums = quadSum(vec2(glow, markGlow), fragCoord);
@@ -301,7 +344,8 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord)
     }
 
     float temp = AMBIENT + BLOBS * blobs
-               + 0.75 * heat + GLOW * glow
+               + 0.75 * (min(heat, TEXT_WARM) + TEXT_HOT * max(heat - TEXT_WARM, 0.0))
+               + mix(TEXT_GLOW * glow, GLOW * glow, clamp(markGlow / max(glow, 1e-4), 0.0, 1.0))
                + CURSOR_HEAT * cursorHeat
                + RESIDUE * residue
                + NOISE * (hash(p1 + fract(mod(t, 600.0) * 13.0)) - 0.5);
@@ -309,7 +353,7 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord)
         // Marked text: heat stirring behind it, where marked letters are
         // near, in areas that well up and drift, as at the cursor while
         // typing; it takes the place of the background only, so other text
-        // stays sharp. The letters themselves white-hot.
+        // stays sharp. The letters themselves pale yellow.
         // The areas' noise only where it shows: near marked letters, a few
         // pixels in a hundred, as every pixel that works it out pays for it.
         float near = clamp(markGlow * STIR_REACH, 0.0, 1.0);
@@ -317,7 +361,9 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord)
             float stir = noise(p1 / STIR_SIZE + vec2(ts * 0.3, ts * STIR_RISE))
                        * noise(p1 / (STIR_SIZE * 1.9) - vec2(ts * 0.2, ts * STIR_RISE * 0.6));
             stir = smoothstep(0.04, 0.32, stir);
-            temp += STIR_HEAT * near * stir * (1.0 - marked) * (1.0 - ink);
+            // A light panel is orange from its own heat and the letters':
+            // stirred it came close to their white, so it cools behind them.
+            temp += mix(STIR_HEAT * stir, -PANEL_COOL, panel) * near * (1.0 - marked) * (1.0 - ink);
         }
         temp = mix(temp, MARK_HEAT, marked);
     }
