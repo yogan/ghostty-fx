@@ -1,10 +1,14 @@
 // ghostty-fx: Synthwave
+// ghostty-fx-font: Tech Mono FX; 2x 19 pt; 1x 24 pt; file fonts/TechMonoFX.ttf
+// ghostty-fx-theme: themes/synthwave
+// ghostty-fx-accent: pink
+// ghostty-fx-config: adjust-cell-height = 13%
 // ghostty-fx-cursor: cursor/neon.glsl
-// Power (GPU over effects off; M5 Pro, December 2026; code de4567ab; see fx/README.md, Battery cost):
-// external 0.49 W; built-in 3.65 W.
+// Power (GPU over effects off; M5 Pro, December 2026; code 2ed2958f; see fx/README.md, Battery cost):
+// external 0.60 W; built-in 3.42 W.
 // Power (GPU over effects off; M4 Pro, December 2026; see fx/README.md, Battery cost):
 // external not measured; built-in not measured.
-// No accents: text the apps mark looks as any other; a glow around it was
+// No marked text: what the apps mark looks as any other; a glow around it was
 // never more than a thin rim, and not worth its power.
 // A night drive to a neon city. The road winds toward the skyline: flat
 // out on calm straights, then easing into spells of bends that come at us
@@ -24,8 +28,9 @@
 // neon pyramids stand behind the city on both sides, an individual peak
 // glitching now and then. At night, and now and then at dusk and dawn, light
 // cycles race past in runs, one after another, trailing walls of light. The
-// scene is opaque, with a dark seam around text and a neon cursor fading
-// between cyan and pink, a see-through pane over the scene (cursor/neon.glsl).
+// scene is opaque, with a dark seam around text, and over the sun darkness along
+// words too; the neon cursor fades between cyan and pink, a see-through pane over
+// the scene (cursor/neon.glsl).
 
 // Colors in Display P3, as Ghostty takes shader output.
 const vec3 SKY_TOP = vec3(0.020, 0.025, 0.075);
@@ -37,6 +42,11 @@ const vec3 NEON_PINK = vec3(1.0, 0.3, 0.7);
 const float LOOP = 600.0;
 const float SUN_RADIUS = 0.235; // in screen heights
 const float SEAM = 1.6; // the dark seam around letters, in pixels of a 1x screen
+const float SHADE = 0.45; // the soft shadow along words over the sun: how much of its light it takes amid a word
+const float FULL = 0.4; // this much text around gives the whole shadow
+const float SUN_SEAM = 0.6; // the seam's strength over the sun, where a black one looked like a thick outline
+const float SUN_RIM = 1.0; // and its width there, in pixels of a 1x screen: SEAM's fills the holes of n and o
+const float THIN = 0.03; // less text around than this darkens nothing: a thin line, an indent guide
 const float TAU = 6.2831853;
 
 // The road, in world units: the camera rides CAM_HEIGHT above it.
@@ -84,11 +94,12 @@ const float CURSOR_ALPHA = 0.62; // how much neon fills the block: the scene sho
 // on each display: 29 pixels on a monitor at 22 pt, 45 on Retina at 17 pt (see
 // Font size per display in fx/README.md). Rounded, so a few steps larger or
 // smaller change nothing; 2 while the cursor gives no size.
-const float CURSOR_HEIGHT_1X = 26.4;
+const vec2 FONT_EM = vec2(0.54, 1.127); // a letter's width and line height, in em
+const float CURSOR_HEIGHT_1X = 20.0 * FONT_EM.y;
 float pixelScale() {
     // by the rectangle's shape: wider than tall is an underline (the style
     // switches before the rectangle does, as on nvim's r)
-    float h = iCurrentCursor.z > iCurrentCursor.w ? iCurrentCursor.z * 2.2 : iCurrentCursor.w;
+    float h = iCurrentCursor.z > iCurrentCursor.w ? iCurrentCursor.z * FONT_EM.y / FONT_EM.x : iCurrentCursor.w;
     if (h < 8.0 || h > 300.0) return 2.0;
     return max(1.0, floor(h / CURSOR_HEIGHT_1X + 0.5));
 }
@@ -1074,6 +1085,10 @@ vec3 tronPass(vec3 col, vec2 q, float time, float travel, vec2 carM,
     }
     return col;
 }
+vec2 sunAt(vec2 res1, float turn) { // in screen heights from the middle of the horizon
+    return vec2(min(0.36, 0.22 * res1.x / res1.y), 0.055 + 0.245 * cos(turn - 1.85));
+}
+
 vec3 scene(vec2 f, vec2 res1, float time, float ps) {
     float turn = TAU * time / LOOP;
     float night = smoothstep(-0.08, 0.94, sin(turn - 0.28));
@@ -1093,7 +1108,7 @@ vec3 scene(vec2 f, vec2 res1, float time, float ps) {
     vec2 far = vec2(q.x - gYaw * 0.25, q.y);
     // the disc glides the whole way round: high through dusk and dawn, and
     // right down behind the horizon for the night
-    vec2 sun = vec2(min(0.36, 0.22 * res1.x / res1.y), 0.055 + 0.245 * cos(turn - 1.85));
+    vec2 sun = sunAt(res1, turn);
     // the streetlights and the cars' tail lights: off while the sun rides
     // high in the sky, switching on as it drops toward dusk and off after dawn
     float lights = smoothstep(-0.115, -0.095, sun.y);
@@ -1219,6 +1234,38 @@ bool isLitBlock(vec2 fragCoord, vec4 p) {
         && fragCoord.x >= c.x && fragCoord.x < c.x + c.z && fragCoord.y >= c.y - c.w && fragCoord.y < c.y;
 }
 
+// How much text is around a pixel, 0 to about 0.4 amid a word. The four pixels of a 2x2
+// block share the reads (blockMean()): each reads every fourth pixel, from its own
+// start and between four of them, so that together they miss none. A gap would show a
+// thin line again beside itself.
+vec2 blockSide(vec2 fragCoord) { // per axis: +1 if the neighbour is after this pixel
+    vec2 p = mod(floor(fragCoord), 2.0);
+    return vec2(p.x == (dFdx(p.x) > 0.0 ? 0.0 : 1.0) ? 1.0 : -1.0, p.y == (dFdy(p.y) > 0.0 ? 0.0 : 1.0) ? 1.0 : -1.0);
+}
+float blockMean(float v, vec2 side) {
+    v += 0.5 * side.x * dFdx(v);
+    return v + 0.5 * side.y * dFdy(v);
+}
+float words(vec2 fragCoord, vec2 side) {
+    float sum = 0.0;
+    vec2 middle = fragCoord + 0.5 * side;
+    for (int y = -2; y <= 1; y++) {
+        for (int x = -2; x <= 1; x++) {
+            vec2 d = 4.0 * vec2(x, y) + 2.0 - side;
+            vec2 w = max(1.0 - abs(d) / 10.0, 0.0);
+            sum += w.x * w.y * inkOf(overBackground(texture(iChannel0, (middle + d) / iResolution.xy)));
+        }
+    }
+    return sum / 6.25;
+}
+
+// Where the sun and the glow around it are: 1 there, 0 away from it and below the horizon.
+float nearSun(vec2 f, vec2 res1, float time) {
+    vec2 q = (f - res1 * vec2(0.50, 0.62)) / res1.y;
+    vec2 sun = sunAt(res1, TAU * time / LOOP);
+    return smoothstep(SUN_RADIUS + 0.17, SUN_RADIUS + 0.05, length(q - sun)) * smoothstep(0.03, 0.0, q.y);
+}
+
 void mainImage(out vec4 fragColor, in vec2 fragCoord)
 {
     vec4 src = texel(fragCoord);
@@ -1242,17 +1289,22 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord)
 
     vec3 col0 = overBackground(src);
     float ink = inkOf(col0);
-    vec3 col = col0;
+    vec3 col = col0, sky = vec3(0.0);
+    if (ink < 1.0 && dark > 0.0) sky = scene(f, res1, time, ps);
+    float near = nearSun(f, res1, time);
+    vec2 side = blockSide(fragCoord);
+    float shade = near * smoothstep(THIN, FULL, blockMean(near > 0.0 ? words(fragCoord, side) : 0.0, side));
     if (ink < 1.0 && dark > 0.0) {
-        vec3 sky = scene(f, res1, time, ps);
         // the four pixels beside this one, a seam's width away: beside letters
         // the scene steps back to near black
-        float sd = max(1.0, floor(SEAM * ps + 0.5));
+        float sd = max(1.0, floor((near > 0.5 ? SUN_RIM : SEAM) * ps + 0.5));
         float seam = max(max(inkOf(overBackground(texel(fragCoord + vec2(sd, 0.0)))),
                              inkOf(overBackground(texel(fragCoord - vec2(sd, 0.0))))),
                          max(inkOf(overBackground(texel(fragCoord + vec2(0.0, sd)))),
                              inkOf(overBackground(texel(fragCoord - vec2(0.0, sd))))));
-        vec3 behind = mix(sky, SKY_TOP * 0.5, seam * (1.0 - ink));
+        // over the sun the stronger of seam and shadow, not both: together they filled
+        // the holes of letters (o, d, e) with black
+        vec3 behind = mix(sky, SKY_TOP * 0.5, max(seam * mix(1.0, SUN_SEAM, near), SHADE * shade) * (1.0 - ink));
         col = col0 + (behind - bg) * (1.0 - ink) * dark;
     }
 
