@@ -1,10 +1,14 @@
 // ghostty-fx: Singularity
+// ghostty-fx-font: Space Mono; 2x 16.5 pt; 1x 21.5 pt; cask font-space-mono
+// ghostty-fx-theme: themes/singularity
+// ghostty-fx-accent: orange
+// ghostty-fx-config: adjust-cell-height = 12%
 // ghostty-fx-cursor: cursor/probe.glsl
-// Power (GPU over effects off; M5 Pro, December 2026; code 8f5512fc; see fx/README.md, Battery cost):
-// external 0.38 W; built-in 2.22 W.
+// Power (GPU over effects off; M5 Pro, December 2026; code 7ed0cb3f; see fx/README.md, Battery cost):
+// external 0.49 W; built-in 2.76 W.
 // Power (GPU over effects off; M4 Pro, December 2026; see fx/README.md, Battery cost):
 // external not measured; built-in not measured.
-// No accents: text the apps mark looks as any other. Instead the hole bends
+// No marked text: what the apps mark looks as any other. Instead the hole bends
 // the text itself, a little, where it passes in front of it, and shifts its color
 // toward the gas's, which drifts slowly, once around in ten minutes.
 // A black hole behind the terminal, after Gargantua in Interstellar as it
@@ -51,14 +55,20 @@ const vec3 BLACK = vec3(0.0016, 0.0019, 0.0032);
 const vec3 PROBE = vec3(0.28, 0.78, 1.0);
 
 // As in the other presets; both axes use the scale of the cursor's font.
-const float CURSOR_HEIGHT_1X = 26.4;
+// A letter's width and line height, in em.
+const vec2 FONT_EM = vec2(0.612, 1.481);
+const float CURSOR_HEIGHT_1X = 18.0 * FONT_EM.y;
 float pixelScale() {
     // by the rectangle's shape: wider than tall is an underline (the style
     // switches before the rectangle does, as on nvim's r)
-    float h = iCurrentCursor.z > iCurrentCursor.w ? iCurrentCursor.z * 2.2 : iCurrentCursor.w;
+    float h = iCurrentCursor.z > iCurrentCursor.w ? iCurrentCursor.z * FONT_EM.y / FONT_EM.x : iCurrentCursor.w;
     if (h < 8.0 || h > 300.0) return 2.0;
     return max(1.0, floor(h / CURSOR_HEIGHT_1X + 0.5));
 }
+
+const float SIDE_MAX = 0.5; // most text to both sides the cursor pass hands on
+const float SHADE = 12.0; // the darkness along words: enough to read, and the disk still shines
+const float THIN = 0.015; // less text around than this darkens nothing
 
 // Hash without sine (Dave Hoskins).
 vec3 hash3(vec2 p) {
@@ -407,7 +417,7 @@ vec3 probeLens(inout vec2 sky, vec2 q, vec2 at, float aa) {
     if (iCursorVisible == 0 || min(c.z, c.w) <= 0.0) return vec3(0.0);
     vec2 delta = q - (c.xy + vec2(c.z, -c.w) * 0.5 - at) * aa;
     float d2 = dot(delta, delta);
-    float fh = (c.z > c.w ? 2.2 * c.z : c.w) * aa;
+    float fh = (c.z > c.w ? c.z * FONT_EM.y / FONT_EM.x : c.w) * aa;
     if (d2 > 9.0 * fh * fh) return vec3(0.0);
     float d = sqrt(d2);
     float miniR = fh * 0.32;
@@ -478,6 +488,52 @@ vec3 scene(vec2 p, vec2 q, vec2 at, float aa) {
     return max(filmic(light + probe) + dither, 0.0);
 }
 
+// The cursor pass's layer: premultiplied text and its cover. Alpha's low four bits
+// hold how much text is to both sides (see packed() in cursor/probe.glsl): next to
+// nothing in the cover, so that the layer can be read filtered; words() takes them apart.
+vec4 cover(vec4 c) {
+    return vec4(c.rgb, min(c.a * 255.0 / 240.0, 1.0));
+}
+
+// The four pixels of a 2x2 block share the reads of a blur: each reads every eighth
+// pixel along, from its own start, and between two pixels, so that together they miss
+// none. A gap would show a thin line (an indent guide) as a row of copies.
+vec2 blockSide(vec2 fragCoord) { // per axis: +1 if the neighbour is after this pixel
+    vec2 p = mod(floor(fragCoord), 2.0);
+    return vec2(p.x == (dFdx(p.x) > 0.0 ? 0.0 : 1.0) ? 1.0 : -1.0, p.y == (dFdy(p.y) > 0.0 ? 0.0 : 1.0) ? 1.0 : -1.0);
+}
+float blockMean(float v, vec2 side) {
+    v += 0.5 * side.x * dFdx(v);
+    return v + 0.5 * side.y * dFdy(v);
+}
+float blockStart(vec2 side) { // -3, -1, 1 or 3 pixels from the block's middle
+    return -side.x - 2.0 * side.y;
+}
+
+// How much text is around p, 0 to about 0.3 amid a word: the cursor pass's blur
+// finished up and down, the same way. p is the text's own place, bent as it is, so the
+// darkness along the words bends with them. One pixel's share: see blockMean().
+float words(vec2 p, float ps, vec2 side) {
+    int n = ps < 1.5 ? 1 : 2;
+    float wide = 8.0 * float(n + 1), sum = 0.0;
+    p.y += 0.5 * side.y;
+    for (int i = -n; i <= n; i++) {
+        float y = 8.0 * float(i) + blockStart(side);
+        ivec2 at = clamp(ivec2(p + vec2(0.0, y)), ivec2(0), ivec2(iResolution.xy) - 1);
+        sum += mod(floor(texelFetch(iChannel0, at, 0).a * 255.0 + 0.5), 16.0) * (1.0 - abs(y) / wide);
+    }
+    return sum * SIDE_MAX / (15.0 * float(n + 1));
+}
+
+// Where the gas is bright enough to darken it along words: 1 there, 0 away from it;
+// p from the hole's middle, in its shadow's radii. Alike in singularity.glsl and here.
+float nearGas(vec2 p) {
+    float x = p.x / 2.2, x4 = x * x * x * x;
+    float high = min(0.5 + 1.5 / (1.0 + x4), 2.0 * (4.9 - abs(p.x)));
+    float dark = smoothstep(0.92, 0.85, length(p)) * smoothstep(0.32, 0.45, abs(p.y - 0.17)); // the hole itself
+    return smoothstep(0.0, 0.25, high - abs(p.y + 0.08)) * (1.0 - dark);
+}
+
 void mainImage(out vec4 fragColor, in vec2 fragCoord) {
     vec2 res = iResolution.xy;
     float radius = min(res.y * 0.175, res.x * 0.2); // of the shadow; as in cursor/probe.glsl
@@ -493,7 +549,7 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
     vec4 text;
     if (TEXT_BEND && bend > 0.0) {
         q -= p * BEND * bend * bend;
-        text = texture(iChannel0, (at + q * radius) / res);
+        text = cover(texture(iChannel0, (at + q * radius) / res));
         if (TEXT_SHIFT) {
             // toward the gas's own colors, but less than it, to stand out
             // from it; dimmer where it recedes, redder in front of the hole
@@ -505,8 +561,13 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
             text.rgb *= mix(vec3(1.0), shift, smoothstep(0.0, 0.55, bend));
         }
     } else {
-        text = texelFetch(iChannel0, ivec2(fragCoord), 0);
+        text = cover(texelFetch(iChannel0, ivec2(fragCoord), 0));
     }
+
+    // darkness along the words, so that no bright gas shows between their letters
+    float ps = pixelScale(), near = nearGas(p);
+    vec2 own = at + q * radius, side = blockSide(fragCoord);
+    float shadow = near * max(blockMean(near > 0.0 ? words(own, ps, side) : 0.0, side) - THIN, 0.0);
 
     vec3 back = iBackgroundColor;
     float dark = 1.0 - smoothstep(0.32, 0.59, dot(back, vec3(0.25, 0.65, 0.10)));
@@ -514,13 +575,13 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
         vec3 image = scene(p, q, at, aa);
         if (max(image.r, max(image.g, image.b)) > 0.05) {
             // a soft dark plate around letters
-            vec2 d = 1.5 * pixelScale() / res;
-            vec2 e = vec2(d.x, -d.y);
-            vec2 uv = (at + q * radius) / res;
-            vec4 ink = vec4(texture(iChannel0, uv + d).a, texture(iChannel0, uv - d).a,
-                            texture(iChannel0, uv + e).a, texture(iChannel0, uv - e).a);
+            vec2 d = vec2(1.5 * ps), e = vec2(d.x, -d.y);
+            vec4 ink = vec4(texture(iChannel0, (own + d) / res).a, texture(iChannel0, (own - d) / res).a,
+                            texture(iChannel0, (own + e) / res).a, texture(iChannel0, (own - e) / res).a);
+            ink = smoothstep(0.77, 0.92, ink); // not around a faint line, whose rim would show as two more
             float plate = max(max(ink.x, ink.y), max(ink.z, ink.w)) * 0.75 + dot(ink, vec4(0.10));
             image *= 1.0 - 0.9 * smoothstep(0.0, 0.8, plate);
+            image /= 1.0 + SHADE * shadow * (1.0 + 3.0 * shadow);
         }
         back = mix(back, image, dark);
     }

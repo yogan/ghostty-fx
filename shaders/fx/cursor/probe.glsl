@@ -3,8 +3,45 @@
 // its antenna, an underline its keel. Short moves fire the thrusters; jumps
 // warp the engine wake toward the black hole and finish in a landing flash.
 // Hands the text to singularity.glsl as a premultiplied layer without its
-// background (the wake as light with no cover), so that it can bend it.
+// background (the wake as light with no cover), so that it can bend it. Alpha holds
+// two things, 16 steps each: the cover (above), and how much text is to both sides, the
+// first half of the dark shadow along words (as in cursor/bobs.glsl).
 
+// A letter's width and line height, in em; ghostty-fx puts in the preset's font's.
+const vec2 FONT_EM = vec2(0.6, 1.32);
+const float CURSOR_HEIGHT_1X = 18.0 * FONT_EM.y;
+float pixelScale() {
+    // by the rectangle's shape: wider than tall is an underline (the style
+    // switches before the rectangle does, as on nvim's r)
+    float h = iCurrentCursor.z > iCurrentCursor.w ? iCurrentCursor.z * FONT_EM.y / FONT_EM.x : iCurrentCursor.w;
+    if (h < 8.0 || h > 300.0) return 2.0;
+    return max(1.0, floor(h / CURSOR_HEIGHT_1X + 0.5));
+}
+
+// The four pixels of a 2x2 block share the reads of a blur: each reads every eighth
+// pixel along, from its own start, and between two pixels, so that together they miss
+// none. A gap would show a thin line (an indent guide) as a row of copies.
+vec2 blockSide(vec2 fragCoord) { // per axis: +1 if the neighbour is after this pixel
+    vec2 p = mod(floor(fragCoord), 2.0);
+    return vec2(p.x == (dFdx(p.x) > 0.0 ? 0.0 : 1.0) ? 1.0 : -1.0, p.y == (dFdy(p.y) > 0.0 ? 0.0 : 1.0) ? 1.0 : -1.0);
+}
+float blockMean(float v, vec2 side) {
+    v += 0.5 * side.x * dFdx(v);
+    return v + 0.5 * side.y * dFdy(v);
+}
+float blockStart(vec2 side) { // -3, -1, 1 or 3 pixels from the block's middle
+    return -side.x - 2.0 * side.y;
+}
+
+// Where the gas is bright enough to darken it along words: 1 there, 0 away from it;
+// p from the hole's middle, in its shadow's radii. Alike in singularity.glsl and here.
+float nearGas(vec2 p) {
+    float x = p.x / 2.2, x4 = x * x * x * x;
+    float high = min(0.5 + 1.5 / (1.0 + x4), 2.0 * (4.9 - abs(p.x)));
+    float dark = smoothstep(0.92, 0.85, length(p)) * smoothstep(0.32, 0.45, abs(p.y - 0.17)); // the hole itself
+    return smoothstep(0.0, 0.25, high - abs(p.y + 0.08)) * (1.0 - dark);
+}
+const float SIDE_MAX = 0.5; // as in singularity.glsl
 const float LOOP = 600.0;
 const float TAU = 6.2831853;
 const vec3 BLUE = vec3(0.23, 0.73, 1.0);
@@ -123,15 +160,40 @@ float ink(vec3 shown) {
     return mix(1.0, smoothstep(0.026, 0.19, distance(shown, iBackgroundColor)), dark);
 }
 
+// The text to both sides, 0 to 1, where singularity.glsl has gas bright enough to
+// darken: the gaps between letters filled, softly fading out past the words' ends.
+// What is dimmer than any text counts as none. One pixel's share: see blockMean().
+float beside(vec2 fragCoord, vec2 side) {
+    vec2 res = iResolution.xy;
+    vec2 hole = res * vec2(mix(0.60, 0.66, smoothstep(1.0, 2.2, res.x / res.y)), 0.52); // as in singularity.glsl
+    if (nearGas((fragCoord - hole) / min(res.y * 0.175, res.x * 0.2)) <= 0.0) return 0.0;
+    int n = pixelScale() < 1.5 ? 1 : 2;
+    float middle = fragCoord.x + 0.5 * side.x, wide = 8.0 * float(n + 1);
+    float sum = 0.0;
+    for (int i = -n; i <= n; i++) {
+        float x = 8.0 * float(i) + blockStart(side);
+        vec4 there = texture(iChannel0, vec2(middle + x, fragCoord.y) / res);
+        sum += smoothstep(0.10, 0.32, distance(overBackground(there), iBackgroundColor)) * (1.0 - abs(x) / wide);
+    }
+    return sum / float(n + 1);
+}
+
+// Both in alpha, in 16 steps each.
+float packed(float cover, float side) {
+    return (16.0 * floor(clamp(cover, 0.0, 1.0) * 15.0 + 0.5) + floor(clamp(side / SIDE_MAX, 0.0, 1.0) * 15.0 + 0.5)) / 255.0;
+}
+
 void mainImage(out vec4 fragColor, in vec2 fragCoord) {
+    vec2 to = blockSide(fragCoord);
+    float side = blockMean(beside(fragCoord, to), to);
     vec4 color = texelFetch(iChannel0, ivec2(fragCoord), 0);
     vec3 light = vec3(0.0);
     vec4 c = iCurrentCursor;
     if (iCursorVisible != 0 && min(c.z, c.w) > 0.0) {
-        float fh = c.z > c.w ? c.z * 2.2 : c.w;
+        float fh = c.z > c.w ? c.z * FONT_EM.y / FONT_EM.x : c.w;
         float age = iTime - iTimeCursorChange;
         if (paint(color, fragCoord, c, fh, age)) {
-            fragColor = color;
+            fragColor = vec4(color.rgb, packed(color.a, side));
             return;
         }
         vec4 old = iPreviousCursor;
@@ -155,5 +217,5 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
     }
     vec3 shown = overBackground(color);
     float cover = ink(shown);
-    fragColor = vec4(min(shown * cover + light * (1.0 - cover), 1.0), cover);
+    fragColor = vec4(min(shown * cover + light * (1.0 - cover), 1.0), packed(cover, side));
 }
