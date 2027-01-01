@@ -27,7 +27,7 @@ class PageLook(unittest.TestCase):
         self.assertEqual(look["nvim"]["doc"]["fg"], "#9a86cf")
 
     def test_a_table_of_its_own_has_no_scheme(self):
-        look = shader.page_look(text("aoc"))
+        look = shader.page_look(text("matrix"))
         self.assertTrue(look["colors"])
         self.assertFalse({"scheme", "nvim"} & look.keys())
 

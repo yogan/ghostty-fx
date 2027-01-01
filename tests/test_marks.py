@@ -25,6 +25,8 @@ THEME = "a6e3a1 cdd6f4 89b4fa f9e2af b4befe f38ba8 fab387 94e2d5 cba6f7".split()
 MARKED = "a6e3a7 cdd6fa 89b4f4 f9e2b5 b4bef8".split()
 COVERAGES = (0.45, 0.55, 0.65, 0.75, 0.85, 1.0)  # dimmed text, and soft edges
 FLASHING = {"green", "type"}  # AoC's snow flashes these too, on purpose
+# and in its nvim the greens and golds: strings, types, calls, headings
+FLASHING_CODE = {"aoc": "String Type @string.escape @function.call @markup.heading @markup.heading.2.markdown".split()}
 
 
 def own_colors(name):
@@ -41,7 +43,8 @@ def own_colors(name):
     if scheme.is_file():
         groups = json.loads(scheme.read_text())
         marks.append(groups["Function"]["fg"][1:].lower())
-        words = sorted({*words, *(hl["fg"][1:].lower() for hl in groups.values() if "fg" in hl)} - {*marks})
+        words = sorted({*words, *(hl["fg"][1:].lower() for hl in groups.values() if "fg" in hl)}
+                       - {*marks} - {groups[group]["fg"][1:] for group in FLASHING_CODE.get(name, ())})
     return (words, marks,
             tuple(theme[key] for key in ("surface0", "surface1", "mantle")), theme["base"])
 

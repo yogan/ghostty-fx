@@ -286,6 +286,7 @@ vec4 texel(vec2 p) {
 // options, types) and the cursor flash too. Only the pixel itself is read.
 const float GLINT_MID = 0.45; // a middle-sized flake's, against a big one's
 const vec3 GOLD_REST = vec3(0.06, 0.17, 0.2); // how much dimmer gold rests
+const float GOLD_FLASH = 0.5; // the gold, of #ffff66's, that flashes in full: functions in nvim have a soft one
 const bool GLINT_ON_SNOW = true;
 const float GLINT_SPEED = 260.0; // how fast it runs out from where a flake lands, in pixels of a 1x screen per second
 const float GLINT_BAND = 14.0; // its width, in those pixels
@@ -357,7 +358,7 @@ vec3 litText(vec2 fragCoord, vec4 P, inout vec3 col) {
     if (iCursorVisible != 0 && fragCoord.x >= c.x && fragCoord.x < c.x + c.z
         && fragCoord.y >= c.y - c.w && fragCoord.y < c.y) glint = sqrt(glint);
     col *= 1.0 - GOLD_REST * gold * (1.0 - glint);
-    return (1.0 - col) * max(gold, green) * glint;
+    return (1.0 - col) * max(min(gold / GOLD_FLASH, 1.0), green) * glint;
 }
 
 void mainImage(out vec4 fragColor, in vec2 fragCoord)

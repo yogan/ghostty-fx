@@ -179,9 +179,20 @@ class LookTest(unittest.TestCase):
         (themes / "Gone.tmTheme").symlink_to(self.home / "nowhere")
         self.fx("one")
         self.assertIn("38;2;170;170;240", shown())
+        table = self.config / "shaders/fx/themes/one"
+        table.write_text(table.read_text() + "code mauve 9c9cd6\n")
+        self.fx("theme")
+        self.assertIn("38;2;156;156;214", shown())
         self.fx("off")
         self.assertEqual(shown(), before)
         self.assertEqual([path for path in (self.home / "tmp").iterdir() if path.name.startswith("ghostty-fx-")], [])
+
+    def test_code_in_colors_of_its_own(self):
+        self.assertEqual(looks.parse_code("blue 7ea6ff\ncode blue d0d07e\n"), {"blue": "d0d07e"})
+        self.assertEqual(looks.parse_theme("blue 7ea6ff\ncode blue d0d07e\n")["blue"], "7ea6ff")
+        for line in ("code blue", "code blue gold", "code blue d0d07e\ncode blue d0d07f"):
+            with self.subTest(line), self.assertRaises(ValueError):
+                looks.parse_code(line)
 
     def test_mixed_colors(self):
         swap = looks.swaps(AOC, "2a2b3c base 50 surface0")

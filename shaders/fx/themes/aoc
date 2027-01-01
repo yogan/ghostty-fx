@@ -1,5 +1,6 @@
 # Advent of Code, in the site's colors. A line is a name, as in catppuccin
-# beside this file, and the color it has in this preset.
+# beside this file, and the color it has in this preset. Code in nvim has its
+# own, fewer colors, in aoc.json: written by hand, as no scheme has the site's.
 rosewater e6d5d5
 flamingo d9b8b8
 pink e09acb
@@ -43,3 +44,18 @@ removed_text ff6b6b
 added_text 00cc00
 # selected text, and the selected line in tig
 selection 4a4a72
+# the CPU's and the date's icons in tmux's bar
+cpu a8a055
+date 8888c0
+# code in bat and delta, as in nvim
+code mauve 9c9cd6
+code blue d0d07e
+code yellow 86cf86
+code green 2fb52f
+code pink 99ff99
+code peach cfcfe8
+code maroon cccccc
+code teal 8a8aa8
+code sky 8a8aa8
+code overlay2 8a8aa8
+code overlay0 77779a

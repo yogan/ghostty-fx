@@ -197,7 +197,7 @@ on. How a preset names its font:
 ### Themes
 
 A preset can bring colors of its own, for the whole terminal. So far twenty do:
-Advent of Code, Amber CRT and Matrix in their own, and seventeen in those of a Neovim
+Advent of Code (with nvim highlights of its own), Amber CRT and Matrix in their own, and seventeen in those of a Neovim
 color scheme: Game CRT ([Kanagawa](https://github.com/rebelot/kanagawa.nvim) Dragon),
 Synthwave ([Fluoromachine](https://github.com/maxmx03/fluoromachine.nvim), softened),
 Night Garden ([Rosé Pine](https://github.com/rose-pine/neovim) Moon), Unknown

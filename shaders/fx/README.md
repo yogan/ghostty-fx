@@ -390,6 +390,11 @@ Mono): fish's colors by name, file names in `lsd` and `ls` (`folder`, `link`,
 `program`) and the folder in Pure's `prompt` (`parse_cursive()` in
 `lib/ghostty_fx_look.py`; `CURSIVE` in `tools/scheme.py`).
 
+A line `code NAME COLOR` gives code in `bat` and delta another color than the name
+has elsewhere (`parse_code()`). Advent of Code has such lines: its nvim highlights
+(`themes/aoc.json`) are written by hand in the site's few colors, with functions in a
+soft gold and strings and types in green, which the snow's glint lights up.
+
 **From a real color scheme.** A table alone recolors Catppuccin: the scheme's
 colors, but Catppuccin's idea of what gets which. For full-color presets,
 `themes/<preset>.json` therefore brings an nvim scheme's own highlights, painted

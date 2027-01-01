@@ -859,7 +859,8 @@ def look(name, now, again=False):
     tables = [read_optional(shaders / "themes/catppuccin"), read_optional(config / "fx-colors")]
     stages = "".join(line + read_optional(config / line.partition("= ")[2])
                      for line in now.splitlines() if line.startswith("custom-shader = "))
-    return looks.Look(config, theme, tables, stages, again, preset_scheme(name), looks.parse_cursive(theme_table(name)))
+    return looks.Look(config, theme, tables, stages, again, preset_scheme(name),
+                      looks.parse_cursive(theme_table(name)), looks.parse_code(theme_table(name)))
 
 
 def switch_fonts(before, now, reloaded=lambda: None):

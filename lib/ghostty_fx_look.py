@@ -105,7 +105,7 @@ def parse_theme(text):
     what lies between them is halfway."""
     theme = {}
     for words in lines(text):
-        if words[0] == "cursive":
+        if words[0] in ("cursive", "code"):
             continue
         if len(words) != 2 or not re.fullmatch(r"[0-9a-f]{6}", words[1]) or words[0] in theme:
             raise ValueError(f"not a line of a theme (name, color): {' '.join(words)}")
@@ -119,6 +119,18 @@ def parse_theme(text):
         warning, error = theme.setdefault("warning", theme["yellow"]), theme.setdefault("error", theme["red"])
         theme.setdefault("high", mix(warning, error, 50))
     return theme
+
+
+def parse_code(text):
+    """What bat and delta draw code in where that is not the name's color, from a
+    table's lines "code NAME COLOR": name -> color."""
+    found = {}
+    for words in lines(text):
+        if words[0] == "code":
+            if len(words) != 3 or not re.fullmatch(r"[0-9a-f]{6}", words[2]) or words[1] in found:
+                raise ValueError(f"not a line about code (code NAME COLOR): {' '.join(words)}")
+            found[words[1]] = words[2]
+    return found
 
 
 def parse_cursive(text):
@@ -524,13 +536,13 @@ class Look:
     Without anything to do (the theme is on already, and not again) no program
     is asked."""
 
-    def __init__(self, config, theme, tables, shader="", again=False, scheme="", cursive=()):
+    def __init__(self, config, theme, tables, shader="", again=False, scheme="", cursive=(), code=None):
         self.folder = config / "fx-theme"
         self.state_file = self.folder / "state.json"
         self.state = json.loads(read(self.state_file) or '{"theme": null, "back": {}, "tmux": {}}')
         self.swap = swaps(theme, *tables) if theme else {}
         self.bars = swaps(distinct(theme), *tables) if theme else {}  # tmux's
-        told = json.dumps([theme, self.swap, tables[1], scheme, *([cursive] if cursive else [])]) if theme else ""
+        told = json.dumps([theme, self.swap, tables[1], scheme, *([cursive] if cursive else []), *([code] if code else [])]) if theme else ""
         tag = hashlib.sha256(told.encode()).hexdigest()[:8] if theme else None
         self.scheme, self.timer = scheme, None
         self.busy = self.state["theme"] != tag or bool(again and theme)
@@ -542,8 +554,9 @@ class Look:
         script = self.folder / f"{tag}.fish"
         if theme:
             write(script, fish_script(theme, self.swap, cursive))
+        coded = {words[0]: code[words[1]] for words in lines(tables[0]) if words[1] in (code or {})}
         # they take a moment to start: side by side
-        self.others = [Nvims(self.swap, scheme), Fishes(script if theme else None), Bat(self.swap)]
+        self.others = [Nvims(self.swap, scheme), Fishes(script if theme else None), Bat({**self.swap, **coded})]
         # silent: servers that don't answer now, whose own options stay known for the next switch
         self.servers, self.silent = {}, {}
         for socket in tmux_sockets():
