@@ -1,12 +1,16 @@
 // ghostty-fx: Unknown Pleasures
+// ghostty-fx-font: Monaspace Xenon; 2x 16.5 pt; 1x 21 pt; cask font-monaspace
+// ghostty-fx-theme: themes/unknown-pleasures
+// ghostty-fx-accent: graphite
 // ghostty-fx-config: cursor-color = #b4afa2
 // ghostty-fx-config: cursor-text = #000000
+// ghostty-fx-config: adjust-cell-height = 18%
 // ghostty-fx-cursor: cursor/trace.glsl
-// Power (GPU over effects off; M5 Pro, December 2026; code 6e45137c; see fx/README.md, Battery cost):
-// external 0.28 W; built-in 1.70 W.
+// Power (GPU over effects off; M5 Pro, December 2026; code 5e80ccb7; see fx/README.md, Battery cost):
+// external 0.33 W; built-in 1.63 W.
 // Power (GPU over effects off; M4 Pro, December 2026; see fx/README.md, Battery cost):
 // external not measured; built-in not measured.
-// No accents: text the apps mark looks as any other.
+// No marked text: what the apps mark looks as any other.
 // The plot on the cover of Joy Division's Unknown Pleasures (1979), alive:
 // eighty successive radio pulses of the pulsar CP 1919, stacked, each line
 // hiding the ones behind it, opaque behind the terminal (own shader).
@@ -56,6 +60,16 @@
 // (cursor/trace.glsl).
 // Text never moves and keeps its colors.
 
+// Trims (what was tried to make it cheaper; see /fx-trim).
+// December 2026, M5 Pro, bench with a built-in-sized screen full of comments in
+// Monaspace Xenon, 17.9% of the GPU:
+// - turned down live: looking for text at 10 points instead of 18, so half a
+//   cell to either side instead of a whole one, 16.9%: more black around text
+//   looks better, and is worth that little.
+// - less gain: 14 points, 17.5%.
+// - shows: 6 points, or 10 spread wider: bright bits of line between letters.
+// - no dimming over words at all, 15.4%: comments get hard to read.
+
 // The parts, each on its own (for measuring, as in "unknown-pleasures:PEN=false").
 const bool PEN = true; // the plotter pen drawing the newest line
 const bool SCINTILLATION = true; // the pulses swelling and fading together
@@ -98,8 +112,8 @@ const vec3 INK = vec3(0.50, 0.495, 0.475); // a warm grey, dimmer than the cover
 const vec3 PEN_HOT = vec3(0.62, 0.58, 0.50); // the pen tip, a little warmer and brighter than the lines
 const vec3 PAGE = vec3(0.0);
 const float SEAM = 2.0; // the dark seam around letters, in pixels of a 1x screen
-const float TEXT_DIM = 0.3; // how bright the lines stay over words
-const vec2 TEXT_REACH = vec2(1.0, 0.25); // how far to look for text: cells across, font heights up and down
+const float TEXT_DIM = 0.2; // how bright the lines stay over words
+const vec2 TEXT_REACH = vec2(1.0, 0.42); // how far to look for text: cells across, font heights up and down
 
 // Screen pixels per point: 1 on a 1x monitor, 2 on Retina, so that sizes in
 // pixels (given for 1x) look the same on both. Ghostty does not say; the
@@ -108,11 +122,12 @@ const vec2 TEXT_REACH = vec2(1.0, 0.25); // how far to look for text: cells acro
 // on each display: 29 pixels on a monitor at 22 pt, 45 on Retina at 17 pt (see
 // Font size per display in fx/README.md). Rounded, so a few steps larger or
 // smaller change nothing; 2 while the cursor gives no size.
-const float CURSOR_HEIGHT_1X = 26.4;
+const vec2 FONT_EM = vec2(0.62, 1.245); // a letter's width and line height, in em
+const float CURSOR_HEIGHT_1X = 18.0 * FONT_EM.y;
 float pixelScale() {
     // by the rectangle's shape: wider than tall is an underline (the style
     // switches before the rectangle does, as on nvim's r)
-    float h = iCurrentCursor.z > iCurrentCursor.w ? iCurrentCursor.z * 2.2 : iCurrentCursor.w;
+    float h = iCurrentCursor.z > iCurrentCursor.w ? iCurrentCursor.z * FONT_EM.y / FONT_EM.x : iCurrentCursor.w;
     if (h < 8.0 || h > 300.0) return 2.0;
     return max(1.0, floor(h / CURSOR_HEIGHT_1X + 0.5));
 }
@@ -375,18 +390,20 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord)
                              inkOf(overBackground(texel(fragCoord - vec2(0.0, sd))))));
         col = mix(col, ground, max(near, ink));
         // over words, between their letters too, the lines dim: text a cell
-        // to either side or a quarter row up or down, looked for half a
-        // cell apart (a thin stem can slip between, a word cannot)
+        // to either side or nearly half a row up or down, looked for a quarter
+        // cell apart (between points farther apart thin stems slip through)
         if (TEXT_FADE && near < 0.999) {
             vec4 c = iCurrentCursor;
-            float fh = c.z > c.w ? c.z * 2.2 : c.w;
+            float fh = c.z > c.w ? c.z * FONT_EM.y / FONT_EM.x : c.w;
             if (fh < 8.0 || fh > 300.0) fh = CURSOR_HEIGHT_1X * ps;
-            vec2 step = vec2(fh / 2.2 * TEXT_REACH.x * 0.5, fh * TEXT_REACH.y);
+            vec2 step = vec2(fh / FONT_EM.y * FONT_EM.x * TEXT_REACH.x * 0.25, fh * TEXT_REACH.y);
             float word = 0.0;
-            for (int i = -2; i <= 2; i++) {
-                word = max(word, max(inkOf(overBackground(texel(fragCoord + vec2(float(i) * step.x, step.y)))),
-                                     inkOf(overBackground(texel(fragCoord + vec2(float(i) * step.x, -step.y))))));
-                if (word > 0.999) break;
+            for (int i = 0; i < 18 && word < 0.999; i++) {
+                int n = i / 2; // outward from here: 0, 1, -1, 2, -2 ...
+                float x = float((n + 1) / 2) * (n % 2 == 0 ? -1.0 : 1.0);
+                // one point above and one below, near and far in turns
+                float y = (((n + 1) / 2 + i) % 2 == 0 ? 1.0 : 0.35) * (i % 2 == 0 ? 1.0 : -1.0);
+                word = max(word, inkOf(overBackground(texel(fragCoord + vec2(x, y) * step))));
             }
             col = mix(col, mix(ground, col, TEXT_DIM), word);
         }

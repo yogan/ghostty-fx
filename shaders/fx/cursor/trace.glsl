@@ -18,6 +18,7 @@
 // cursor cell. Runs before Unknown Pleasures, which keeps a dark seam around
 // it as around text. Returns after the one read while the cursor rests.
 
+const float CELL_HEIGHT = 1.18; // adjust-cell-height in the preset's header
 const float GHOST_TIME = 0.4; // seconds what a cursor left takes to fade
 const float GHOST_ALPHA = 0.6; // how solid it starts
 const float EDGE = 0.05; // a block's edges left, in font heights (at least a pixel)
@@ -48,11 +49,13 @@ const float FRESH_W = 0.7; // how much thicker it is there
 // on each display: 29 pixels on a monitor at 22 pt, 45 on Retina at 17 pt (see
 // Font size per display in fx/README.md). Rounded, so a few steps larger or
 // smaller change nothing; 2 while the cursor gives no size.
-const float CURSOR_HEIGHT_1X = 26.4;
+// A letter's width and line height, in em; ghostty-fx puts in the preset's font's.
+const vec2 FONT_EM = vec2(0.6, 1.32);
+const float CURSOR_HEIGHT_1X = 18.0 * FONT_EM.y;
 float pixelScale() {
     // by the rectangle's shape: wider than tall is an underline (the style
     // switches before the rectangle does, as on nvim's r)
-    float h = iCurrentCursor.z > iCurrentCursor.w ? iCurrentCursor.z * 2.2 : iCurrentCursor.w;
+    float h = iCurrentCursor.z > iCurrentCursor.w ? iCurrentCursor.z * FONT_EM.y / FONT_EM.x : iCurrentCursor.w;
     if (h < 8.0 || h > 300.0) return 2.0;
     return max(1.0, floor(h / CURSOR_HEIGHT_1X + 0.5));
 }
@@ -126,7 +129,7 @@ void recolorCursor(inout vec4 color, vec2 fragCoord, float fill) {
     vec3 to = corner.rgb + bg * (1.0 - corner.a);
     if (distance(to, bg) < 0.25) return;
     bool under = c.z > c.w;
-    float fh = under ? c.z * 2.2 : c.w;
+    float fh = under ? c.z * FONT_EM.y / FONT_EM.x : c.w;
     bool block = !under && c.z > 0.3 * fh;
     vec3 from = block ? iCursorText : bg; // what the rest of the pixel is
     vec3 shown = color.rgb + bg * (1.0 - color.a);
@@ -145,7 +148,7 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord)
     if (min(c.z, c.w) <= 0.0) return;
     float t = iTime - iTimeCursorChange;
     // sizes from the font's height, by the rectangle's shape (wider than tall is an underline: the style switches first)
-    float height = c.z > c.w ? c.z * 2.2 : c.w;
+    float height = c.z > c.w ? c.z * FONT_EM.y / FONT_EM.x : c.w;
     bool block = c.z <= c.w && c.z > 0.3 * height;
     bool underline = c.z > c.w;
     bool bar = !block && !underline;
@@ -153,7 +156,7 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord)
     vec2 pc = p.xy + vec2(p.z, -p.w) * 0.5;
     vec2 move = cc - pc;
     bool moved = min(p.z, p.w) > 0.0 && length(move) >= 0.5 && t >= 0.0;
-    float width = c.z < 0.3 * height || underline ? height / 2.2 : c.z; // a bar or an underline
+    float width = c.z < 0.3 * height || underline ? height * FONT_EM.x / FONT_EM.y : c.z; // a bar or an underline
     // an underline is drawn in by the pen; a bar glides along the row (the
     // one Ghostty drew hidden meanwhile); a block shows at once
     float fill = 1.0;
@@ -200,7 +203,7 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord)
 
     float pen = 0.0;
     float warm = 0.0; // how much of the pen's glow or afterglow, in HOT
-    float row = floor(height * 1.08 + 0.5);
+    float row = floor(height * CELL_HEIGHT + 0.5);
     float rows = floor(abs(move.y) / row + 0.5);
     if ((rows >= 2.0 || abs(move.x) > FAR_CELLS * width) && t < TRACE_LIFE) {
         // the pen's trace from the old cell to the new one
