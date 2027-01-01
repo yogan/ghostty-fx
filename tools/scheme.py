@@ -40,6 +40,27 @@ FITS = {"crt-game": ("MotherSlabFX.ttf", 1.45, 1.2)}
 # What the shell draws in italics too, where the font's are a hand of its own
 # (parse_cursive() in lib/ghostty_fx_look.py)
 CURSIVE = {"aurora": "comment autosuggestion keyword command folder link prompt"}
+# lsd's folders, a darker blue in every preset where the scene allows one, and its file sizes
+# (up to KB, MB, from GB on): three tones of the scene, easy to tell apart,
+# that age and folders do not have. Acid shows no blue, but what is brighter stands out
+LISTS = {"aoc": {"small": "00cc00", "medium": "ffd24d", "large": "ff6b6b"},
+         "clawd": {"small": "9ece6a", "medium": "e0af68", "large": "ff9e64"},
+         "singularity": {"folder": "7c9fd6", "small": "9a8f88", "medium": "e0a566", "large": "ff7a4a"},
+         "unknown-pleasures": {"small": "8a9a7b", "medium": "a292a3", "large": "c4746e"},
+         "rain": {"small": "6a9589", "medium": "938aa9", "large": "d27e99"},
+         "aurora": {"small": "6cc85e", "medium": "c792ea", "large": "ff5874"},
+         "abyss": {"small": "5f9ea0", "medium": "a093c7", "large": "e27878"},
+         "night-garden": {"folder": "7099dc", "small": "7fb08a", "medium": "c4a7e7", "large": "eb6f92"},
+         "crt-color": {"folder": "8fb2e6", "small": "5fb48a", "medium": "d8b25f", "large": "e37170"},
+         "watcher": {"small": "7d8593", "medium": "f1a05e", "large": "ff6e5e"},
+         "crt-game": {"folder": "3f5580", "small": "53544a", "medium": "8a7350", "large": "8a4040"},
+         "bloom": {"folder": "6c9bf2", "small": "7d7599", "medium": "d27fd8", "large": "ff8f7a"},
+         "synthwave": {"folder": "6a9bf0", "small": "a65fd0", "medium": "fc199a", "large": "ff8b39"},
+         "tetromino": {"small": "be95ff", "medium": "ff7eb6", "large": "ff9d5c"},
+         "demo": {"folder": "6f9ccc", "small": "8ec07c", "medium": "d3869b", "large": "fb4934"},
+         "vhs": {"folder": "4a84ea", "small": "29d398", "medium": "fad070", "large": "ff8a4a"},
+         "thermal": {"small": "70747a", "medium": "b0b4b8", "large": "f2f4f8"},
+         "acid": {"folder": "a8ccff", "small": "ae81ff", "medium": "fd971f", "large": "ff5a8c"}}
 # In tmux's bar, what is not as parse_theme() in lib/ghostty_fx_look.py has it: name -> color
 # of the theme. Acid's green is marked text's, and Game CRT's too dim to stand out and its
 # yellow too bright; Thermal Camera shows brightness alone, so what is urgent is hot
@@ -483,6 +504,7 @@ def main():
         f"# {scheme} ({where}, see {preset}-license.txt), as\n# tools/scheme.py took it: written by that, with {preset}.json for nvim."
         + (" The preset\n# brightens what it shows, so the colors here are darker than they look." if preset in FITS else "")
         + "\n" + "".join(f"{name} {({**colors, **bar})[name]}\n" for name in order if name in colors or name in bar)
+        + "".join(f"list {name} {color}\n" for name, color in LISTS.get(preset, {}).items())
         + (f"cursive {CURSIVE[preset]}\n" if preset in CURSIVE else ""))
     print("For the preset's MARKERS table, and what each imitates:")
     for name, color in (("marked", colors["marked"]), ("functions", function), ("a plain function", plain), ("peach", colors["peach"])):

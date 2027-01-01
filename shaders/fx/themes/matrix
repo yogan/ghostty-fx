@@ -54,3 +54,6 @@ menu_text 36ff92
 # numbers that near their limit: warmer and brighter, as there is no red
 warning 9dcd36
 error c0fb41
+list small 1f9a5a
+list medium 7fd83a
+list large e0ff50

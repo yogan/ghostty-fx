@@ -53,3 +53,6 @@ menu_text ffb52e
 # numbers that near their limit: brighter, as there is no red
 warning f0a82a
 error ffb52e
+list small 9a6a14
+list medium d08f20
+list large ffb52e

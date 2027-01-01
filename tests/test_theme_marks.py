@@ -47,7 +47,7 @@ class ThemeMarksTest(unittest.TestCase):
 
     def test_other_colors_are_not_marked(self):
         for preset, theme in THEMES.items():
-            colors = {color for color in theme.values() if color != theme["marked"]} | set(OTHERS.get(preset, ()))
+            colors = {color for color in theme.values() if color != theme["marked"]} | {*OTHERS.get(preset, ()), *shader.listed_colors(preset)}
             pairs = [(color, theme[panel]) for color in sorted(colors) for panel in PANELS]
             for coverage in (0.5, 0.75, 1.0):
                 found = self.tagged(preset, pairs, coverage)

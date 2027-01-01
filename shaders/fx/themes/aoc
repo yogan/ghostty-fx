@@ -59,3 +59,6 @@ code teal 8a8aa8
 code sky 8a8aa8
 code overlay2 8a8aa8
 code overlay0 77779a
+list small 00cc00
+list medium ffd24d
+list large ff6b6b

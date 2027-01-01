@@ -83,8 +83,9 @@ def scene(colors, panels, back=GLASS):
     return b"".join(lines), strokes, values
 
 
-def changed(name, scene, cell):
-    """The share of the strokes' pixels that ACCENTS changes visibly."""
+def changed(name, scene, cell, rows=1):
+    """The share of the strokes' pixels that ACCENTS changes visibly, in each of so
+    many rows (a color each)."""
     pixels, strokes, values = scene
     size = values["iResolution"][:2]
     cursor = dict.fromkeys(("iCurrentCursor", "iPreviousCursor"), (-99, -99, *cell))
@@ -97,14 +98,23 @@ def changed(name, scene, cell):
                  for args in ((), (shader.with_shared(paths[-1].read_text(), off), off)))
     ctx.release()
     at = [4 * (y * size[0] + x) for x, y in strokes]
-    return sum(max(abs(on[i + c] - plain[i + c]) for c in range(3)) > 8 for i in at) / len(at)
+    shown = [max(abs(on[i + c] - plain[i + c]) for c in range(3)) > 8 for i in at]
+    each = len(at) // rows
+    return [sum(shown[row * each:(row + 1) * each]) / each for row in range(rows)]
 
 
 def shares(name, cell):
-    """How much of its marked and of its ordinary text ACCENTS changes."""
+    """How much of its marked and of its ordinary text ACCENTS changes, and of
+    the one of lsd's colors that it changes most, each in two
+    places: what moves behind (Matrix's letters) changes some of any color in one."""
     words, marks, panels, back = own_colors(name)
     ordinary, marked = scene(words, (None, *panels), back), scene(marks, (None, panels[0]), back)
-    return changed(name, marked, cell), changed(name, ordinary, cell)
+    listed = shader.listed_colors(name)
+    if name == "aoc":  # its snow flashes greens, as FLASHING says
+        listed = [color for color in listed if color[2:4] <= max(color[:2], color[4:])]
+    here, there = (changed(name, scene(colors, (None,), back), cell, len(listed)) if listed else [0]
+                   for colors in (listed, listed[::-1]))
+    return (*changed(name, marked, cell), *changed(name, ordinary, cell), max(map(min, here, there[::-1])))
 
 
 @unittest.skipIf(moderngl is None, "needs moderngl: uv run --with moderngl python3 -m unittest ...")
@@ -119,9 +129,10 @@ class MarkedTextTest(unittest.TestCase):
                     for name in with_marks() for cell in ((13, 29), (20, 45))]  # a monitor's, Retina's
             for name, cell, job in jobs:
                 with self.subTest(preset=name, cell=cell):
-                    marked, ordinary = job.result()
+                    marked, ordinary, listed = job.result()
                     self.assertGreater(marked, 0.1, "marked text does not show")
                     self.assertLess(ordinary, 0.01, "takes ordinary text for marked: see isMimic in cursor/raindrops.glsl")
+                    self.assertLess(listed, 0.05, "takes a dimmed color in lsd's lists for marked: see like_marked() in lib/ghostty_fx_look.py")
 
 
 if __name__ == "__main__":

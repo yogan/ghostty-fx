@@ -109,7 +109,7 @@ def parse_theme(text):
     between a panel and a selection, its text the normal one."""
     theme = {}
     for words in lines(text):
-        if words[0] in ("cursive", "code"):
+        if words[0] in ("cursive", "code", "list"):
             continue
         if len(words) != 2 or not re.fullmatch(r"[0-9a-f]{6}", words[1]) or words[0] in theme:
             raise ValueError(f"not a line of a theme (name, color): {' '.join(words)}")
@@ -141,6 +141,98 @@ def parse_code(text):
     return found
 
 
+LISTED = ("folder", "small", "medium", "large")
+
+
+def parse_list(text):
+    """The colors of lsd's folders and of its file sizes, where they are not the
+    names' (blue; green, yellow and peach), from a table's lines "list NAME COLOR"."""
+    found = {}
+    for words in lines(text):
+        if words[0] == "list":
+            if len(words) != 3 or words[1] not in LISTED or not re.fullmatch(r"[0-9a-f]{6}", words[2]) or words[1] in found:
+                raise ValueError(f"not a line about lists (list {'|'.join(LISTED)} COLOR): {' '.join(words)}")
+            found[words[1]] = words[2]
+    return found
+
+
+# In lsd's lists the names are brightest, then size and age; permissions, owner, group
+# and git matter less. How bright each may be, as a share of the dimmer of a folder's
+# and a plain file's name: more a big file and what git has to say, least what says
+# nothing (no permission, nothing for git).
+DIM = {"": 0.38, "size": 0.55, "size small": 0.42, "size medium": 0.64, "size large": 0.9, "date hour-old": 0.75, "date day-old": 0.62, "date older": 0.5,
+       "user": 0.38, "group": 0.32, "permission no-access": 0.28, "git-status": 0.7,
+       "git-status default": 0.28, "git-status unmodified": 0.28, "git-status ignored": 0.28}
+# A size's three colors (up to KB, MB, and from GB on) are the preset's own, told
+# apart at a glance, in tones the other columns leave free.
+SIZES = ("small", "medium", "large")
+# Age is one color, stronger the more recent: how gray each step is, in percent. lsd
+# has these three, and says "an hour ago" on both sides of the first.
+AGES = {"hour-old": 0, "day-old": 45, "older": 90}
+VIVID = 70  # how far apart the newest one's red, green and blue are, at least, if the theme has such a color
+NEAR = 8  # how far off marked text's line from the background, in steps of 255
+
+
+def marks(theme, scheme):
+    """The colors of marked text: the theme's, and that of functions in nvim."""
+    function = json.loads(scheme or "{}").get("Function", {}).get("fg", "")[1:]
+    return [color for color in (theme.get("marked"), function) if color]
+
+
+def like_marked(color, marked, ground):
+    """Whether it is marked text's color blended with the background, as in the soft
+    edges of its letters: an effect would light it up."""
+    ground, marked, at = ([int(c[i:i + 2], 16) for i in (0, 2, 4)] for c in (ground, marked, color))
+    line, off = ([c - g for c, g in zip(end, ground)] for end in (marked, at))
+    share = sum(a * b for a, b in zip(line, off)) / sum(a * a for a in line)
+    # at half coverage, the least an effect takes: a letter's own edges come closer to the line
+    return share > 0.3 and sum((a - share * b) ** 2 for a, b in zip(off, line)) ** 0.5 / share / 2 < NEAR
+
+
+def colorful(color):
+    channels = [int(color[i:i + 2], 16) for i in (0, 2, 4)]
+    return max(channels) - min(channels)
+
+
+def in_list(section, key, color, theme, names):
+    """A color of one of lsd's columns, by these rules. names: how bright those are."""
+    if section in ("size", "date"):
+        seen = names * (DIM[f"date {key}"] - 0.02 if key in AGES else DIM["size small"] - 0.02)
+        color = lit(color, seen)
+    return dimmed(color, theme["base"], names * DIM.get(f"{section} {key}", DIM.get(section, DIM[""])))
+
+
+def listing(text, theme, listed, marked=()):
+    """lsd's color file, in the look's colors, by these rules. marked: what none may look like."""
+    names = min(luminance(listed.get("folder", theme["blue"])), luminance(theme["text"]))
+    section, out, owner = "", [], re.search(r"""^user: *["']?#([0-9a-fA-F]{6})""", text, re.M)
+    looks_marked = lambda color: any(like_marked(color, mark, theme["base"]) for mark in marked)
+    step = lambda color, key: in_list("date", key, mix(color, theme["subtext0"], AGES[key]), theme, names)
+    # age's color: the more colorful of the two recent ones, or one of the theme's where
+    # they are pale, if none of its steps looks marked
+    ages = sorted(re.findall(r"""^ +(?:hour|day)-old: *["']?#([0-9a-fA-F]{6})""", text, re.M), key=colorful, reverse=True)
+    ages += [theme[name] for name in ("peach", "yellow", "pink", "mauve", "green", "teal") if ages and name in theme]
+    fit = [color for color in ages if not any(looks_marked(step(color, key)) for key in AGES)] or ages
+    vivid = lambda color: colorful(step(color, "hour-old"))
+    age = next((color for color in fit if vivid(color) >= VIVID), max(fit, key=vivid, default=None))
+    for line in text.split("\n"):
+        if found := re.fullmatch(r"""( *)([\w-]+):(?: *["']?#([0-9a-fA-F]{6})["']?)? *""", line):
+            indent, key, color = found.groups()
+            section = section if indent else key
+            if color:
+                if section == "size" and key in SIZES:
+                    color = listed.get(key, color)
+                if section in ("user", "group"):  # they belong together: one tint, little of it
+                    color = mix(theme["subtext0"], owner[1] if owner else color, 30)
+                elif section == "date" and key in AGES:
+                    color = mix(age or color, theme["subtext0"], AGES[key])
+                # the grayer, the less like marked text
+                tries = [in_list(section, key, mix(color, theme["subtext0"], gray), theme, names) for gray in range(0, 101, 10)]
+                line = f'{indent}{key}: "#{next((new for new in tries if not looks_marked(new)), tries[-1])}"'
+        out.append(line)
+    return "\n".join(out)
+
+
 def parse_cursive(text):
     """What the shell draws in italics, from a table's line "cursive NAME...": for
     fonts whose italics are a hand of their own."""
@@ -162,10 +254,35 @@ def luminance(color):
     return sum(k * (c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4) for k, c in ((0.2126, r), (0.7152, g), (0.0722, b)))
 
 
+def lit(color, least):
+    """A color as much brighter as it takes: itself up to its full strength, and
+    only then toward white, which washes it out."""
+    channels = [int(color[i:i + 2], 16) for i in (0, 2, 4)]
+    full = "".join(f"{round(value * 255 / max(*channels, 1)):02x}" for value in channels)
+    steps = [(a, b, percent) for a, b in ((color, full), (full, "ffffff")) for percent in range(101)]
+    return next((new for step in steps if luminance(new := mix(*step)) >= least), "ffffff")
+
+
+def dimmed(color, ground, limit):
+    """A color as far toward the ground as it takes to be no brighter than that."""
+    return next(toned for percent in range(101) if luminance(toned := mix(color, ground, percent)) <= limit or percent == 100)
+
+
 def quiet(color, panel):
     """A color as far toward the panel as it takes to be no brighter than QUIET.
     Never quite the color itself: a config read again is told by its colors."""
     return next(toned for percent in range(5, 101) if luminance(toned := mix(color, panel, percent)) <= QUIET or percent == 100)
+
+
+def normal(table):
+    """The normal look's own colors as a theme, without marked text: the first
+    of each name, as Catppuccin Mocha is before Macchiato."""
+    theme = {}
+    for words in lines(table):
+        if len(words) == 2:
+            theme.setdefault(words[1], words[0])
+    theme.pop("marked", None)
+    return theme
 
 
 def swaps(theme, *sources):
@@ -421,7 +538,7 @@ def nvim_script(swap, scheme):
 
 # ---------- fish ----------
 
-def fish_script(theme, swap, cursive=()):
+def fish_script(theme, swap, cursive=(), listed=None):
     """For one shell, to be sourced there: the colors of its command line, and
     in the variables other programs take theirs from."""
     colors = []
@@ -437,8 +554,10 @@ def fish_script(theme, swap, cursive=()):
     # after the 0 that vivid starts each with, as that ends italics
     slanted = files and ("\n    set -q LS_COLORS; and __ghostty_fx_set LS_COLORS (string replace -ar -- "
                          f"'(^|:)({files})=(0;)?(3;)?' '$1$2=${{3}}3;' $LS_COLORS)")
-    hexes = " ".join(f"'#{old}' '#{new}'" for old, new in swap.items())
     decimal = lambda color: ";".join(str(int(color[i:i + 2], 16)) for i in (0, 2, 4))
+    folders = listed and "folder" in listed and ("\n    set -q LS_COLORS; and __ghostty_fx_set LS_COLORS (string replace -r -- "
+                                                 f"'(^|:)di=[^:]*' '${{1}}di=0;38;2;{decimal(listed['folder'])}' $LS_COLORS)")
+    hexes = " ".join(f"'#{old}' '#{new}'" for old, new in swap.items())
     decimals = " ".join(f"'2;{decimal(old)}' '2;{decimal(new)}'" for old, new in swap.items())
     return f"""# Written by ghostty-fx. For the shell at hand: source {{this file}} [off]
 if test "$argv[1]" = off
@@ -468,7 +587,7 @@ else
 {chr(10).join(colors)}
     set -q FZF_DEFAULT_OPTS; and __ghostty_fx_swap FZF_DEFAULT_OPTS {hexes}
     set -q FZF_DEFAULT_OPTS; and __ghostty_fx_set FZF_DEFAULT_OPTS "$FZF_DEFAULT_OPTS{menu_options(theme)}"
-    set -q LS_COLORS; and __ghostty_fx_swap LS_COLORS {decimals}{slanted}
+    set -q LS_COLORS; and __ghostty_fx_swap LS_COLORS {decimals}{folders or ""}{slanted}
     functions -e __ghostty_fx_set __ghostty_fx_swap
 end
 """
@@ -564,7 +683,7 @@ class Look:
     Without anything to do (the theme is on already, and not again) no program
     is asked."""
 
-    def __init__(self, config, theme, tables, shader="", again=False, scheme="", cursive=(), code=None):
+    def __init__(self, config, theme, tables, shader="", again=False, scheme="", cursive=(), code=None, listed=None):
         if theme:
             theme = {"selection": theme["surface1"], "menu": theme["surface1"], "menu_text": theme["text"], **theme}  # one pushed before themes had them
         self.folder = config / "fx-theme"
@@ -572,11 +691,12 @@ class Look:
         self.state = json.loads(read(self.state_file) or '{"theme": null, "back": {}, "tmux": {}}')
         self.swap = swaps(theme, *tables) if theme else {}
         self.bars = swaps(distinct(theme), *tables) if theme else {}  # tmux's
-        fish = fish_script(theme, self.swap, cursive) if theme else ""
+        fish = fish_script(theme, self.swap, cursive, listed) if theme else ""
         # with the script, so that open shells follow when only that is another
-        told = json.dumps([fish, theme, self.swap, tables[1], scheme, *([cursive] if cursive else []), *([code] if code else [])]) if theme else ""
+        told = json.dumps([fish, theme, self.swap, tables[1], scheme, *([cursive] if cursive else []), *([code] if code else []), *([listed] if listed else [])]) if theme else ""
         tag = hashlib.sha256(told.encode()).hexdigest()[:8] if theme else None
-        self.scheme, self.timer = scheme, None
+        self.scheme, self.timer, self.theme, self.listed = scheme, None, theme, listed if theme and listed else {}
+        self.normal = normal(tables[0])
         self.busy = self.state["theme"] != tag or bool(again and theme)
         if not self.busy:
             return
@@ -622,7 +742,8 @@ class Look:
     def copies(self, wanted):
         """What to write, by file. An app may have saved settings in its copy
         since (hunk, opencode): the lines it changed go into the file the copy
-        is from, unless that has changed too."""
+        is from, unless that has changed too. lsd saves nothing, and its copy is
+        dimmed in every look."""
         before = json.loads(read(self.folder / "colors.json") or "{}")
         written, self.marks, found = self.state.get("files", {}), {}, {}
         mark = lambda text: hashlib.sha256(text.encode()).hexdigest()[:16]
@@ -631,10 +752,12 @@ class Look:
             if text is None:
                 continue
             was = written.get(str(to))
-            if kind == "file" and was and there is not None and mark(there) != was[1] and mark(text) == was[0]:
+            if kind == "file" and "lsd" not in to.parts and was and there is not None and mark(there) != was[1] and mark(text) == was[0]:
                 text = merged(text, copy(kind, text, before, words), there)
                 write(source.resolve(), text)  # not a link to it
             found[to] = copy(kind, text, self.swap, words)
+            if "lsd" in to.parts:  # in the normal look too
+                found[to] = listing(found[to], self.theme or self.normal, self.listed, marks(self.theme or {}, self.scheme))
             self.marks[str(to)] = [mark(text), mark(found[to])]
         return found
 

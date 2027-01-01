@@ -269,7 +269,8 @@ Colors your configs have beside Catppuccin's go into
 names: `435d95 surface2`, or `2a2b3c base 70 surface0` for 70% of the way from
 one to the other. For an app that reads colors from a file at each start, a line
 there has `ghostty-fx` write a copy in the look's colors:
-`file ~/.config/lsd/colors.catppuccin.yaml ~/.config/lsd/colors.yaml`.
+`file ~/.config/lsd/colors.catppuccin.yaml ~/.config/lsd/colors.yaml`. The copy for
+`lsd` is dimmed beside the names of files and folders, without an effect too.
 
 - A word after the two files becomes the next one in a look. That is for apps with
   a theme that takes the terminal's colors:

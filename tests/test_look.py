@@ -4,6 +4,7 @@ the user's programs are out of reach."""
 
 import json
 import os
+import re
 import runpy
 import shutil
 import subprocess
@@ -26,6 +27,16 @@ OTHER = {name: f"10{i:02x}{255 - i:02x}" for i, name in enumerate(AOC)}
 fish = unittest.skipUnless(looks.program("fish"), "needs fish")
 tmux = unittest.skipUnless(looks.program("tmux"), "needs tmux")
 bat = unittest.skipUnless(looks.program("bat"), "needs bat")
+
+
+def apart(one, other):
+    """How different two colors look (distance in CIELAB): 10 shows side by side, 20 at a glance."""
+    def lab(color):
+        r, g, b = (c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4 for c in (int(color[i:i + 2], 16) / 255 for i in (0, 2, 4)))
+        x, y, z = ((t ** (1 / 3) if t > 0.008856 else 7.787 * t + 16 / 116) for t in (
+            (0.4124 * r + 0.3576 * g + 0.1805 * b) / 0.9505, 0.2126 * r + 0.7152 * g + 0.0722 * b, (0.0193 * r + 0.1192 * g + 0.9505 * b) / 1.089))
+        return 116 * y - 16, 500 * (x - y), 200 * (y - z)
+    return sum((a - b) ** 2 for a, b in zip(lab(one), lab(other))) ** 0.5
 
 
 class LookTest(unittest.TestCase):
@@ -395,6 +406,78 @@ class LookTest(unittest.TestCase):
                          [f"ffff66 --color=fg:#cccccc{looks.menu_options(AOC)} di=0;38;2;126;166;255:x=1", "123456 --color=fg:#cdd6f4 di=0;38;2;138;173;244:x=1"])
         self.fx("off")
         self.assertEqual(shell("echo $ghostty_fx_colors")[0], "")
+
+    @fish
+    def test_lists(self):
+        (self.home / ".config/fish").mkdir()
+        listed = looks.parse_list("text ffffff\nlist folder 010203\nlist small 040506\n")
+        self.assertRaises(ValueError, looks.parse_list, "list huge 010203")
+        script = self.home / "listed.fish"
+        script.write_text(looks.fish_script(AOC, {"8aadf4": "aaaaaa"}, ["folder"], listed))
+        say = "echo $LS_COLORS"
+        out = subprocess.run([looks.program("fish"), "-c", f"set -gx LS_COLORS 'no=0:di=0;38;2;138;173;244:ex=1'; source {script}; {say}; source {script} off; {say}"],
+                             capture_output=True, text=True, check=True).stdout.split()
+        self.assertEqual(out, ["no=0:di=0;3;38;2;1;2;3:ex=1", "no=0:di=0;38;2;138;173;244:ex=1"])
+
+    def test_names_are_brightest_in_lists(self):
+        table = "\n".join(line for line in """user: "#{mauve}"
+group: "#{yellow}"
+date:
+  hour-old: "#{teal}"
+  day-old: "#{sky}"
+  older: "#{sapphire}"
+permission:
+  read: "#{green}"
+  no-access: "#{subtext0}"
+size:
+  small: "#{green}"
+  medium: "#{yellow}"
+  large: "#{peach}"
+git-status:
+  default: "#{text}"
+  modified: "#{yellow}\"""".split("\n"))
+        for path in (ROOT / "shaders/fx/themes").iterdir():
+            if path.suffix or path.name == "catppuccin" or not path.is_file():
+                continue
+            theme, listed = looks.parse_theme(path.read_text()), looks.parse_list(path.read_text())
+            out = looks.listing(table.format(**theme), theme, listed)
+            names = min(looks.luminance(listed.get("folder", theme["blue"])), looks.luminance(theme["text"]))
+            light = {line.split(":")[0].strip(): looks.luminance(line.split("#")[1][:6]) / names for line in out.split("\n") if "#" in line}
+            self.assertLessEqual(max(light.values()), 0.9, path.name)
+            self.assertLessEqual(light["default"], 0.35, path.name)
+            self.assertEqual(len(light), 12)
+            self.assertLess(light["older"], light["day-old"], path.name)
+            self.assertLess(light["small"], light["large"], path.name)
+            sizes = [re.search(f'{key}: "#(.{{6}})', out)[1] for key in ("small", "medium", "large")]
+            least = {"crt-amber": 9, "thermal": 8, "crt-game": 11}.get(path.name, 20)  # these show strength, or brighten what is dim
+            self.assertGreaterEqual(min(apart(*sizes[:2]), apart(*sizes[1:])), least, f"{path.name}: sizes look alike, {sizes}")
+            self.assertLess(light["day-old"], light["hour-old"], path.name)
+            self.assertLess(max(light[name] for name in ("user", "group", "read", "no-access", "default")), min(light["small"], light["older"]), path.name)
+        small = lambda color, **listed: looks.listing(f'size:\n  small: "#{color}"', AOC, listed)
+        self.assertEqual(small("a6e3a1", small="cc66cc"), small("cc66cc"))  # the theme's own line counts
+        self.assertNotEqual(small("a6e3a1"), small("cc66cc"))
+
+    def test_lists_with_a_preset_on_and_off(self):
+        source, to = self.home / "lsd/normal.yaml", self.home / "lsd/colors.yaml"
+        source.parent.mkdir()
+        source.write_text('git-status:\n  default: "#cdd6f4"\n  modified: "#f9e2af"\n')
+        (self.config / "fx-colors").write_text(f"file {source} {to}\n")
+        said = []
+        for look in ("one", "off"):
+            self.fx(look)
+            said.append([looks.luminance(color[:6]) for color in to.read_text().split("#")[1:]])
+            self.assertLess(said[-1][0], said[-1][1])
+            self.assertLess(said[-1][1], 0.5)
+            to.write_text(to.read_text() + "# edited\n")
+        self.assertNotEqual(*said)
+        self.assertNotIn("edited", source.read_text())
+
+    def test_lists_without_a_preset(self):
+        theme = looks.normal("# x\nf38ba8 red\n1e1e2e base\n89b4fa blue\ncdd6f4 text\na6adc8 subtext0\ncdd6fa marked\ned8796 red\n2a2b3c base 50 text\n")
+        self.assertEqual(theme["red"], "f38ba8")
+        self.assertNotIn("marked", theme)
+        out = looks.listing('git-status:\n  default: "#cdd6f4"\n', theme, {})
+        self.assertLess(looks.luminance(out.split("#")[1][:6]), 0.36 * looks.luminance("89b4fa"))
 
     @fish
     def test_the_selection_in_menus(self):

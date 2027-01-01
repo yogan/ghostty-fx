@@ -390,6 +390,12 @@ Mono): fish's colors by name, file names in `lsd` and `ls` (`folder`, `link`,
 `program`) and the folder in Pure's `prompt` (`parse_cursive()` in
 `lib/ghostty_fx_look.py`; `CURSIVE` in `tools/scheme.py`).
 
+A line `list NAME COLOR` gives `lsd`'s folders (`folder`) or its file sizes (`small`
+up to KB, `medium` for MB, `large` from GB on) a color of their own (folders are a darker blue wherever
+the scene allows one, as the user is used to; `parse_list()`; `LISTS` in `tools/scheme.py`).
+In every look names are the brightest in `lsd`'s lists: size and date come after
+them, then permissions, owner and group (one quiet tint) and git, each dimmed to a share of them. Age is one color, stronger the more recent (`AGES`). Size has three colors, told apart at a glance, in tones of the scene that age and folders do not use; where a scene shows one color only (Amber, Thermal), three strengths (`DIM` and `listing()`).
+
 A line `code NAME COLOR` gives code in `bat` and delta another color than the name
 has elsewhere (`parse_code()`). Advent of Code has such lines: its nvim highlights
 (`themes/aoc.json`) are written by hand in the site's few colors, with functions in a

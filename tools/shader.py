@@ -214,6 +214,23 @@ def preset_theme(source, read=lambda path: path.read_text()):
     return switcher()["looks"].parse_theme(read(SHADERS / "fx" / line[1].strip())) if line else None
 
 
+def listed_colors(preset):
+    """What lsd's lists have in a preset: its folders, and any color of its theme
+    as dimmed as each column has it."""
+    table = SHADERS / "fx/themes" / preset
+    if not table.is_file():
+        return []
+    looks, scheme = switcher()["looks"], table.with_suffix(".json")
+    theme, listed = looks.parse_theme(table.read_text()), looks.parse_list(table.read_text())
+    names = "text subtext1 subtext0 overlay2 overlay1 overlay0 blue lavender sapphire sky teal green yellow peach maroon red mauve pink flamingo rosewater".split()
+    tables = [f"{section or 'user'}:\n  {key or 'other'}: \"#{theme[name]}\"" for column in looks.DIM
+              for section, _, key in [column.partition(" ")] for name in names]
+    tables += [f'size:\n  {key}: "#{theme["green"]}"' for key in ("small", "medium", "large")]
+    marked = looks.marks(theme, scheme.read_text() if scheme.is_file() else "")
+    found = [looks.listing(text, theme, listed, marked).partition("#")[2][:6] for text in tables]
+    return sorted({*found, *([listed["folder"]] if "folder" in listed else [])})
+
+
 # What nvim colors on the FX page, by the highlight groups treesitter gives it
 NVIM_ROLES = {
     "text": "@variable", "comment": "@comment", "doc": "@string.documentation", "string": "@string",
