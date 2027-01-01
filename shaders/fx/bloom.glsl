@@ -4,8 +4,8 @@
 // ghostty-fx-accent: purple
 // ghostty-fx-config: adjust-cell-height = 7%
 // ghostty-fx-cursor: cursor/teleport.glsl
-// Power (GPU over effects off; M5 Pro, December 2026; code 66769b5d; see fx/README.md, Battery cost):
-// external 0.54 W; built-in 2.79 W.
+// Power (GPU over effects off; M5 Pro, January 2027; code 346b93ce; see fx/README.md, Battery cost):
+// external 0.55 W; built-in 2.92 W.
 // Power (GPU over effects off; M4 Pro, December 2026; see fx/README.md, Battery cost):
 // external 0.20 W; built-in 3.26 W.
 // source: https://gist.github.com/qwerasd205/c3da6c610c8ffe17d6d2d3cc7068f17f

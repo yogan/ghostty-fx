@@ -1,0 +1,160 @@
+{
+ "date": "2027-01-01",
+ "machine": "M5 Pro",
+ "battery_wh": null,
+ "source": "ac",
+ "display": "builtin",
+ "paired": {
+  "run": "/Users/yogan/src/ghostty-fx/tools/paired-runs/builtin/20270101T125722Z-_6tpxd9c/comparison.json",
+  "baseline": "125fef33e018cbd34318233fe2f5d0016cd886d8"
+ },
+ "scene": "150x36",
+ "revision": "e55bc03387c6f1ce9ba33aa7af0986232a3679d7",
+ "rounds": {
+  "aoc": [
+   {
+    "gpu": 1642.0,
+    "cpu": 977.0,
+    "mac": 12689.0,
+    "active": 69.745,
+    "clock": 553.5,
+    "cycles": 386.0
+   },
+   {
+    "gpu": 1636.0,
+    "cpu": 965.5,
+    "mac": 13571.0,
+    "active": 71.05000000000001,
+    "clock": 542.0,
+    "cycles": 385.1
+   },
+   {
+    "gpu": 1589.0,
+    "cpu": 1033.0,
+    "mac": 13488.0,
+    "active": 71.675,
+    "clock": 524.0,
+    "cycles": 375.6
+   }
+  ],
+  "bloom": [
+   {
+    "gpu": 3810.0,
+    "cpu": 988.0,
+    "mac": 12689.0,
+    "active": 76.17,
+    "clock": 786.0,
+    "cycles": 598.7
+   },
+   {
+    "gpu": 3818.5,
+    "cpu": 937.5,
+    "mac": 12640.0,
+    "active": 75.37,
+    "clock": 784.0,
+    "cycles": 590.9
+   },
+   {
+    "gpu": 3829.0,
+    "cpu": 936.5,
+    "mac": 13488.0,
+    "active": 74.065,
+    "clock": 780.0,
+    "cycles": 577.7
+   }
+  ],
+  "off": [
+   {
+    "gpu": 895.0,
+    "cpu": 1006.0,
+    "mac": 11588.0,
+    "active": 66.85,
+    "clock": 377.5,
+    "cycles": 252.4
+   },
+   {
+    "gpu": 905.0,
+    "cpu": 1012.0,
+    "mac": 12640.0,
+    "active": 65.76,
+    "clock": 379.5,
+    "cycles": 249.6
+   },
+   {
+    "gpu": 909.0,
+    "cpu": 975.0,
+    "mac": 13571.0,
+    "active": 66.5,
+    "clock": 380.5,
+    "cycles": 253.0
+   }
+  ]
+ },
+ "median": {
+  "aoc": {
+   "gpu": 1636.0,
+   "cpu": 977.0,
+   "mac": 13488.0,
+   "active": 71.05000000000001,
+   "clock": 542.0,
+   "cycles": 385.1
+  },
+  "bloom": {
+   "gpu": 3818.5,
+   "cpu": 937.5,
+   "mac": 12689.0,
+   "active": 75.37,
+   "clock": 784.0,
+   "cycles": 590.9
+  },
+  "off": {
+   "gpu": 905.0,
+   "cpu": 1006.0,
+   "mac": 12640.0,
+   "active": 66.5,
+   "clock": 379.5,
+   "cycles": 252.4
+  }
+ },
+ "extra": {
+  "aoc": {
+   "gpu": 731.0,
+   "active": 5.2,
+   "cycles": 133.6,
+   "gpu_range": [
+    680.0,
+    747.0
+   ]
+  },
+  "bloom": {
+   "gpu": 2915.0,
+   "active": 9.3,
+   "cycles": 341.3,
+   "gpu_range": [
+    2913.5,
+    2920.0
+   ]
+  }
+ },
+ "chains": {
+  "aoc": [
+   "805297516a978b423d131860335a0c5737d731d0c10848ecb5a4ffd118017b80",
+   "f33efa6b3dd27ae1fb179b2c69850a4df3ada788d960baf78ec3bd26d67f24d2"
+  ],
+  "bloom": [
+   "9b6ab39c878971cbb1947bec4804aeaed9f2e0b77b29267c9091030f4bfc9213",
+   "583d094b6af4cd80a50545914c4d9ad60a20c3b87fb424e65055ad49e93ed28a"
+  ]
+ },
+ "codes": {
+  "aoc": [
+   "4a1b76fa78a3b60b9110378ef26e4998878d4beced3f047f76ba1db1a979a738",
+   "f17944dedc5a6311861960810333efefa6b921db39d88653e1e46214dd1e94fe"
+  ],
+  "bloom": [
+   "a711190c4f0c49886fe49c99b560baeec9cdc7aa56d987ffb146acbff5a7c25f",
+   "91b351ffb2d343711b96219be42ce224e26443f60d3f4e8595347c048a416f3c"
+  ]
+ },
+ "baseline": {}
+}

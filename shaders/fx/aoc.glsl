@@ -6,8 +6,8 @@
 // ghostty-fx-theme: themes/aoc
 // ghostty-fx-wallpaper: wallpapers/aoc
 // ghostty-fx-accent: green
-// Power (GPU over effects off; M5 Pro, December 2026; code c612b757; see fx/README.md, Battery cost):
-// external 0.15 W; built-in 0.67 W.
+// Power (GPU over effects off; M5 Pro, January 2027; code e0f407a9; see fx/README.md, Battery cost):
+// external 0.15 W; built-in 0.73 W.
 // Power (GPU over effects off; M4 Pro, December 2026; see fx/README.md, Battery cost):
 // external 0.34 W; built-in 1.55 W.
 // Advent of Code mood for December coding (own shader):
