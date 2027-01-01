@@ -201,6 +201,14 @@ class CompareTests(unittest.TestCase):
                 self.assertEqual(len(set(names.values())), 2 * len(cases) - new + 1)
             self.assertEqual(list(fx.iterdir()), [])
 
+    def test_a_variant_new_since_the_baseline_is_measured_on_its_own(self):
+        new = lambda path: (campaign.ROOT / path).read_text()
+        old = lambda path: new(path).replace("const int SCENE", "const int OTHER")
+        with tempfile.TemporaryDirectory() as temp, ExitStack() as cleanup:
+            _, chains = campaign.stage_cases(
+                Path(temp), cleanup, [("clawd", "accents"), ("clawd:SCENE=1", "accents")], dict(old=old, new=new))
+        self.assertEqual(sorted(chains), ["clawd/accents/new", "clawd/accents/old", "clawd:SCENE=1/accents/new"])
+
     def test_paired_differences_not_difference_of_medians(self):
         reading = lambda gpu: dict(gpu=gpu)
         offs, olds, news = [1000, 1000, 2000], [500, 5000, 4000], [4000, 3000, 1000]
