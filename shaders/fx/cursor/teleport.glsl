@@ -19,11 +19,13 @@ const float STRENGTH = 0.9;
 // on each display: 29 pixels on a monitor at 22 pt, 45 on Retina at 17 pt (see
 // Font size per display in fx/README.md). Rounded, so a few steps larger or
 // smaller change nothing; 2 while the cursor gives no size.
-const float CURSOR_HEIGHT_1X = 26.4;
+// A letter's width and line height, in em; ghostty-fx puts in the preset's font's.
+const vec2 FONT_EM = vec2(0.6, 1.32);
+const float CURSOR_HEIGHT_1X = 20.0 * FONT_EM.y;
 float pixelScale() {
     // by the rectangle's shape: wider than tall is an underline (the style
     // switches before the rectangle does, as on nvim's r)
-    float h = iCurrentCursor.z > iCurrentCursor.w ? iCurrentCursor.z * 2.2 : iCurrentCursor.w;
+    float h = iCurrentCursor.z > iCurrentCursor.w ? iCurrentCursor.z * FONT_EM.y / FONT_EM.x : iCurrentCursor.w;
     if (h < 8.0 || h > 300.0) return 2.0;
     return max(1.0, floor(h / CURSOR_HEIGHT_1X + 0.5));
 }
@@ -65,8 +67,8 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord)
     if (iCursorVisible == 0 || min(c.z, c.w) <= 0.0 || min(p.z, p.w) <= 0.0 || t < 0.0 || t >= DURATION) return;
     // An underline is cell-wide but only a stroke tall. Use the font height
     // inferred from its width, including when leaving an underline behind.
-    float height = c.z > c.w ? c.z * 2.2 : c.w;
-    float oldHeight = p.z > p.w ? p.z * 2.2 : p.w;
+    float height = c.z > c.w ? c.z * FONT_EM.y / FONT_EM.x : c.w;
+    float oldHeight = p.z > p.w ? p.z * FONT_EM.y / FONT_EM.x : p.w;
     vec2 cc = c.xy + vec2(c.z, -height) * 0.5;
     vec2 pc = p.xy + vec2(p.z, -oldHeight) * 0.5;
     float jump = distance(cc, pc);

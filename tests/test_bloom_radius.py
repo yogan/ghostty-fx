@@ -22,7 +22,7 @@ class BloomRadiusTest(unittest.TestCase):
 
     def test_preview_calibration(self):
         source = (shader.SHADERS / "fx/bloom.glsl").read_text()
-        calibration = "const float CURSOR_HEIGHT_1X = 26.4;"
+        calibration = "const float CURSOR_HEIGHT_1X = 20.0 * FONT_EM.y;"
         self.assertIn(calibration, source)
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "bloom.glsl"

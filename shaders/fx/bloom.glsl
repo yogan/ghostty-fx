@@ -1,8 +1,12 @@
 // ghostty-fx: Bloom
+// ghostty-fx-font: Nova FX; 2x 17.5 pt; 1x 23.5 pt; file fonts/NovaFX.ttf
+// ghostty-fx-theme: themes/bloom
+// ghostty-fx-accent: purple
+// ghostty-fx-config: adjust-cell-height = 7%
 // ghostty-fx-cursor: cursor/teleport.glsl
-// Power (GPU over effects off; M5 Pro, December 2026; code 6b9715d0; see fx/README.md, Battery cost):
-// external 0.46 W; built-in 3.06 W.
-// Power (GPU over effects off; M4 Pro, December 2026; code 6b9715d0; see fx/README.md, Battery cost):
+// Power (GPU over effects off; M5 Pro, December 2026; code 66769b5d; see fx/README.md, Battery cost):
+// external 0.54 W; built-in 2.79 W.
+// Power (GPU over effects off; M4 Pro, December 2026; see fx/README.md, Battery cost):
 // external 0.20 W; built-in 3.26 W.
 // source: https://gist.github.com/qwerasd205/c3da6c610c8ffe17d6d2d3cc7068f17f
 // credits: https://github.com/qwerasd205
@@ -38,11 +42,13 @@ const vec3[24] samples = {
 // last rendered cursor glyph. During a mode switch they need not agree.
 // At font-size 20 a block is about 12 x 26.4 points. The FX page replaces
 // this calibration with its layout's cursor height at 1x.
-const float CURSOR_HEIGHT_1X = 26.4;
+// A letter's width and line height, in em.
+const vec2 FONT_EM = vec2(0.5615, 1.394);
+const float CURSOR_HEIGHT_1X = 20.0 * FONT_EM.y;
 bool fitsCursor(vec2 pixels, float scale) {
   if (min(pixels.x, pixels.y) < 1.0) return false;
   float height = CURSOR_HEIGHT_1X * scale;
-  float width = height / 2.2;
+  float width = height * FONT_EM.x / FONT_EM.y;
   // Allow whole-pixel rounding even in a small preview. Its bar is 2px.
   bool cellWidth = abs(pixels.x - width) <= max(0.5, width * 0.25) ||
                    abs(pixels.x - 2.0 * width) <= max(0.5, width * 0.5);
@@ -66,6 +72,13 @@ float bloomScale() {
   return 2.0;
 }
 
+// Filled cells (a block cursor, a search hit, a tag in tmux) are lit all over, so
+// their own glow burned them white, letter and all. Where more of the
+// surroundings is bright than letters ever fill, the glow falls to FILL_GLOW. A
+// dim panel hardly counts: text on it glows as anywhere.
+const vec2 FILLED = vec2(0.52, 0.72); // the bright share, from where it falls to where it has
+const float FILL_GLOW = 0.12;
+
 float lum(vec4 c) {
   return 0.299 * c.r + 0.587 * c.g + 0.114 * c.b;
 }
@@ -87,19 +100,24 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
   mat2 rot = mat2(cos(turn), sin(turn), -sin(turn), cos(turn));
 
   vec4 glow = vec4(0.0);
+  float lit = 0.0, all = 0.0;
   for (int i = 0; i < 24; i++) {
     vec3 s = samples[i];
     vec4 c = texture(iChannel0, uv + rot * s.xy * step);
     float l = lum(c);
+    all += s.z;
     if (l > 0.2) {
       glow += l * s.z * c * 0.2;
+      lit += s.z * min((l - 0.2) * 3.0, 1.0);
     }
   }
   // the block's sum, over four pixels: the same glow, from four turns
   vec2 side = vec2(cell.x == (dFdx(cell.x) > 0.0 ? 0.0 : 1.0) ? 1.0 : -1.0,
                    cell.y == (dFdy(cell.y) > 0.0 ? 0.0 : 1.0) ? 1.0 : -1.0);
   vec4 pair = 2.0 * glow + side.x * dFdx(glow);
-  color += (2.0 * pair + side.y * dFdy(pair)) / 4.0;
+  float litPair = 2.0 * lit + side.x * dFdx(lit);
+  float share = (2.0 * litPair + side.y * dFdy(litPair)) / (4.0 * all);
+  color += (2.0 * pair + side.y * dFdy(pair)) / 4.0 * mix(1.0, FILL_GLOW, smoothstep(FILLED.x, FILLED.y, share));
 
   fragColor = color;
 }
