@@ -1,14 +1,18 @@
 // ghostty-fx: Advent of Code
+// ghostty-fx-font: ProFont FX; 2x 14.5 pt; 1x 21 pt; file fonts/ProFontFX.ttf
 // ghostty-fx-config: cursor-color = #ffff66
 // ghostty-fx-config: cursor-text = #0f0f23
 // ghostty-fx-cursor: cursor/stars.glsl
-// Power (GPU over effects off; M5 Pro, December 2026; code afa37d45; see fx/README.md, Battery cost):
-// external 0.12 W, with accents 0.27 W; built-in 0.76 W, with accents 2.09 W.
-// Power (GPU over effects off; M4 Pro, December 2026; code afa37d45; see fx/README.md, Battery cost):
-// external 0.15 W, with accents 0.34 W; built-in <0.3 W, with accents 1.55 W.
+// ghostty-fx-theme: themes/aoc
+// ghostty-fx-wallpaper: wallpapers/aoc
+// ghostty-fx-accent: green
+// Power (GPU over effects off; M5 Pro, December 2026; code c612b757; see fx/README.md, Battery cost):
+// external 0.15 W; built-in 0.67 W.
+// Power (GPU over effects off; M4 Pro, December 2026; see fx/README.md, Battery cost):
+// external 0.34 W; built-in 1.55 W.
 // Advent of Code mood for December coding (own shader):
-// - the background turns the site's deep navy; text keeps its own colors, so
-//   syntax highlighting stays as it is,
+// - the background is the site's deep navy and text has its colors, from the
+//   theme (themes/aoc); without it the shader turns the background navy,
 // - snow falls in three layers, only on empty background, never over text,
 // - the snow piles up in drifts along the bottom edge over a winter cycle:
 //   it grows for most of an hour, rests, then melts back to a thin base and
@@ -23,8 +27,8 @@
 // window navy, a little denser than Ghostty's background-opacity (BG_TINT).
 // The navy only applies on a dark theme; on a light one the snow is
 // drawn darker so it stays visible.
-// - marked text lights up a little, and a glint runs along it where a
-//   snowflake lands on it, like light catching tinsel (ACCENTS, see
+// - marked text is gold, and a glint runs along it where a snowflake lands
+//   on it, like light catching tinsel (ACCENTS, see
 //   "Marked text" below).
 
 // The parts, each on its own (tools/shader.py measure and bench time them
@@ -73,11 +77,12 @@ const float FROST = 0.4; // how much of a bulb shows through a dim tab pill
 // on each display: 29 pixels on a monitor at 22 pt, 45 on Retina at 17 pt (see
 // Font size per display in fx/README.md). Rounded, so a few steps larger or
 // smaller change nothing; 2 while the cursor gives no size.
-const float CURSOR_HEIGHT_1X = 26.4;
+const vec2 FONT_EM = vec2(0.6667, 1.38); // a letter's width and line height, in em
+const float CURSOR_HEIGHT_1X = 16.5 * FONT_EM.y;
 float pixelScale() {
     // by the rectangle's shape: wider than tall is an underline (the style
     // switches before the rectangle does, as on nvim's r)
-    float h = iCurrentCursor.z > iCurrentCursor.w ? iCurrentCursor.z * 2.2 : iCurrentCursor.w;
+    float h = iCurrentCursor.z > iCurrentCursor.w ? iCurrentCursor.z * FONT_EM.y / FONT_EM.x : iCurrentCursor.w;
     if (h < 8.0 || h > 300.0) return 2.0;
     return max(1.0, floor(h / CURSOR_HEIGHT_1X + 0.5));
 }
@@ -151,7 +156,7 @@ float snowLayer(vec2 frag, vec4 layer, float radius) {
 // An underline is a cell wide, its bottom a rough row edge.
 vec2 rowGrid() {
     bool under = iCurrentCursor.z > iCurrentCursor.w; // by shape, not style: see pixelScale()
-    float h = under ? iCurrentCursor.z * 2.2 : iCurrentCursor.w;
+    float h = under ? iCurrentCursor.z * FONT_EM.y / FONT_EM.x : iCurrentCursor.w;
     if (h < 8.0 || h > 300.0) return vec2(FALLBACK_ROW, 4.0);
     float row = floor(h * CELL_HEIGHT + 0.5); // the same row for every shape, so a switch moves nothing
     float bottom = under ? iCurrentCursor.y : iCurrentCursor.y - 0.5 * (h - row);
@@ -259,28 +264,12 @@ float sparkle(vec2 d, float size) {
 }
 
 // Marked text: text the apps mark (tmux, fish, nvim, Claude's statusline)
-// lights up. A shader sees only pixels, so the marking is by
-// color: a marker is a theme color moved a few steps in blue, which looks the
-// same. Ghostty converts colors to Display P3 before shaders see them, so
-// MARKERS holds what each marker arrives as; tools/shader.py check recomputes
-// them from the hex in each comment, and that they stay apart from the color
-// they imitate. Ghostty blends a letter's edges into its background along a
-// straight line, so a pixel on the line from its background to a marker is
-// that much covered by marked text: round letters and thin strokes light up
-// as much as straight stems. The few steps keep the marker's line apart from
-// its theme color's, also for half covered pixels. false switches it off,
-// and the compiler leaves all of it out.
+// lights up. A shader sees only pixels, so the marking is by color: the
+// preset's theme (themes/aoc) draws marked text, and nothing else, in the
+// site's gold, whose hue tells it on any background, soft edges too. Without
+// the theme only what an app draws in such a gold lights up. false switches
+// it off, and the compiler leaves all of it out.
 const bool ACCENTS = true;
-const int MARKER_COUNT = 5;
-const vec3 MARKERS[MARKER_COUNT] = vec3[](
-    vec3(178.86, 225.31, 172.27), // #a6e3a7 = green #a6e3a1: tmux session, Claude's cost and context
-    vec3(206.64, 213.71, 246.93), // #cdd6fa = text #cdd6f4: tmux's active tab, fish commands
-    vec3(145.85, 178.78, 238.74), // #89b4f4 = blue #89b4fa: nvim functions
-    vec3(245.12, 226.81, 186.16), // #f9e2b5 = yellow #f9e2af: nvim types
-    vec3(182.47, 189.70, 242.92)  // #b4bef8 = lavender #b4befe: Claude's project directory
-);
-const float MARK_FIT = 1.2; // how far off the line a pixel may be, in steps of 255
-const float MARK_MIN = 0.3; // coverage below which a marker and its theme color look alike
 
 // One texel, unfiltered. Ghostty's texel rows run the same way as its
 // fragment coordinates (checked live against texture() at texel centers).
@@ -289,63 +278,14 @@ vec4 texel(vec2 p) {
     return texelFetch(iChannel0, clamp(ivec2(floor(p)), ivec2(0), size), 0);
 }
 
-// Marked coverage of the pixel P over its background B (both premultiplied,
-// as they come): rgb is the marker's color times its coverage, a the coverage;
-// zero where P is no blend of B and a marker. line[i] is marker i minus B,
-// over its length squared, set up once per pixel. Keep ambiguous fits: they
-// let ordinary UI text glimmer in AoC. Acid rejects competing palette fits.
-vec4 marked(vec4 P, vec4 B, vec4 line[MARKER_COUNT]) {
-    vec4 best = vec4(0.0);
-    vec4 q = P - B;
-    // Over glass, alpha alone gives the coverage, the same for every marker
-    // (they are opaque): most pixels end here.
-    if (B.a < 0.999 && q.a < MARK_MIN * (1.0 - B.a)) return best;
-    for (int i = 0; i < MARKER_COUNT; i++) {
-        vec4 d = vec4(MARKERS[i] / 255.0, 1.0) - B;
-        float c = dot(q, line[i]);
-        if (c < MARK_MIN || c > 1.02 || c <= best.a) continue;
-        vec4 off = (q - c * d) * 255.0;
-        if (dot(off, off) < MARK_FIT * MARK_FIT) best = vec4(MARKERS[i] / 255.0 * min(c, 1.0), min(c, 1.0));
-    }
-    return best;
-}
-
-bool same(vec4 a, vec4 b) {
-    vec4 d = abs(a - b) * 255.0;
-    return max(max(d.x, d.y), max(d.z, d.w)) < 0.5;
-}
-
-// Off the line from the background to a marker, at most (in 0..1): rounding
-// leaves under one step of 255; a theme color's few steps of blue, at half
-// coverage, still over two.
-const float MARK_OFF_LINE = 1.8 / 255.0;
-
-// Whether a pixel is a marker's color blended with the background: on the line
-// between them, at least half covered (so rounding can't hide the few steps of
-// blue that tell a marker from its theme color). A letter's stems and its soft
-// edges, also on thin strokes, which have no pixel of the marker's own color.
-bool isMarker(vec4 P) {
-    vec3 bg = iBackgroundColor;
-    vec3 d = P.rgb + bg * (1.0 - P.a) - bg; // as shown, from the background
-    if (dot(d, d) < 0.0025) return false; // the background: most pixels
-    for (int i = 0; i < MARKER_COUNT; i++) {
-        vec3 e = MARKERS[i] / 255.0 - bg;
-        float a = dot(d, e) / dot(e, e);
-        if (a >= 0.5 && a <= 1.02 && length(d - a * e) < MARK_OFF_LINE) return true;
-    }
-    return false;
-}
-
-// Marked letters lit a little from within, and a glint running along them,
-// like light catching tinsel, from where a big flake lands on them, a
-// fainter one from a middle-sized one (or, GLINT_ON_SNOW false, sweeping
-// across the screen every few seconds). Only this pixel and a few beside it
-// on its row are read, to tell its letter's background. Most pixels stop
-// after two reads: the inside of a letter's stem is a marker's own color,
-// and a pixel like both of its neighbours is no letter's edge.
-const float LIT_GAIN = 0.1; // how much brighter marked letters are
-const float GLINT_GAIN = 0.8; // the glint at its brightest
+// A glint runs along marked letters, like light catching tinsel, from where a
+// big flake lands on them, a fainter one from a middle-sized one (or,
+// GLINT_ON_SNOW false, sweeping across the screen every few seconds). Gold is
+// as bright as red and green get, so a glint cannot add to it: it rests a
+// little dimmer and warmer, and flashes to white. The theme's greens (strings,
+// options, types) and the cursor flash too. Only the pixel itself is read.
 const float GLINT_MID = 0.45; // a middle-sized flake's, against a big one's
+const vec3 GOLD_REST = vec3(0.06, 0.17, 0.2); // how much dimmer gold rests
 const bool GLINT_ON_SNOW = true;
 const float GLINT_SPEED = 260.0; // how fast it runs out from where a flake lands, in pixels of a 1x screen per second
 const float GLINT_BAND = 14.0; // its width, in those pixels
@@ -385,34 +325,15 @@ float snowGlint(float y0, float fx, vec4 layer, const int reach) {
     return min(glint, 1.0);
 }
 
-vec3 litText(vec2 fragCoord, float row, vec4 P) {
-    vec4 m;
-    if (isMarker(P)) {
-        m = vec4(P.rgb, 1.0);
-    } else {
-        vec4 taps[6];
-        for (int i = 0; i < 6; i++) {
-            float side = (i % 2 == 0) ? 1.0 : -1.0;
-            taps[i] = texel(fragCoord + vec2(side * 0.3 * float(i / 2 + 1) * row, 0.0));
-            if (i == 1 && same(P, taps[0]) && same(P, taps[1])) return vec3(0.0);
-        }
-        // the background: a majority vote, markers left out
-        vec4 B = P;
-        int votes = 0;
-        for (int i = 0; i < 6; i++) {
-            if (votes > 0 && same(taps[i], B)) votes++;
-            else if (!isMarker(taps[i])) {
-                if (votes == 0) { B = taps[i]; votes = 1; } else votes--;
-            }
-        }
-        vec4 line[MARKER_COUNT];
-        for (int i = 0; i < MARKER_COUNT; i++) {
-            vec4 d = vec4(MARKERS[i] / 255.0, 1.0) - B;
-            line[i] = d / max(dot(d, d), 1e-6);
-        }
-        m = marked(P, B, line);
-        if (m.a <= 0.0) return vec3(0.0);
-    }
+vec3 litText(vec2 fragCoord, vec4 P, inout vec3 col) {
+    vec3 shown = P.rgb + iBackgroundColor * (1.0 - P.a);
+    // red and green alike, and more than blue: 0.504 for #ffff66 in P3
+    float gold = (min(shown.r, shown.g) - shown.b - 2.0 * abs(shown.r - shown.g)) / 0.504;
+    gold = gold < 0.1 ? 0.0 : min(gold, 1.0);
+    // the greens (strings, options, types): bright, and well over red and blue,
+    // which leaves out teal and the dark green behind headings
+    float green = smoothstep(0.08, 0.2, shown.g - max(shown.r, shown.b)) * smoothstep(0.25, 0.4, shown.g);
+    if (max(gold, green) <= 0.0) return vec3(0.0);
     float glint;
     if (GLINT_ON_SNOW && FALLING_SNOW) {
         float ps = pixelScale();
@@ -430,7 +351,13 @@ vec3 litText(vec2 fragCoord, float row, vec4 P) {
         float offset = (x - at) / GLINT_WIDTH;
         glint = exp(-offset * offset);
     }
-    return m.rgb * (LIT_GAIN + GLINT_GAIN * glint);
+    glint = min(glint, 1.0);
+    // the cursor, small as it is, flashes longer
+    vec4 c = iCurrentCursor;
+    if (iCursorVisible != 0 && fragCoord.x >= c.x && fragCoord.x < c.x + c.z
+        && fragCoord.y >= c.y - c.w && fragCoord.y < c.y) glint = sqrt(glint);
+    col *= 1.0 - GOLD_REST * gold * (1.0 - glint);
+    return (1.0 - col) * max(gold, green) * glint;
 }
 
 void mainImage(out vec4 fragColor, in vec2 fragCoord)
@@ -442,9 +369,8 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord)
     vec3 col = src.rgb + bg * (1.0 - src.a);
     vec3 col0 = col; // before the navy shift
     float dark = 1.0 - smoothstep(0.35, 0.6, lum(bg));
-    // marked text's light reads the text as Ghostty drew it, before the navy
-    // changes the blends
-    vec3 glow = ACCENTS && dark > 0.5 ? litText(fragCoord, rowGrid().x, src) : vec3(0.0);
+    vec3 glow = vec3(0.0);
+    if (ACCENTS && dark > 0.5) glow = litText(fragCoord, src, col);
 
     // how much text there is here: 0 = background (or a panel close to it), 1 = text
     float ink = smoothstep(0.06, 0.22, distance(col, bg));

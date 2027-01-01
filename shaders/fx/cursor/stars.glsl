@@ -3,6 +3,8 @@
 // fading sparks over adjacent letters: Ghostty supplies only one previous
 // rectangle, not a keystroke history. Jumps keep their original star flight.
 
+// A letter's width and line height, in em; ghostty-fx puts in the preset's font's.
+const vec2 FONT_EM = vec2(0.6, 1.32);
 const float DURATION = 0.85; // seconds a star lives
 const float TYPING_DURATION = 0.5; // for the small typing stars
 const int BURST = 6; // stars on a move
@@ -63,7 +65,7 @@ bool hasInk(vec2 centerTop, float width, float height) {
 vec3 typingWake(vec2 pixel, vec4 c, vec4 p, float height, float t) {
     if (t >= TYPING_DURATION) return vec3(0.0);
     float stepX = c.x - p.x;
-    float nominalWidth = c.z < 0.3 * height ? height / 2.2 : c.z; // a bar, by its shape
+    float nominalWidth = c.z < 0.3 * height ? height * FONT_EM.x / FONT_EM.y : c.z; // a bar, by its shape
     float steps = max(1.0, floor(abs(stepX) / nominalWidth + 0.5));
     float width = abs(stepX) / steps;
     float behind = (c.x + 0.5 * width - pixel.x) * sign(stepX) / width;
@@ -118,7 +120,7 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord)
 
     // The mask above uses the real stroke. The burst launches from the top
     // of the character and travels in font heights, including for an underline.
-    float cell = c.z > c.w ? c.z * 2.2 : c.w;
+    float cell = c.z > c.w ? c.z * FONT_EM.y / FONT_EM.x : c.w;
     vec2 launch = vec2(cc.x, c.y - cell);
     float seed = mod(iTimeCursorChange, 600.0);
     bool typing = abs(move.y) < 0.5 && abs(move.x) < cell * 1.5;
