@@ -110,6 +110,10 @@ vec3 screen(vec2 uv) {
 const vec4 SNOW_FAR = vec4(26.0, 16.0, 0.10, 0.0);
 const vec4 SNOW_MID = vec4(40.0, 28.0, 0.10, 1.0);
 const vec4 SNOW_NEAR = vec4(64.0, 45.0, 0.09, 2.0);
+// The radius of their flakes, which vary by a third around it (flakeRadius).
+const float FLAKE_FAR = 0.8;
+const float FLAKE_MID = 1.3;
+const float FLAKE_NEAR = 2.2;
 // The pattern repeats after this many cells, and each layer's clock wraps
 // exactly then, so the wrap is seamless.
 const float SNOW_ROWS = 64.0;
@@ -128,6 +132,10 @@ vec2 flakeCenter(vec2 cell, vec2 id, vec4 layer) {
     return (cell + 0.3 + 0.4 * vec2(hash(id + 1.7), hash(id + 4.1))) * layer.x;
 }
 
+float flakeRadius(vec2 id, float radius) {
+    return radius * mix(0.7, 1.3, hash(id + 2.9));
+}
+
 // The sway, with the flake's height on screen, so it is continuous over the wrap.
 float flakeSway(float onScreen, vec2 id, vec4 layer) {
     return sin(onScreen / (layer.x * 1.7) + hash(id + 8.3) * 6.28) * layer.x * 0.25;
@@ -143,7 +151,7 @@ float snowLayer(vec2 frag, vec4 layer, float radius) {
     vec2 center = flakeCenter(cell, id, layer);
     center.x += flakeSway(center.y + fall, id, layer);
     float d = distance(q, center);
-    float r = radius * mix(0.7, 1.3, hash(id + 2.9));
+    float r = flakeRadius(id, radius);
     // in pixels of a 1x screen (frag too), its edge as sharp as the screen allows
     float aa = 1.0 / pixelScale();
     return (1.0 - smoothstep(r - 0.5 * aa, r + 0.7 * aa, d)) + exp(-d / (r * 1.5)) * 0.25;
@@ -278,8 +286,9 @@ vec4 texel(vec2 p) {
     return texelFetch(iChannel0, clamp(ivec2(floor(p)), ivec2(0), size), 0);
 }
 
-// A glint runs along marked letters, like light catching tinsel, from where a
-// big flake lands on them, a fainter one from a middle-sized one (or,
+// A glint runs along marked letters, like light catching tinsel, a few letters
+// out from where a big flake lands on them, the larger the flake the farther,
+// and a fainter, shorter one from a middle-sized flake (or,
 // GLINT_ON_SNOW false, sweeping across the screen every few seconds). Gold is
 // as bright as red and green get, so a glint cannot add to it: it rests a
 // little dimmer and warmer, and flashes to white. The theme's greens (strings,
@@ -288,23 +297,24 @@ const float GLINT_MID = 0.45; // a middle-sized flake's, against a big one's
 const vec3 GOLD_REST = vec3(0.06, 0.17, 0.2); // how much dimmer gold rests
 const float GOLD_FLASH = 0.5; // the gold, of #ffff66's, that flashes in full: functions in nvim have a soft one
 const bool GLINT_ON_SNOW = true;
-const float GLINT_SPEED = 260.0; // how fast it runs out from where a flake lands, in pixels of a 1x screen per second
-const float GLINT_BAND = 14.0; // its width, in those pixels
-const float GLINT_TIME = 0.9; // how long it runs, in seconds
+const float GLINT_REACH = 14.0; // how far it runs out from where a flake lands, in radii of the flake: 2 to 4 letters for a big one, 1 to 2 for a middle-sized one
+const float GLINT_BAND = 3.5; // its width, in those radii
+const float GLINT_TIME = 0.7; // how long it runs, in seconds
 const float GLINT_EVERY = 7.0; // without snow: seconds from one sweep to the next
 const float GLINT_WIDTH = 0.035; // its width, in screen widths
 
 // The glint at a marked pixel from a layer's flakes that landed on its row
-// in the last GLINT_TIME: each of the few columns of flakes near it holds at
-// most one that crossed the row's top since, found from the clock, as
-// snowLayer draws it. A flake lands where the row above leaves it room, on
-// empty background; otherwise it has met other text already. y0 is the
-// row's top and fx the pixel's x, in pixels of a 1x screen.
-float snowGlint(float y0, float fx, vec4 layer, const int reach) {
+// in the last GLINT_TIME. Its own column of flakes and the one on each side
+// are as far as a glint reaches; each holds at most one that crossed the
+// row's top since, found from the clock, as snowLayer draws it. A flake lands
+// where the row above leaves it room, on empty background; otherwise it has
+// met other text already. y0 is the row's top and fx the pixel's x, in pixels
+// of a 1x screen.
+float snowGlint(float y0, float fx, vec4 layer, float radius) {
     float ps = pixelScale();
     float fall = snowFall(layer);
     float glint = 0.0;
-    for (int k = -reach; k <= reach; k++) {
+    for (int k = -1; k <= 1; k++) {
         float cx = floor(fx / layer.x) + float(k);
         for (int j = -1; j <= 1; j++) {
             vec2 cell = vec2(cx, floor((y0 - fall) / layer.x) + float(j));
@@ -316,11 +326,12 @@ float snowGlint(float y0, float fx, vec4 layer, const int reach) {
             float x = c.x + flakeSway(y0, id, layer); // where it landed
             vec4 above = texel(vec2(x, y0 - 2.0) * ps);
             if (distance(above.rgb + iBackgroundColor * (1.0 - above.a), iBackgroundColor) > 0.1) continue;
-            float d = abs(fx - x);
+            float d = abs(fx - x) / flakeRadius(id, radius);
             float fade = 1.0 - since / GLINT_TIME;
-            float offset = (d - GLINT_SPEED * since) / GLINT_BAND;
-            glint = max(glint, exp(-offset * offset) * fade * fade
-                             + exp(-d / 6.0) * exp(-since * 8.0));
+            // it starts fast and slows down to where it ends
+            float offset = (d - GLINT_REACH * (1.0 - fade * fade)) / GLINT_BAND;
+            glint = max(glint, exp(-offset * offset) * fade
+                             + exp(-d / 3.0) * exp(-since * 8.0));
         }
     }
     return min(glint, 1.0);
@@ -341,11 +352,8 @@ vec3 litText(vec2 fragCoord, vec4 P, inout vec3 col) {
         vec2 grid = rowGrid();
         float y0 = (grid.y + floor((fragCoord.y - grid.y) / grid.x) * grid.x) / ps; // the row's top
         float fx = fragCoord.x / ps;
-        // how far a glint reaches, in columns of each layer's flakes
-        const int NEAR_REACH = int(ceil(GLINT_SPEED * GLINT_TIME / SNOW_NEAR.x));
-        const int MID_REACH = int(ceil(GLINT_SPEED * GLINT_TIME / SNOW_MID.x));
-        glint = max(snowGlint(y0, fx, SNOW_NEAR, NEAR_REACH),
-                    GLINT_MID * snowGlint(y0, fx, SNOW_MID, MID_REACH));
+        glint = max(snowGlint(y0, fx, SNOW_NEAR, FLAKE_NEAR),
+                    GLINT_MID * snowGlint(y0, fx, SNOW_MID, FLAKE_MID));
     } else {
         float x = fragCoord.x / iResolution.x + 0.3 * fragCoord.y / iResolution.y;
         float at = fract(iTime / GLINT_EVERY) * 1.8 - 0.4;
@@ -390,9 +398,9 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord)
     // flakes and stars in pixels of a 1x screen
     vec2 f1 = fragCoord / pixelScale();
     if (FALLING_SNOW && empty > 0.001) {
-        snow = snowLayer(f1, SNOW_FAR, 0.8) * 0.3
-             + snowLayer(f1, SNOW_MID, 1.3) * 0.55
-             + snowLayer(f1, SNOW_NEAR, 2.2) * 0.85;
+        snow = snowLayer(f1, SNOW_FAR, FLAKE_FAR) * 0.3
+             + snowLayer(f1, SNOW_MID, FLAKE_MID) * 0.55
+             + snowLayer(f1, SNOW_NEAR, FLAKE_NEAR) * 0.85;
     }
     vec3 flake = mix(vec3(0.35, 0.45, 0.6), vec3(0.85, 0.92, 1.0), dark);
 
