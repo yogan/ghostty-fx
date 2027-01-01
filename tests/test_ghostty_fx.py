@@ -123,6 +123,18 @@ class Variants(FxTest):
         self.assertEqual(self.fx("variant", "plain"), "")
         self.assertFalse((self.config / "fx.variants").exists())
 
+    def test_the_variants_of_the_selected_effect_are_listed(self):
+        self.assertEqual(self.fx("list", "variants"), "")  # effects off
+        self.fx("costly")
+        self.assertEqual([line.split() for line in self.fx("list", "variants").splitlines()], [["full", "Full"], ["plain", "Plain"]])
+        with self.assertRaises(ValueError):
+            self.fx("list", "nope")
+
+    def test_the_names_are_listed_in_one_column(self):
+        (self.fx_dir / "a-rather-long-name-of-one.glsl").write_text("// ghostty-fx: Long\n")
+        lines = self.fx("list").splitlines()
+        self.assertEqual({line.index(name) for line, name in zip(lines, ("Cheap", "Costly", "Plain", "Long"))}, {27})
+
     def test_without_figures_the_full_one_starts(self):
         (self.fx_dir / "new.glsl").write_text(re.sub(r"// Power.*\n//.*\n", "", COSTLY))
         self.fx("power", "battery")

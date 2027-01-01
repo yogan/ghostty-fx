@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
-"""Usage: ghostty-fx [list | next | prev | toggle | off | <id> | variant [next|prev|auto|<name>]
+"""Usage: ghostty-fx [list [variants] | next | prev | toggle | off | <id> | variant [next|prev|auto|<name>]
                   | version [pushed|edited] | parts [next|prev|toggle|off|NAME=value,...]
                   | fonts on|off|install | theme | desktop [on|off]
                   | wallpaper [next|prev|auto|<file>] | power ac|battery
                   | display dense|normal]
 
-With no arguments, show the selected effect. List shows IDs and display names.
+With no arguments, show the selected effect. List shows IDs and display names,
+of the effects or of the selected one's variants.
 Next/prev rotate in fx/order, then through unlisted effects alphabetically;
 while presets are new (not pushed yet) or edited, those first, new then
 edited, as the FX page lists them (for working on them).
@@ -1206,11 +1207,18 @@ def publish(name):
     write_atomic(page_state, f"ghosttyFxState({json.dumps(data)});\n")
 
 
+def print_list(rows):
+    """IDs and names, the names in a column of their own."""
+    width = max((len(id) for id, _ in rows), default=0)
+    for id, name in rows:
+        print(f"{id:{width}}  {name}")
+
+
 def main(args):
     if args in (["-h"], ["--help"]):
         print(__doc__.strip())
         return
-    valid = ((len(args) <= 1 and args[:1] not in (["power"], ["display"], ["fonts"])) or (args[0] == "power" and args[1:] in (["ac"], ["battery"]))
+    valid = (args == ["list", "variants"] or (len(args) <= 1 and args[:1] not in (["power"], ["display"], ["fonts"])) or (args[0] == "power" and args[1:] in (["ac"], ["battery"]))
              or (args[0] == "display" and args[1:] in (["dense"], ["normal"]))
              or (args[0] == "fonts" and args[1:] in (["on"], ["off"], ["install"]))
              or (args[0] == "desktop" and args[1:] in (["on"], ["off"], ["settled"]))
@@ -1223,8 +1231,11 @@ def main(args):
         raise ValueError(__doc__.splitlines()[0])
     names = available()
     if args == ["list"]:
-        for name in names:
-            print(f"{name:16} {label(name)}")
+        print_list([(name, label(name)) for name in names])
+        return
+    if args == ["list", "variants"]:
+        current = resolve(selected(), names)
+        print_list([(offered.id, offered.name) for offered in variants(current)] if current else [])
         return
 
     if not args:

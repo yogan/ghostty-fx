@@ -39,6 +39,7 @@ clone and wire into yours.
 - `shaders/manga_frozen.glsl`: the default cursor shader while effects are off.
 - `bin/ghostty-fx`: switches the preset by rewriting `~/.config/ghostty/fx.conf`
   and telling Ghostty to reload (`SIGUSR2`).
+- `completions/ghostty-fx.fish`: tab completion for fish, presets included.
 - `hammerspoon/ghostty_fx.lua`: hotkeys, an alert with the preset's cost, and
   power and display events, for [Hammerspoon](https://www.hammerspoon.org).
 - `tools/`: offline checks and previews, live GPU power measuring, and the
@@ -58,6 +59,9 @@ ln -s ~/src/ghostty-fx/shaders ~/.config/ghostty/shaders
 
 # ghostty-fx on your PATH, e.g.
 ln -s ~/src/ghostty-fx/bin/ghostty-fx ~/bin/ghostty-fx
+
+# tab completion in fish (optional)
+ln -s ~/src/ghostty-fx/completions/ghostty-fx.fish ~/.config/fish/completions/
 ```
 
 If `~/.config/ghostty/shaders` already holds shaders of your own, move them
