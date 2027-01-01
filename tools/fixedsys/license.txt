@@ -1,0 +1,6 @@
+Fixedsys Excelsior 3.02, by Darien Valentine, with programming ligatures by Kirill
+Pertsev (https://github.com/kika/fixedsys). Its distribution terms:
+
+The creator(s) of this content have released it to the public domain. For jurisdictions
+where this is not permitted, it is released under the terms of the Creative Commons Zero
+Dedication.

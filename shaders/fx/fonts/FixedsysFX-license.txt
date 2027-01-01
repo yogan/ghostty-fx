@@ -1,0 +1,10 @@
+Fixedsys FX is Fixedsys Excelsior without its signs at the codes Nerd Font icons use,
+made by tools/fixedsys/extend.py, and FixedsysFX-Bold.ttf its bold face, made by
+tools/embolden.py. The original's terms hold for all:
+
+Fixedsys Excelsior 3.02, by Darien Valentine, with programming ligatures by Kirill
+Pertsev (https://github.com/kika/fixedsys). Its distribution terms:
+
+The creator(s) of this content have released it to the public domain. For jurisdictions
+where this is not permitted, it is released under the terms of the Creative Commons Zero
+Dedication.
