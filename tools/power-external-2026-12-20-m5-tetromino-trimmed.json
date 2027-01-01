@@ -94,6 +94,258 @@
     "clock": 338.0,
     "cycles": 109.5
    }
+  ],
+  "tetromino:STAGE=1": [
+   {
+    "gpu": 767.5,
+    "cpu": 748.0,
+    "mac": 8950.0,
+    "active": 54.730000000000004,
+    "clock": 341.5,
+    "cycles": 186.9
+   },
+   {
+    "gpu": 809.0,
+    "cpu": 771.0,
+    "mac": 9857.0,
+    "active": 58.83,
+    "clock": 338.0,
+    "cycles": 198.8
+   },
+   {
+    "gpu": 797.5,
+    "cpu": 728.5,
+    "mac": 9011.0,
+    "active": 57.165,
+    "clock": 344.0,
+    "cycles": 196.6
+   },
+   {
+    "gpu": 824.0,
+    "cpu": 779.5,
+    "mac": 10036.0,
+    "active": 57.724999999999994,
+    "clock": 348.0,
+    "cycles": 200.9
+   },
+   {
+    "gpu": 807.0,
+    "cpu": 718.0,
+    "mac": 9891.0,
+    "active": 58.515,
+    "clock": 338.5,
+    "cycles": 198.1
+   }
+  ],
+  "tetromino:STAGE=2": [
+   {
+    "gpu": 879.5,
+    "cpu": 717.5,
+    "mac": 11878.0,
+    "active": 65.03,
+    "clock": 338.5,
+    "cycles": 220.1
+   },
+   {
+    "gpu": 894.0,
+    "cpu": 807.5,
+    "mac": 9669.0,
+    "active": 64.63,
+    "clock": 338.5,
+    "cycles": 218.8
+   },
+   {
+    "gpu": 895.0,
+    "cpu": 791.0,
+    "mac": 9788.0,
+    "active": 61.835,
+    "clock": 349.0,
+    "cycles": 215.8
+   },
+   {
+    "gpu": 917.5,
+    "cpu": 727.5,
+    "mac": 10091.0,
+    "active": 64.24000000000001,
+    "clock": 357.5,
+    "cycles": 229.7
+   },
+   {
+    "gpu": 865.0,
+    "cpu": 731.5,
+    "mac": 9891.0,
+    "active": 60.5,
+    "clock": 345.5,
+    "cycles": 209.0
+   }
+  ],
+  "tetromino:STAGE=3": [
+   {
+    "gpu": 823.5,
+    "cpu": 729.5,
+    "mac": 11878.0,
+    "active": 61.675,
+    "clock": 338.0,
+    "cycles": 208.5
+   },
+   {
+    "gpu": 845.5,
+    "cpu": 766.0,
+    "mac": 9669.0,
+    "active": 61.42,
+    "clock": 343.0,
+    "cycles": 210.7
+   },
+   {
+    "gpu": 853.5,
+    "cpu": 762.5,
+    "mac": 9788.0,
+    "active": 59.585,
+    "clock": 353.5,
+    "cycles": 210.6
+   },
+   {
+    "gpu": 843.5,
+    "cpu": 772.0,
+    "mac": 10091.0,
+    "active": 60.79,
+    "clock": 346.5,
+    "cycles": 210.6
+   },
+   {
+    "gpu": 837.5,
+    "cpu": 1232.5,
+    "mac": 9891.0,
+    "active": 60.17,
+    "clock": 338.0,
+    "cycles": 203.4
+   }
+  ],
+  "tetromino:STAGE=4": [
+   {
+    "gpu": 786.0,
+    "cpu": 762.0,
+    "mac": 18377.0,
+    "active": 56.065,
+    "clock": 338.0,
+    "cycles": 189.5
+   },
+   {
+    "gpu": 754.5,
+    "cpu": 746.5,
+    "mac": 10471.0,
+    "active": 53.815,
+    "clock": 338.0,
+    "cycles": 181.9
+   },
+   {
+    "gpu": 807.0,
+    "cpu": 738.5,
+    "mac": 9863.0,
+    "active": 56.815,
+    "clock": 349.0,
+    "cycles": 198.3
+   },
+   {
+    "gpu": 791.5,
+    "cpu": 776.5,
+    "mac": 9955.0,
+    "active": 55.59,
+    "clock": 338.0,
+    "cycles": 187.9
+   },
+   {
+    "gpu": 824.5,
+    "cpu": 839.0,
+    "mac": 10972.0,
+    "active": 56.254999999999995,
+    "clock": 348.0,
+    "cycles": 195.8
+   }
+  ],
+  "tetromino:STAGE=5": [
+   {
+    "gpu": 848.5,
+    "cpu": 809.0,
+    "mac": 18377.0,
+    "active": 58.24,
+    "clock": 340.5,
+    "cycles": 198.3
+   },
+   {
+    "gpu": 868.0,
+    "cpu": 754.0,
+    "mac": 10471.0,
+    "active": 61.925,
+    "clock": 341.0,
+    "cycles": 211.2
+   },
+   {
+    "gpu": 852.0,
+    "cpu": 740.5,
+    "mac": 9863.0,
+    "active": 57.76,
+    "clock": 345.0,
+    "cycles": 199.3
+   },
+   {
+    "gpu": 882.0,
+    "cpu": 829.5,
+    "mac": 9955.0,
+    "active": 61.03,
+    "clock": 350.0,
+    "cycles": 213.6
+   },
+   {
+    "gpu": 912.0,
+    "cpu": 789.0,
+    "mac": 10972.0,
+    "active": 61.855000000000004,
+    "clock": 351.0,
+    "cycles": 217.1
+   }
+  ],
+  "tetromino:STAGE=6": [
+   {
+    "gpu": 857.5,
+    "cpu": 743.0,
+    "mac": 10020.0,
+    "active": 58.72,
+    "clock": 365.0,
+    "cycles": 214.3
+   },
+   {
+    "gpu": 953.5,
+    "cpu": 769.5,
+    "mac": 9017.0,
+    "active": 57.815,
+    "clock": 385.5,
+    "cycles": 222.9
+   },
+   {
+    "gpu": 825.5,
+    "cpu": 781.5,
+    "mac": 10272.0,
+    "active": 57.584999999999994,
+    "clock": 347.0,
+    "cycles": 199.8
+   },
+   {
+    "gpu": 846.0,
+    "cpu": 766.5,
+    "mac": 8706.0,
+    "active": 57.725,
+    "clock": 364.0,
+    "cycles": 210.1
+   },
+   {
+    "gpu": 810.0,
+    "cpu": 754.0,
+    "mac": 9615.0,
+    "active": 56.445,
+    "clock": 348.0,
+    "cycles": 196.4
+   }
   ]
  },
  "median": {
@@ -112,6 +364,54 @@
    "active": 32.260000000000005,
    "clock": 338.0,
    "cycles": 109.0
+  },
+  "tetromino:STAGE=1": {
+   "gpu": 807.0,
+   "cpu": 748.0,
+   "mac": 9857.0,
+   "active": 57.724999999999994,
+   "clock": 341.5,
+   "cycles": 198.1
+  },
+  "tetromino:STAGE=2": {
+   "gpu": 894.0,
+   "cpu": 731.5,
+   "mac": 9891.0,
+   "active": 64.24000000000001,
+   "clock": 345.5,
+   "cycles": 218.8
+  },
+  "tetromino:STAGE=3": {
+   "gpu": 843.5,
+   "cpu": 766.0,
+   "mac": 9891.0,
+   "active": 60.79,
+   "clock": 343.0,
+   "cycles": 210.6
+  },
+  "tetromino:STAGE=4": {
+   "gpu": 791.5,
+   "cpu": 762.0,
+   "mac": 10471.0,
+   "active": 56.065,
+   "clock": 338.0,
+   "cycles": 189.5
+  },
+  "tetromino:STAGE=5": {
+   "gpu": 868.0,
+   "cpu": 789.0,
+   "mac": 10471.0,
+   "active": 61.03,
+   "clock": 345.0,
+   "cycles": 211.2
+  },
+  "tetromino:STAGE=6": {
+   "gpu": 846.0,
+   "cpu": 766.5,
+   "mac": 9615.0,
+   "active": 57.725,
+   "clock": 364.0,
+   "cycles": 210.1
   }
  },
  "extra": {
@@ -123,18 +423,120 @@
     396.0,
     512.5
    ]
+  },
+  "tetromino:STAGE=1": {
+   "gpu": 406.0,
+   "active": 25.5,
+   "cycles": 88.6,
+   "gpu_range": [
+    376.0,
+    424.5
+   ]
+  },
+  "tetromino:STAGE=2": {
+   "gpu": 495.5,
+   "active": 32.0,
+   "cycles": 109.8,
+   "gpu_range": [
+    464.0,
+    518.0
+   ]
+  },
+  "tetromino:STAGE=3": {
+   "gpu": 444.0,
+   "active": 28.6,
+   "cycles": 101.1,
+   "gpu_range": [
+    432.0,
+    454.0
+   ]
+  },
+  "tetromino:STAGE=4": {
+   "gpu": 394.5,
+   "active": 23.8,
+   "cycles": 80.5,
+   "gpu_range": [
+    357.5,
+    423.5
+   ]
+  },
+  "tetromino:STAGE=5": {
+   "gpu": 471.0,
+   "active": 28.8,
+   "cycles": 102.2,
+   "gpu_range": [
+    452.5,
+    511.0
+   ]
+  },
+  "tetromino:STAGE=6": {
+   "gpu": 446.5,
+   "active": 25.5,
+   "cycles": 101.2,
+   "gpu_range": [
+    409.0,
+    556.5
+   ]
   }
  },
  "chains": {
   "tetromino": [
    "092949bd8736c323453193fbea9243151a0dac48393da0a19af8b5e573ce2e5b",
    "073346b3dc7943754e6f20cb71da0b83ba95e72e2df968e0cbea084262782d65"
+  ],
+  "tetromino:STAGE=1": [
+   "092949bd8736c323453193fbea9243151a0dac48393da0a19af8b5e573ce2e5b",
+   "1dd2290350204f84d4279f47d7c734a9fe2231fc2250c9d2454755cd1332c5dd"
+  ],
+  "tetromino:STAGE=2": [
+   "092949bd8736c323453193fbea9243151a0dac48393da0a19af8b5e573ce2e5b",
+   "647db3b047af2712f35cabbbee0187b3cbf37aab9f1ccafd44b2331f2814e0bd"
+  ],
+  "tetromino:STAGE=3": [
+   "092949bd8736c323453193fbea9243151a0dac48393da0a19af8b5e573ce2e5b",
+   "44eebc7c287e81bc202b6d9fbb17cb45a01d6496a26ddd68f7dac088a6156caa"
+  ],
+  "tetromino:STAGE=4": [
+   "092949bd8736c323453193fbea9243151a0dac48393da0a19af8b5e573ce2e5b",
+   "97ba0d20513181a4bc98dfde3f8a09ef82349b8d2e2ec30e612c93775ea0915f"
+  ],
+  "tetromino:STAGE=5": [
+   "092949bd8736c323453193fbea9243151a0dac48393da0a19af8b5e573ce2e5b",
+   "df192aeba45c364975ab7aa31fc5f1b26c679045ab4dfca79e91d66d962161c6"
+  ],
+  "tetromino:STAGE=6": [
+   "092949bd8736c323453193fbea9243151a0dac48393da0a19af8b5e573ce2e5b",
+   "aad9e7b63c29fd1cd763ccbd260671c07670d3f891a37343a53b6132620f72d1"
   ]
  },
  "codes": {
   "tetromino": [
    "92dbe9c353b2e9acc3e36244f3bd731dda93b211c51391ab550e963c26da114c",
    "0b2c23fd83c705d77aa15d03fcf9e878d62f8140c9e547710f9be95d33adc0e5"
+  ],
+  "tetromino:STAGE=1": [
+   "92dbe9c353b2e9acc3e36244f3bd731dda93b211c51391ab550e963c26da114c",
+   "9bd45b1e6c58e2fa12f8f06e21444af0e3ef3014dc0e5d2fd51228d1c34dc115"
+  ],
+  "tetromino:STAGE=2": [
+   "92dbe9c353b2e9acc3e36244f3bd731dda93b211c51391ab550e963c26da114c",
+   "15d49a3aa2caebf1b4d45af6686409ef462491131d8d17e5551fbd5ece1a3d11"
+  ],
+  "tetromino:STAGE=3": [
+   "92dbe9c353b2e9acc3e36244f3bd731dda93b211c51391ab550e963c26da114c",
+   "d8f227eaff3431c474de96c1845cb950ae92f1b6da9b3c2ed6a71498b800d69a"
+  ],
+  "tetromino:STAGE=4": [
+   "92dbe9c353b2e9acc3e36244f3bd731dda93b211c51391ab550e963c26da114c",
+   "c2c4c63cd6c96204576b4077d5a00e27c30c5f53e4b05c6dd05c6d6fc0762b49"
+  ],
+  "tetromino:STAGE=5": [
+   "92dbe9c353b2e9acc3e36244f3bd731dda93b211c51391ab550e963c26da114c",
+   "692f0b364c61796b4437399b1065d0963cb133683c6d144ac7233e1712992554"
+  ],
+  "tetromino:STAGE=6": [
+   "92dbe9c353b2e9acc3e36244f3bd731dda93b211c51391ab550e963c26da114c",
+   "3ccb38f9efc4fdb36f8dc175c4e124030dce6ec65e6ffa2b1906c79efe75ab18"
   ]
  },
  "baseline": {}
