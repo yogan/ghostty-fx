@@ -18,6 +18,8 @@
 // around text. Away from the cursor, returns after the one read while it
 // rests.
 
+// A letter's width and line height, in em; ghostty-fx puts in the preset's font's.
+const vec2 FONT_EM = vec2(0.6, 1.32);
 const float WAKE_LIFE = 1.5; // seconds a typing firefly glows
 const float WAKE_RISE = 1.4; // how far it rises, in font heights
 const float WORD_JUMP = 8.0; // same-row moves up to this many cells are word jumps
@@ -172,7 +174,7 @@ void recolorCursor(inout vec4 color, vec2 fragCoord) {
     vec3 to = corner.rgb + bg * (1.0 - corner.a);
     if (distance(to, bg) < 0.25) return;
     bool under = c.z > c.w;
-    float fh = under ? c.z * 2.2 : c.w;
+    float fh = under ? c.z * FONT_EM.y / FONT_EM.x : c.w;
     bool block = !under && c.z > 0.3 * fh;
     vec3 from = block ? iCursorText : bg; // what the rest of the pixel is
     vec3 shown = color.rgb + bg * (1.0 - color.a);
@@ -193,8 +195,8 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord)
     recolorCursor(fragColor, fragCoord);
 
     // sizes from the font's height, by the rectangle's shape (wider than tall is an underline: the style switches first)
-    float height = c.z > c.w ? c.z * 2.2 : c.w;
-    float width = c.z < 0.3 * height || c.z > c.w ? height / 2.2 : c.z; // a bar or an underline
+    float height = c.z > c.w ? c.z * FONT_EM.y / FONT_EM.x : c.w;
+    float width = c.z < 0.3 * height || c.z > c.w ? height * FONT_EM.x / FONT_EM.y : c.z; // a bar or an underline
     vec2 cc = c.xy + vec2(c.z, -c.w) * 0.5;
     vec3 bg = iBackgroundColor;
     // behind text: a letter's own pixels stay as they are

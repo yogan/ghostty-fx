@@ -1,13 +1,16 @@
 // ghostty-fx: Night Garden
+// ghostty-fx-font: Rec Mono Casual; 2x 17 pt; 1x 22 pt; cask font-recursive-code
+// ghostty-fx-theme: themes/night-garden
+// ghostty-fx-accent: purple
 // ghostty-fx-config: cursor-color = #f5c2e7
 // ghostty-fx-config: cursor-text = #1e1e2e
 // ghostty-fx-cursor: cursor/sprout.glsl
 // ghostty-fx-variants: Clearing: GLADE=false, lighter
-// Power (GPU over effects off; M5 Pro, December 2026; code 6ae79434; see fx/README.md, Battery cost):
-// external 0.54 W; built-in 4.14 W.
+// Power (GPU over effects off; M5 Pro, December 2026; code a5600808; see fx/README.md, Battery cost):
+// external 0.56 W, Clearing 0.37 W; built-in 3.86 W, Clearing 2.44 W.
 // Power (GPU over effects off; M4 Pro, December 2026; see fx/README.md, Battery cost):
-// external not measured; built-in not measured.
-// No accents: text the apps mark looks as any other.
+// external not measured, Clearing not measured; built-in not measured, Clearing not measured.
+// No marked text: what the apps mark looks as any other.
 // A living, bioluminescent night garden behind the terminal, opaque (own shader):
 // - the garden goes on upward as a misty glade, out of focus: moonlight falls
 //   in shafts through the canopy, giant mushrooms with glowing undersides stand
@@ -120,11 +123,12 @@ vec3 blossomPalette(float h) {
 // on each display: 29 pixels on a monitor at 22 pt, 45 on Retina at 17 pt (see
 // Font size per display in fx/README.md). Rounded, so a few steps larger or
 // smaller change nothing; 2 while the cursor gives no size.
-const float CURSOR_HEIGHT_1X = 26.4;
+const vec2 FONT_EM = vec2(0.6, 1.2); // a letter's width and line height, in em
+const float CURSOR_HEIGHT_1X = 20.0 * FONT_EM.y;
 float pixelScale() {
     // by the rectangle's shape: wider than tall is an underline (the style
     // switches before the rectangle does, as on nvim's r)
-    float h = iCurrentCursor.z > iCurrentCursor.w ? iCurrentCursor.z * 2.2 : iCurrentCursor.w;
+    float h = iCurrentCursor.z > iCurrentCursor.w ? iCurrentCursor.z * FONT_EM.y / FONT_EM.x : iCurrentCursor.w;
     if (h < 8.0 || h > 300.0) return 2.0;
     return max(1.0, floor(h / CURSOR_HEIGHT_1X + 0.5));
 }
