@@ -29,6 +29,8 @@ const float ARM = 0.6; // a bracket's arms, of the cell's side
 const float GAP = 0.18; // how far outside the cell, of the cell's width
 const float CLOSE = 0.3; // seconds it takes to close in on the new one
 const float CROSS = 0.45; // seconds the crosshair takes to fade
+// A letter's width and line height, in em; ghostty-fx puts in the preset's font's.
+const vec2 FONT_EM = vec2(0.6, 1.32);
 const float LOOP = 600.0;
 const float CELL_HEIGHT = 1.08; // adjust-cell-height in config, as in aoc.glsl
 
@@ -46,12 +48,12 @@ float hash(vec2 p) {
 void cursorCell(out vec2 at, out vec2 size, out vec2 pit) {
     vec4 c = iCurrentCursor;
     bool under = c.z > c.w;
-    float h = under ? c.z * 2.2 : c.w;
-    float scale = max(1.0, floor(h / (1.32 * 20.0) + 0.5));
-    float em = scale * max(1.0, floor(h / (1.32 * scale) + 0.5));
-    float fh = under ? floor(1.32 * em + 0.5) : c.w;
+    float h = under ? c.z * FONT_EM.y / FONT_EM.x : c.w;
+    float scale = max(1.0, floor(h / (FONT_EM.y * 17.0) + 0.5));
+    float em = scale * max(1.0, floor(h / (FONT_EM.y * scale) + 0.5));
+    float fh = under ? floor(FONT_EM.y * em + 0.5) : c.w;
     float row = floor(fh * CELL_HEIGHT + 0.5);
-    float cw = c.z > 0.3 * fh ? c.z : floor(0.6 * em + 0.5);
+    float cw = c.z > 0.3 * fh ? c.z : floor(FONT_EM.x * em + 0.5);
     size = vec2(cw, row);
     at = vec2(c.x, under ? c.y - row : c.y - fh - floor(0.5 * (row - fh)));
     pit = vec2(0.156 * cw, 0.079 * fh);
@@ -107,7 +109,7 @@ void mainImage(out vec4 color, in vec2 fragCoord) {
     vec4 c = iCurrentCursor, p = iPreviousCursor;
     float time = mod(iTime, LOOP);
     if (iCursorVisible != 0 && min(c.z, c.w) > 0.0) {
-        float h = c.z > c.w ? c.z * 2.2 : c.w;
+        float h = c.z > c.w ? c.z * FONT_EM.y / FONT_EM.x : c.w;
         if (h >= 8.0 && h <= 300.0) {
             // flickering a little, as a weak tube does, and now and then
             // dropping out for a frame or two

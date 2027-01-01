@@ -1,10 +1,13 @@
 // ghostty-fx: Watcher
+// ghostty-fx-font: OCR A; 2x 15 pt; 1x 20.5 pt; cask font-ocr
+// ghostty-fx-theme: themes/watcher
+// ghostty-fx-accent: blue
 // ghostty-fx-cursor: cursor/gaze.glsl
-// Power (GPU over effects off; M5 Pro, December 2026; code 254dbbec; see fx/README.md, Battery cost):
-// external 0.41 W; built-in 2.58 W.
+// Power (GPU over effects off; M5 Pro, December 2026; code d560df43; see fx/README.md, Battery cost):
+// external 0.41 W; built-in 1.94 W.
 // Power (GPU over effects off; M4 Pro, December 2026; see fx/README.md, Battery cost):
 // external not measured; built-in not measured.
-// No accents: text the apps mark looks as any other (its split colors
+// No marked text: what the apps mark looks as any other (its split colors
 // striped text on a panel), and nothing of the scene is worth more than the
 // glitches it already has.
 // A surveillance terminal gone bad (own shader, opaque), all of it drawn in
@@ -128,11 +131,13 @@ const float SLEEP_CYCLE = 16.0; // asleep, seconds in which it may doze half ope
 // on each display: 29 pixels on a monitor at 22 pt, 45 on Retina at 17 pt (see
 // Font size per display in fx/README.md). Rounded, so a few steps larger or
 // smaller change nothing; 2 while the cursor gives no size.
-const float CURSOR_HEIGHT_1X = 26.4;
+// A letter's width and line height, in em.
+const vec2 FONT_EM = vec2(0.723, 1.408);
+const float CURSOR_HEIGHT_1X = 17.0 * FONT_EM.y;
 float pixelScale() {
     // by the rectangle's shape: wider than tall is an underline (the style
     // switches before the rectangle does, as on nvim's r)
-    float h = iCurrentCursor.z > iCurrentCursor.w ? iCurrentCursor.z * 2.2 : iCurrentCursor.w;
+    float h = iCurrentCursor.z > iCurrentCursor.w ? iCurrentCursor.z * FONT_EM.y / FONT_EM.x : iCurrentCursor.w;
     if (h < 8.0 || h > 300.0) return 2.0;
     return max(1.0, floor(h / CURSOR_HEIGHT_1X + 0.5));
 }
@@ -292,8 +297,8 @@ int anyGlyph(float h) { return 1 + int(h * (float(G_FOREIGN_END - 1) - 0.001)); 
 // ---------- The grid ----------
 // Ghostty passes no cell size: the cursor gives it. A block's and an
 // underline's width is the cell's; a bar's is not, so its cell comes from the
-// font: the font size snapped to whole points (the cursor is 1.32 em high,
-// a cell 0.6 em wide, both rounded by Ghostty), as rainRow() in
+// font: the font size snapped to whole points (FONT_EM: the cursor's height and
+// a cell's width, both rounded by Ghostty), as rainRow() in
 // cursor/glyphs.glsl. Rows are the cursor's height with adjust-cell-height.
 // The grid starts where the cursor's cell does, so it lies on the text's.
 vec2 CS = vec2(13.0, 31.0); // a cell, in pixels
@@ -305,14 +310,14 @@ vec2 BOX = vec2(0.0); // the glyph box's top left in its cell
 void findGrid() {
     vec4 c = iCurrentCursor;
     bool under = c.z > c.w;
-    float h = under ? c.z * 2.2 : c.w;
+    float h = under ? c.z * FONT_EM.y / FONT_EM.x : c.w;
     bool known = min(c.z, c.w) > 0.0 && h >= 8.0 && h <= 300.0;
     if (!known) h = 2.0 * CURSOR_HEIGHT_1X;
-    float scale = max(1.0, floor(h / (1.32 * 20.0) + 0.5));
-    float em = scale * max(1.0, floor(h / (1.32 * scale) + 0.5));
-    FH = known && !under ? c.w : floor(1.32 * em + 0.5);
+    float scale = max(1.0, floor(h / (FONT_EM.y * 17.0) + 0.5));
+    float em = scale * max(1.0, floor(h / (FONT_EM.y * scale) + 0.5));
+    FH = known && !under ? c.w : floor(FONT_EM.y * em + 0.5);
     float row = floor(FH * CELL_HEIGHT + 0.5);
-    float cw = known && c.z > 0.3 * FH ? c.z : floor(0.6 * em + 0.5);
+    float cw = known && c.z > 0.3 * FH ? c.z : floor(FONT_EM.x * em + 0.5);
     CS = vec2(cw, row);
     float top = under ? c.y - row : c.y - FH - floor(0.5 * (row - FH));
     ORG = known ? mod(vec2(c.x, top), CS) : vec2(0.0);
