@@ -83,11 +83,13 @@ const float GLASS_ALPHA = 0.85; // the glass under it: Ghostty's background-opac
 // on each display: 29 pixels on a monitor at 22 pt, 45 on Retina at 17 pt (see
 // Font size per display in fx/README.md). Rounded, so a few steps larger or
 // smaller change nothing; 2 while the cursor gives no size.
-const float CURSOR_HEIGHT_1X = 26.4;
+// A letter's width and line height, in em; ghostty-fx puts in the preset's font's.
+const vec2 FONT_EM = vec2(0.6, 1.32);
+const float CURSOR_HEIGHT_1X = 20.0 * FONT_EM.y;
 float pixelScale() {
     // by the rectangle's shape: wider than tall is an underline (the style
     // switches before the rectangle does, as on nvim's r)
-    float h = iCurrentCursor.z > iCurrentCursor.w ? iCurrentCursor.z * 2.2 : iCurrentCursor.w;
+    float h = iCurrentCursor.z > iCurrentCursor.w ? iCurrentCursor.z * FONT_EM.y / FONT_EM.x : iCurrentCursor.w;
     if (h < 8.0 || h > 300.0) return 2.0;
     return max(1.0, floor(h / CURSOR_HEIGHT_1X + 0.5));
 }
@@ -173,7 +175,7 @@ float recolorCursor(inout vec4 color, vec2 fragCoord) {
     vec3 to = corner.rgb + bg * (1.0 - corner.a);
     if (distance(to, bg) < 0.25) return 0.0;
     bool under = c.z > c.w;
-    float fh = under ? c.z * 2.2 : c.w;
+    float fh = under ? c.z * FONT_EM.y / FONT_EM.x : c.w;
     bool block = !under && c.z > 0.3 * fh && !hollowCursor(c);
     vec3 from = block ? iCursorText : bg; // what the rest of the pixel is
     vec3 shown = color.rgb + bg * (1.0 - color.a);
@@ -207,8 +209,8 @@ void drawCursor(out vec4 fragColor, in vec2 fragCoord)
 
     float ps = pixelScale();
     bool under = c.z > c.w; // by shape, not style: the style switches first (nvim's r)
-    float fh = under ? c.z * 2.2 : c.w; // the font's height for every shape
-    float cw = c.z > fh * 0.3 ? c.z : fh / 2.2; // a bar gives no width: a cell's, from the font
+    float fh = under ? c.z * FONT_EM.y / FONT_EM.x : c.w; // the font's height for every shape
+    float cw = c.z > fh * 0.3 ? c.z : fh * FONT_EM.x / FONT_EM.y; // a bar gives no width: a cell's, from the font
     float row = floor(fh * CELL_HEIGHT + 0.5);
     vec2 cc = c.xy + vec2(c.z, -c.w) * 0.5;
     vec2 pc = p.xy + vec2(p.z, -p.w) * 0.5;
@@ -427,20 +429,18 @@ void drawCursor(out vec4 fragColor, in vec2 fragCoord)
 }
 
 // Marked text: Rain's neon. Text the apps mark (tmux, fish, nvim, Claude's
-// statusline) comes in a theme color moved a few steps in blue, which looks
-// the same: see "Marked text" in aoc.glsl. tools/shader.py check keeps
-// MARKERS in step with the hex in their comments. As Matrix's cursor does,
+// statusline) comes in a color of its own (themes/rain), nvim's functions in
+// their scheme's, moved a few steps in blue, which looks the same: see "Marked
+// text" in fx/README.md. tools/shader.py check keeps MARKERS in step with the
+// hex in their comments. As Matrix's cursor does,
 // this stage tells marked stems once, after drawing, and tags them in the
 // alpha it hands on: 255 for a stem, every other opaque pixel one level less
 // (Rain reads that back as opaque). So Rain's glow taps need one compare each.
 const bool ACCENTS = true;
-const int MARKER_COUNT = 5;
+const int MARKER_COUNT = 2;
 const vec3 MARKERS[MARKER_COUNT] = vec3[](
-    vec3(178.86, 225.31, 172.27), // #a6e3a7 = green #a6e3a1: tmux session, Claude's cost and context
-    vec3(206.64, 213.71, 246.93), // #cdd6fa = text #cdd6f4: tmux's active tab, fish commands
-    vec3(145.85, 178.78, 238.74), // #89b4f4 = blue #89b4fa: nvim functions
-    vec3(245.12, 226.81, 186.16), // #f9e2b5 = yellow #f9e2af: nvim types
-    vec3(182.47, 189.70, 242.92)  // #b4bef8 = lavender #b4befe: Claude's project directory
+    vec3(131.97, 155.12, 202.78), // #7e9ccf = blue #7e9cd8: marked in the theme
+    vec3(131.97, 155.12, 219.66)  // #7e9ce1 = blue #7e9cd8: functions in nvim
 );
 
 // Off the line from the background to a marker, at most (in 0..1): rounding
@@ -448,18 +448,52 @@ const vec3 MARKERS[MARKER_COUNT] = vec3[](
 // coverage, still over two.
 const float MARK_OFF_LINE = 1.8 / 255.0;
 
+// The colors the markers imitate, in the same order.
+const vec3 MIMICS[MARKER_COUNT] = vec3[](
+    vec3(131.97, 155.12, 211.21), // #7e9cd8 blue
+    vec3(131.97, 155.12, 211.21)  // #7e9cd8 blue
+);
+
+// The screen at p (in pixels), as shown over the background.
+vec3 shownAt(vec2 p) {
+    vec4 P = texture(iChannel0, p / iResolution.xy);
+    return P.rgb + iBackgroundColor * (1.0 - P.a);
+}
+
+// How far q lies off the line to t.
+float offLine(vec3 q, vec3 t) {
+    return length(q - clamp(dot(q, t) / max(dot(t, t), 1e-6), 0.0, 1.02) * t);
+}
+
+// Whether a pixel shown as p, on marker i's line from the background, is
+// really the theme color it imitates over a panel: blue dimmed or thinned by a
+// soft edge over surface 0 (Claude's statusline) lands on the line of the
+// marked blue over the glass. The panel tells: the darkest of four pixels
+// along the row, spread so that one of them misses every stroke. Only
+// pixels already on a marker's line get here, so the reads cost next to nothing.
+bool isMimic(vec3 p, int i, vec2 fragCoord) {
+    vec3 panel = p;
+    for (int k = 0; k < 4; k++) {
+        float side = k % 2 == 0 ? 1.0 : -1.0;
+        vec3 c = shownAt(fragCoord + side * vec2(k < 2 ? 5.0 : 10.0, 1.0));
+        if (dot(c, vec3(1.0)) < dot(panel, vec3(1.0))) panel = c;
+    }
+    vec3 q = p - panel;
+    return offLine(q, MIMICS[i] / 255.0 - panel) < offLine(q, MARKERS[i] / 255.0 - panel);
+}
+
 // Whether a pixel is a marker's color blended with the background: on the line
 // between them, at least half covered (so rounding can't hide the few steps of
 // blue that tell a marker from its theme color). A letter's stems and its soft
 // edges, also on thin strokes, which have no pixel of the marker's own color.
-bool isMarker(vec4 P) {
+bool isMarker(vec4 P, vec2 fragCoord) {
     vec3 bg = iBackgroundColor;
     vec3 d = P.rgb + bg * (1.0 - P.a) - bg; // as shown, from the background
     if (dot(d, d) < 0.0025) return false; // the background: most pixels
     for (int i = 0; i < MARKER_COUNT; i++) {
         vec3 e = MARKERS[i] / 255.0 - bg;
         float a = dot(d, e) / dot(e, e);
-        if (a >= 0.5 && a <= 1.02 && length(d - a * e) < MARK_OFF_LINE) return true;
+        if (a >= 0.5 && a <= 1.02 && length(d - a * e) < MARK_OFF_LINE) return !isMimic(bg + d, i, fragCoord);
     }
     return false;
 }
@@ -467,6 +501,6 @@ bool isMarker(vec4 P) {
 void mainImage(out vec4 color, in vec2 fragCoord) {
     drawCursor(color, fragCoord);
     if (!ACCENTS) return; // plain Rain reads the alpha as it is
-    if (!isMarker(floor(clamp(color, 0.0, 1.0) * 255.0 + 0.5) / 255.0))
+    if (!isMarker(floor(clamp(color, 0.0, 1.0) * 255.0 + 0.5) / 255.0, fragCoord))
         color.a = min(color.a, 254.0 / 255.0);
 }

@@ -1,11 +1,14 @@
 // ghostty-fx: Rain
+// ghostty-fx-font: IBM Plex Mono; 2x 17 pt; 1x 22 pt; cask font-ibm-plex-mono
+// ghostty-fx-theme: themes/rain
+// ghostty-fx-accent: graphite
 // ghostty-fx-cursor: cursor/raindrops.glsl
-// Power (GPU over effects off; M5 Pro, December 2026; code 95759ee0; see fx/README.md, Battery cost):
-// external 0.37 W, with accents 0.52 W; built-in 1.91 W, with accents 2.76 W.
+// Power (GPU over effects off; M5 Pro, December 2026; code f042c0f1; see fx/README.md, Battery cost):
+// external 0.52 W; built-in 3.26 W.
 // Power (GPU over effects off; M4 Pro, December 2026; see fx/README.md, Battery cost):
-// external not measured, with accents not measured; built-in not measured, with accents not measured.
-// Accents: text the apps mark glows or stands out (see "Marked text"
-// below); ACCENTS false leaves it out, as when running light. Marked text is
+// external not measured; built-in not measured.
+// Marked text: what the apps mark glows or stands out (see "Marked text"
+// below); ACCENTS false leaves it out. Marked text is
 // a neon sign behind the wet pane: its strokes burn with a pale core, a soft
 // halo in its color around it, and the drops just below it glow in its color.
 // The cursor stage tags its stems (see "Marked text"): treat the two as a pair.
@@ -108,11 +111,12 @@ const float TAU = 6.2831853;
 // on each display: 29 pixels on a monitor at 22 pt, 45 on Retina at 17 pt (see
 // Font size per display in fx/README.md). Rounded, so a few steps larger or
 // smaller change nothing; 2 while the cursor gives no size.
-const float CURSOR_HEIGHT_1X = 26.4;
+const vec2 FONT_EM = vec2(0.6, 1.3); // a letter's width and line height, in em
+const float CURSOR_HEIGHT_1X = 20.0 * FONT_EM.y;
 float pixelScale() {
     // by the rectangle's shape: wider than tall is an underline (the style
     // switches before the rectangle does, as on nvim's r)
-    float h = iCurrentCursor.z > iCurrentCursor.w ? iCurrentCursor.z * 2.2 : iCurrentCursor.w;
+    float h = iCurrentCursor.z > iCurrentCursor.w ? iCurrentCursor.z * FONT_EM.y / FONT_EM.x : iCurrentCursor.w;
     if (h < 8.0 || h > 300.0) return 2.0;
     return max(1.0, floor(h / CURSOR_HEIGHT_1X + 0.5));
 }
@@ -370,7 +374,7 @@ float lightning(float time) {
 // ---------- Marked text ----------
 // Text the apps mark (tmux, fish, nvim, Claude's statusline) comes in a theme
 // color moved a few steps in blue, which looks the same: see "Marked text" in
-// aoc.glsl. The cursor stage (cursor/raindrops.glsl, with the MARKERS table)
+// fx/README.md. The cursor stage (cursor/raindrops.glsl, with the MARKERS table)
 // tells marked stems once and tags them in alpha, 255, every other opaque
 // pixel one level less, as Matrix's does: here a stem is one compare. A
 // marked letter burns with a pale core and the pixels beside it in its light,
