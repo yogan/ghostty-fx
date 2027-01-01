@@ -25,11 +25,13 @@ const vec3 CURSOR = vec3(0.92, 0.90, 0.82); // the cursor's own color: a VCR men
 // on each display: 29 pixels on a monitor at 22 pt, 45 on Retina at 17 pt (see
 // Font size per display in fx/README.md). Rounded, so a few steps larger or
 // smaller change nothing; 2 while the cursor gives no size.
+// A letter's width and line height, in em; ghostty-fx puts in the preset's font's.
+const vec2 FONT_EM = vec2(0.6, 1.32);
 const float CURSOR_HEIGHT_1X = 26.4;
 float pixelScale() {
     // by the rectangle's shape: wider than tall is an underline (the style
     // switches before the rectangle does, as on nvim's r)
-    float h = iCurrentCursor.z > iCurrentCursor.w ? iCurrentCursor.z * 2.2 : iCurrentCursor.w;
+    float h = iCurrentCursor.z > iCurrentCursor.w ? iCurrentCursor.z * FONT_EM.y / FONT_EM.x : iCurrentCursor.w;
     if (h < 8.0 || h > 300.0) return 2.0;
     return max(1.0, floor(h / CURSOR_HEIGHT_1X + 0.5));
 }
@@ -59,7 +61,7 @@ void recolorCursor(inout vec4 color, vec2 at) {
     vec3 to = corner.rgb + bg * (1.0 - corner.a);
     if (distance(to, bg) < 0.25) return;
     bool under = c.z > c.w;
-    float fh = under ? c.z * 2.2 : c.w;
+    float fh = under ? c.z * FONT_EM.y / FONT_EM.x : c.w;
     bool block = !under && c.z > 0.3 * fh;
     vec3 from = block ? iCursorText : bg; // what the rest of the pixel is
     vec3 shown = color.rgb + bg * (1.0 - color.a);
@@ -93,7 +95,7 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord)
     if (jump < 0.5) return;
 
     // Scale tape damage in font heights; an underline only gives that via its width.
-    float cell = c.z > c.w ? c.z * 2.2 : c.w;
+    float cell = c.z > c.w ? c.z * FONT_EM.y / FONT_EM.x : c.w;
     // small for typing, up to 1 for big jumps
     bool typing = jump < cell * 2.0;
     float size = typing ? 0.06 : clamp(jump / (cell * 12.0), 0.2, 1.0);

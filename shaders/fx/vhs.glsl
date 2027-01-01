@@ -1,12 +1,17 @@
 // ghostty-fx: VHS
+// ghostty-fx-font: VT323 FX; 2x 23 pt; 1x 32 pt; styles Regular, Bold; file fonts/VT323FX.ttf
+// ghostty-fx-theme: themes/vhs
+// ghostty-fx-accent: pink
+// ghostty-fx-config: font-feature = -liga
+// ghostty-fx-config: adjust-cell-height = 12%
 // ghostty-fx-cursor: cursor/glitch.glsl
 // ghostty-fx-variants: Plain: ACCENTS=false, lighter
-// Power (GPU over effects off; M5 Pro, December 2026; code ee9edd73; see fx/README.md, Battery cost):
-// external 0.13 W, with accents 0.36 W; built-in 0.67 W, with accents 2.44 W.
+// Power (GPU over effects off; M5 Pro, December 2026; code 4f85630b; see fx/README.md, Battery cost):
+// external 0.32 W, Plain 0.12 W; built-in 1.61 W, Plain 0.58 W.
 // Power (GPU over effects off; M4 Pro, December 2026; see fx/README.md, Battery cost):
-// external 0.14 W, with accents 0.40 W; built-in 0.36 W, with accents 1.89 W.
-// Accents: text the apps mark glows or stands out (see "Marked text"
-// below); ACCENTS false leaves it out, as when running light. Marked text is the VCR's on-screen display: drawn after
+// external 0.40 W, Plain 0.14 W; built-in 1.89 W, Plain 0.36 W.
+// Marked text: what the apps mark glows or stands out (see "Marked text"
+// below); ACCENTS false leaves it out (its Plain variant). Marked text is the VCR's on-screen display: drawn after
 // the tape, so only the tube bends it (and a frame jump moves it with the
 // picture), while the picture around wobbles, bleeds and smears. After the window gets focus, "PLAY ▶" shows for a few
 // seconds, as when a tape starts, and "PAUSE ❚❚" after it loses focus (the
@@ -118,22 +123,19 @@ float osdBlock(ivec2 b, int text) {
 const vec4 BG_UNDERLAY = vec4(0.05, 0.05, 0.05, 0.75);
 
 // ---------- Marked text ----------
-// Text the apps mark (tmux, fish, nvim, Claude's statusline) comes in a theme
-// color moved a few steps in blue, which looks the same: see "Marked text" in
-// aoc.glsl, where this comes from. tools/shader.py check keeps MARKERS in step
+// Text the apps mark (tmux, fish, nvim, Claude's statusline) comes in a color
+// of its own (themes/vhs), nvim's functions in their scheme's, moved a few steps
+// in blue, which looks the same: see "Marked text" in fx/README.md.
+// tools/shader.py check keeps MARKERS in step
 // with the hex in their comments. ACCENTS false leaves all of it out.
 // Here marked letters are told by their stems and the pixels beside them:
 // a marker's own color there or a pixel to a side, five reads where telling
-// their soft edges takes a dozen and a fit to every theme color (as aoc.glsl
-// does).
+// their soft edges takes a dozen and a fit to every theme color.
 const bool ACCENTS = true;
-const int MARKER_COUNT = 5;
+const int MARKER_COUNT = 2;
 const vec3 MARKERS[MARKER_COUNT] = vec3[](
-    vec3(178.86, 225.31, 172.27), // #a6e3a7 = green #a6e3a1: tmux session, Claude's cost and context
-    vec3(206.64, 213.71, 246.93), // #cdd6fa = text #cdd6f4: tmux's active tab, fish commands
-    vec3(145.85, 178.78, 238.74), // #89b4f4 = blue #89b4fa: nvim functions
-    vec3(245.12, 226.81, 186.16), // #f9e2b5 = yellow #f9e2af: nvim types
-    vec3(182.47, 189.70, 242.92)  // #b4bef8 = lavender #b4befe: Claude's project directory
+    vec3(78.80, 158.68, 162.57), // #24a1a4 = teal #24a1ad: marked in the theme
+    vec3(78.80, 158.68, 179.22)  // #24a1b6 = teal #24a1ad: functions in nvim
 );
 // One pixel of the screen, unfiltered, as Ghostty drew it (premultiplied).
 vec4 markTexel(vec2 p) {
@@ -146,27 +148,78 @@ vec4 markTexel(vec2 p) {
 // coverage, still over two.
 const float MARK_OFF_LINE = 1.8 / 255.0;
 
+// The colors the markers imitate, in the same order.
+const vec3 MIMICS[MARKER_COUNT] = vec3[](
+    vec3(78.80, 158.68, 170.88), // #24a1ad teal
+    vec3(78.80, 158.68, 170.88)  // #24a1ad teal
+);
+
+// The screen at p (in pixels), as shown over the background.
+vec3 shownAt(vec2 p) {
+    vec4 P = markTexel(p);
+    return P.rgb + iBackgroundColor * (1.0 - P.a);
+}
+
+// How far q lies off the line to t.
+float offLine(vec3 q, vec3 t) {
+    return length(q - clamp(dot(q, t) / max(dot(t, t), 1e-6), 0.0, 1.02) * t);
+}
+
+// Whether a pixel shown as p, on marker i's line from the background, is
+// really the theme color it imitates over a panel: blue dimmed or thinned by a
+// soft edge over surface 0 (Claude's statusline) lands on the line of the
+// marked blue over the glass. The panel tells: the darkest of four pixels
+// along the row, spread so that one of them misses every stroke. Only
+// pixels already on a marker's line get here, so the reads cost next to nothing.
+bool isMimic(vec3 p, int i, vec2 at) {
+    vec3 panel = p;
+    for (int k = 0; k < 4; k++) {
+        float side = k % 2 == 0 ? 1.0 : -1.0;
+        vec3 c = shownAt(at + side * vec2(k < 2 ? 5.0 : 10.0, 1.0));
+        if (dot(c, vec3(1.0)) < dot(panel, vec3(1.0))) panel = c;
+    }
+    vec3 q = p - panel;
+    return offLine(q, MIMICS[i] / 255.0 - panel) < offLine(q, MARKERS[i] / 255.0 - panel);
+}
+
 // Whether a pixel is a marker's color blended with the background: on the line
 // between them, at least half covered (so rounding can't hide the few steps of
 // blue that tell a marker from its theme color). A letter's stems and its soft
 // edges, also on thin strokes, which have no pixel of the marker's own color.
-bool isMarker(vec4 P) {
+// which tells the marker.
+bool isMarker(vec4 P, inout int which) {
     vec3 bg = iBackgroundColor;
     vec3 d = P.rgb + bg * (1.0 - P.a) - bg; // as shown, from the background
     if (dot(d, d) < 0.0025) return false; // the background: most pixels
     for (int i = 0; i < MARKER_COUNT; i++) {
         vec3 e = MARKERS[i] / 255.0 - bg;
         float a = dot(d, e) / dot(e, e);
-        if (a >= 0.5 && a <= 1.02 && length(d - a * e) < MARK_OFF_LINE) return true;
+        if (a >= 0.5 && a <= 1.02 && length(d - a * e) < MARK_OFF_LINE) { which = i; return true; }
     }
     return false;
 }
 
 // Whether p (in pixels) is on marked text or beside it: a marker's own color
-// there or one pixel to a side.
+// there or one pixel to a side. The panel is looked up once, for the first
+// such pixel; once for each cost a tenth more GPU time, and marked and
+// ordinary letters don't touch.
 bool nearMarker(vec2 p) {
-    return isMarker(markTexel(p)) || isMarker(markTexel(p + vec2(1.0, 0.0))) || isMarker(markTexel(p - vec2(1.0, 0.0)))
-        || isMarker(markTexel(p + vec2(0.0, 1.0))) || isMarker(markTexel(p - vec2(0.0, 1.0)));
+    int i = -1;
+    vec2 at = p;
+    if (!isMarker(markTexel(at), i)) {
+        at = p + vec2(1.0, 0.0);
+        if (!isMarker(markTexel(at), i)) {
+            at = p - vec2(1.0, 0.0);
+            if (!isMarker(markTexel(at), i)) {
+                at = p + vec2(0.0, 1.0);
+                if (!isMarker(markTexel(at), i)) {
+                    at = p - vec2(0.0, 1.0);
+                    if (!isMarker(markTexel(at), i)) return false;
+                }
+            }
+        }
+    }
+    return !isMimic(shownAt(at), i, at);
 }
 
 // ---------- end of marked text ----------
@@ -178,11 +231,12 @@ bool nearMarker(vec2 p) {
 // on each display: 29 pixels on a monitor at 22 pt, 45 on Retina at 17 pt (see
 // Font size per display in fx/README.md). Rounded, so a few steps larger or
 // smaller change nothing; 2 while the cursor gives no size.
+const vec2 FONT_EM = vec2(0.4, 1.0); // a letter's width and line height, in em
 const float CURSOR_HEIGHT_1X = 26.4;
 float pixelScale() {
     // by the rectangle's shape: wider than tall is an underline (the style
     // switches before the rectangle does, as on nvim's r)
-    float h = iCurrentCursor.z > iCurrentCursor.w ? iCurrentCursor.z * 2.2 : iCurrentCursor.w;
+    float h = iCurrentCursor.z > iCurrentCursor.w ? iCurrentCursor.z * FONT_EM.y / FONT_EM.x : iCurrentCursor.w;
     if (h < 8.0 || h > 300.0) return 2.0;
     return max(1.0, floor(h / CURSOR_HEIGHT_1X + 0.5));
 }
@@ -292,7 +346,7 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
         // picture), but not the tape's wobble; "PLAY ▶" stays where it is
         vec2 q = tube * iResolution.xy;
         vec2 m = fract(tube + vec2(0.0, jump_offset)) * iResolution.xy;
-        float height = iCurrentCursor.z > iCurrentCursor.w ? iCurrentCursor.z * 2.2 : iCurrentCursor.w;
+        float height = iCurrentCursor.z > iCurrentCursor.w ? iCurrentCursor.z * FONT_EM.y / FONT_EM.x : iCurrentCursor.w;
         float row = height > 0.0 ? height : 24.0;
         float shift = max(1.0, floor(row * 0.08 + 0.5));
         // on and beside the letters, the pixels as Ghostty drew them, edges
