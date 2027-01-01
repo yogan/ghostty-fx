@@ -34,7 +34,7 @@
 // Ghostty's shader y axis points down on macOS, so rows count downward.
 // The rain stays dimmer than glowing marked text; only fresh cursor glyphs,
 // for their first moments, and some leading glyphs far from any text come out
-// in a marker color (see MARKERS), so Matrix draws them pale, near white, with
+// in the marked color (see MARKED), so Matrix draws them pale, near white, with
 // a glow, as in the film.
 // Runs before Matrix, which turns everything into green phosphor.
 
@@ -51,7 +51,10 @@ const float RAIN_DENSITY = 0.6; // share of columns in that area with a glyph
 const float IMPACT_SPEED = 30.0; // how fast the ring spreads, in cells per second
 const float HOLD = 0.12; // seconds a glyph stays put before it starts to fall
 const float RAIN_SPEED = 10.0; // rows per second (each stream a bit different)
-const float CELL_ASPECT = 0.43; // cell width / height of the font, for a bar cursor
+// A letter's width and line height in em. ghostty-fx puts in those of the font
+// a preset brings (Matrix does).
+const vec2 FONT_EM = vec2(0.6, 1.32);
+const float CELL_ASPECT = 0.43; // width / height of the background rain's cells
 const float CELL_HEIGHT = 1.08; // adjust-cell-height in config, as in aoc.glsl
 const float NEW_BRIGHT = 4.0; // new streams start this much brighter than the background rain
 const float NEW_SETTLE = 0.6; // seconds until they're as faint as the background rain
@@ -283,7 +286,7 @@ float fill(float time) {
 // BG_HIGHLIGHT_BRIGHT for a highlighted lead.
 float backgroundRain(vec2 sid, float rows, float time) {
     float col = sid.x;
-    if (hash(vec2(col, 91.7)) > BG_COLUMNS) return 0.0;
+    if (BG_COLUMNS < 1.0 && hash(vec2(col, 91.7)) > BG_COLUMNS) return 0.0;
     float speed = BG_SPEED * mix(0.85, 1.15, hash(vec2(col, 12.3)));
     float len = floor(mix(8.0, rows * 0.8, hash(vec2(col, 45.6))));
     float period = rows + len + floor(hash(vec2(col, 78.9)) * rows * 0.6);
@@ -292,12 +295,12 @@ float backgroundRain(vec2 sid, float rows, float time) {
     float pass = floor(phase / period);
     vec2 sp = vec2(col, pass);
     float local = phase - pass * period; // rows grown in this pass
-    // how full the rain was when this pass began decides whether it shows and
-    // how long it gets, so no string pops in or out on its way down
-    float start = time - local / speed; // when this pass began
-    float full = fill(start);
-    if (hash(sp + 31.7) > mix(FILL_LOW, FILL_HIGH, full)) return 0.0;
-    len = floor(len * mix(0.6, 1.0, full));
+    // Most of a column is outside its string: leave before the costly rest.
+    float row = sid.y;
+    if (row > floor(local)) return 0.0; // not there yet, stammer or not
+    float age = local / speed;
+    if (row <= floor(local) - len - age / STAMMER - 2.0) return 0.0; // gone, stammers and all
+    float start = time - age; // when this pass began
     bool highlighted = hash(sp + 7.7) < BG_HIGHLIGHT;
     // the stammer: now and then all highlighted strings hold for a tick
     // together, so each falls a row further behind the others
@@ -307,9 +310,14 @@ float backgroundRain(vec2 sid, float rows, float time) {
         if (last >= start) local -= held + clamp((time - last) * speed, 0.0, 1.0);
     }
     float head = floor(local);
+    if (row > head || row <= head - len) return 0.0; // len at its longest
+    // how full the rain was when this pass began decides whether it shows and
+    // how long it gets, so no string pops in or out on its way down
+    float full = fill(start);
+    if (hash(sp + 31.7) > mix(FILL_LOW, FILL_HIGH, full)) return 0.0;
+    len = floor(len * mix(0.6, 1.0, full));
     float prefix = hash(sp + 5.5) < BG_LATE ? 1.0 + floor(hash(sp + 6.6) * 20.0) : 0.0;
-    float row = sid.y;
-    if (row > head || row <= head - len || row < prefix) return 0.0;
+    if (row <= head - len || row < prefix) return 0.0;
     bool lead = row == head && highlighted;
     // brightest at the lower end, fading toward the top, as in the film
     return lead ? BG_HIGHLIGHT_BRIGHT : mix(BG_TAIL_DIM, 1.0, pow(1.0 - (head - row) / len, 1.5));
@@ -325,12 +333,13 @@ float fragmentRain(vec2 sid, float rows, float time) {
     float phase = time * speed + hash(vec2(col, 20.4)) * period;
     float pass = floor(phase / period);
     float grow = floor(phase - pass * period); // rows since it turned up
+    if (grow >= 8.0) return 0.0; // the longest is gone by then
     vec2 sp = vec2(col, pass);
     float len = 1.0 + floor(hash(sp + 21.5) * 4.0);
     if (grow >= 2.0 * len) return 0.0;
-    if (hash(sp + 23.7) > mix(0.3, 1.0, fill(time - grow / speed))) return 0.0;
     float r = sid.y - floor(hash(sp + 22.6) * rows); // row within it
-    return r >= max(0.0, grow - len + 1.0) && r <= min(grow, len - 1.0) ? 1.0 : 0.0;
+    if (r < max(0.0, grow - len + 1.0) || r > min(grow, len - 1.0)) return 0.0;
+    return hash(sp + 23.7) > mix(0.3, 1.0, fill(time - grow / speed)) ? 0.0 : 1.0;
 }
 
 // Pick one change tick per interval with a reproducible, cell-specific jitter.
@@ -377,36 +386,16 @@ float impact(vec2 id, float seed, float t, float radius) {
     return b * (1.0 - d * d * 0.7);
 }
 
-// Tag marked stems after drawing the cursor so every glow tap needs only one comparison.
-// Leading glyphs are drawn in the first marker's color, so they glow like it.
-const int MARKER_COUNT = 5;
-const vec3 MARKERS[MARKER_COUNT] = vec3[](
-    vec3(178.86, 225.31, 172.27), // #a6e3a7 = green #a6e3a1: tmux session, Claude's cost and context
-    vec3(206.64, 213.71, 246.93), // #cdd6fa = text #cdd6f4: tmux's active tab, fish commands
-    vec3(145.85, 178.78, 238.74), // #89b4f4 = blue #89b4fa: nvim functions
-    vec3(245.12, 226.81, 186.16), // #f9e2b5 = yellow #f9e2af: nvim types
-    vec3(182.47, 189.70, 242.92)  // #b4bef8 = lavender #b4befe: Claude's project directory
-);
-
-// Off the line from the background to a marker, at most (in 0..1): rounding
-// leaves under one step of 255; a theme color's few steps of blue, at half
-// coverage, still over two.
-const float MARK_OFF_LINE = 1.8 / 255.0;
-
-// Whether a pixel is a marker's color blended with the background: on the line
-// between them, at least half covered (so rounding can't hide the few steps of
-// blue that tell a marker from its theme color). A letter's stems and its soft
-// edges, also on thin strokes, which have no pixel of the marker's own color.
+// Tag marked text after drawing the cursor so every glow tap needs only one
+// comparison. The theme (themes/matrix) keeps red or blue at half of green or
+// less, but for marked text, a pale mint: a pixel half covered by it or more
+// shows by that, on any panel. Leading glyphs and the cursor are drawn in its
+// color, so they glow like it.
+const vec3 MARKED = vec3(216.56, 253.60, 231.57) / 255.0; // #cfffe6
+const float MARK_PALE = 0.12; // what marked text has of red and blue over half its green is 0.35
 bool isMarker(vec4 P) {
-    vec3 bg = iBackgroundColor;
-    vec3 d = P.rgb + bg * (1.0 - P.a) - bg; // as shown, from the background
-    if (dot(d, d) < 0.0025) return false; // the background: most pixels
-    for (int i = 0; i < MARKER_COUNT; i++) {
-        vec3 e = MARKERS[i] / 255.0 - bg;
-        float a = dot(d, e) / dot(e, e);
-        if (a >= 0.5 && a <= 1.02 && length(d - a * e) < MARK_OFF_LINE) return true;
-    }
-    return false;
+    vec3 c = P.rgb + iBackgroundColor * (1.0 - P.a); // as shown
+    return min(c.r, c.b) - 0.5 * c.g > MARK_PALE;
 }
 
 const bool ACCENTS = true;
@@ -439,28 +428,27 @@ bool darkAround(vec2 sid, vec2 bgSize) {
 }
 
 void addGlyph(inout vec4 color, float a) {
-    // neutral, as bright as the cursor color: Matrix shades colors by hue,
-    // and the rain should keep the plain green
-    color.rgb = min(color.rgb + vec3(0.84) * a, 1.0);
+    // the theme's plain green: Matrix shades colors by hue, and tells marked
+    // text by its paleness
+    color.rgb = min(color.rgb + vec3(0.48, 0.95, 0.59) * a, 1.0);
     color.a = max(max(color.a, a), max(color.r, max(color.g, color.b)));
 }
 
-// A leading glyph at coverage `cov`: its core in a marker color, which Matrix
+// A leading glyph at coverage `cov`: its core in the marked color, which Matrix
 // draws pale and glowing (with ACCENTS), its soft edge bright.
 void addHead(inout vec4 color, float cov) {
-    if (ACCENTS && cov > 0.5) color = vec4(MARKERS[0] / 255.0, 1.0);
+    if (ACCENTS && cov > 0.5) color = vec4(MARKED, 1.0);
     else addGlyph(color, cov * HEAD_EDGE);
 }
 
 // The background rain's row: the font's height snapped to a whole font size
-// (Ghostty steps it by points; the row is 1.32 em: 1.32 pixels a point at 1x,
-// 2.64 at 2x). A block's height and an underline's width give the font's
+// (Ghostty steps it by points; the normal font's row is 1.32 em: 1.32 pixels a
+// point at 1x, 2.64 at 2x). A block's height and an underline's width give the font's
 // height a fraction of a pixel apart, which over a hundred columns would shift
 // the far ones on nvim's r; snapped, both give the same row, and Cmd +/- still
 // resizes the rain. The scale is guessed from 20 points, as the effects guess theirs.
-const float ROW_EM = 1.32;
 float rainRow(float fontHeight) {
-    float step = ROW_EM * max(1.0, floor(fontHeight / (ROW_EM * 20.0) + 0.5));
+    float step = FONT_EM.y * max(1.0, floor(fontHeight / (FONT_EM.y * 20.0) + 0.5));
     return step * max(1.0, floor(fontHeight / step + 0.5));
 }
 
@@ -480,8 +468,8 @@ void drawCursor(out vec4 fragColor, in vec2 fragCoord)
     // Ghostty reports the glyph rectangle: an underline has the cell's
     // width but not its height; a bar has the height but not the width.
     bool under = iCurrentCursor.z > iCurrentCursor.w; // by shape, not style: the style switches first (nvim's r)
-    float ch = under ? c.z * 2.2 : c.w; // the same font height for both shapes (1.32 em = 2.2 cell widths)
-    float cw = c.z > ch * 0.3 ? c.z : ch * CELL_ASPECT;
+    float ch = under ? c.z * FONT_EM.y / FONT_EM.x : c.w; // the same font height for both shapes
+    float cw = c.z > ch * 0.3 ? c.z : floor(ch * FONT_EM.x / FONT_EM.y + 0.5);
     float time = mod(iTime, 600.0);
     float empty = 1.0 - smoothstep(0.05, 0.3, ink(fragColor));
 
@@ -492,7 +480,7 @@ void drawCursor(out vec4 fragColor, in vec2 fragCoord)
     bool moved = iCursorVisible != 0 && c.z > 0.0 && min(p.z, p.w) > 0.0 && t >= 0.0
         && t <= NEW_LIFE + HOLD + RAIN_RADIUS / IMPACT_SPEED + LINE_STAGGER + float(TYPE_LETTERS) * CADENCE + TYPE_DELAY
         && distance(c.xy, p.xy) >= 0.5;
-    float fontHeight = under ? c.z * 2.2 : c.w;
+    float fontHeight = ch;
     vec2 size = vec2(cw, max(floor(fontHeight * CELL_HEIGHT + 0.5), 1.0));
     vec2 origin = vec2(c.x, c.y - (under ? size.y : 0.5 * (size.y + fontHeight)));
     vec2 id = floor((fragCoord - origin) / size);
@@ -617,7 +605,7 @@ void mainImage(out vec4 color, in vec2 fragCoord) {
     drawCursor(color, fragCoord);
     if (!ACCENTS) return; // Plain Matrix consumes the original coverage.
     // the cursor gets the marked-text treatment: bright, pale and glowing
-    if (onCursorBlock(color, fragCoord)) color = vec4(MARKERS[0] / 255.0, 1.0);
+    if (onCursorBlock(color, fragCoord)) color = vec4(MARKED, 1.0);
     // Reserve 255 for marked stems. Preserve RGB and all other alpha values;
     // an unmarked opaque texel loses one alpha level in this intermediate only.
     if (!isMarker(floor(clamp(color, 0.0, 1.0) * 255.0 + 0.5) / 255.0))

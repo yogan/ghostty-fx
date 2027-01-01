@@ -1,13 +1,18 @@
 // ghostty-fx: Matrix
 // ghostty-fx-config: cursor-style = block
+// ghostty-fx-config: cursor-color = #cfffe6
+// ghostty-fx-config: cursor-text = #010603
 // ghostty-fx-cursor: cursor/glyphs.glsl
+// ghostty-fx-theme: themes/matrix
+// ghostty-fx-font: White Rabbit FX; 2x 20 pt; 1x 26 pt; file fonts/WhiteRabbitFX.ttf
+// ghostty-fx-accent: green
 // ghostty-fx-variants: Plain: ACCENTS=false, lighter
-// Power (GPU over effects off; M5 Pro, December 2026; code f32247cb; see fx/README.md, Battery cost):
-// external 0.34 W, with accents 0.59 W; built-in 1.70 W, with accents 3.07 W.
+// Power (GPU over effects off; M5 Pro, December 2026; code 5bba777c; see fx/README.md, Battery cost):
+// external 0.55 W, Plain 0.31 W; built-in 2.73 W, Plain 1.42 W.
 // Power (GPU over effects off; M4 Pro, December 2026; see fx/README.md, Battery cost):
-// external 0.33 W, with accents 0.66 W; built-in 3.54 W, with accents 7.15 W.
-// Accents: text the apps mark glows or stands out (see "Marked text"
-// below); ACCENTS false leaves it out, as when running light. Marked text is in bright intensity, as on old terminals:
+// external 0.66 W, Plain 0.33 W; built-in 7.15 W, Plain 3.54 W.
+// Marked text: what the apps mark glows or stands out (see "Marked text"
+// below); ACCENTS false leaves it out (its Plain variant). Marked text is in bright intensity, as on old terminals:
 // brighter, in the pale green of the rain's leading glyphs, with more bloom.
 // Original shader collected from: https://www.shadertoy.com/view/WsVSzV
 // Licensed under Shadertoy's default since the original creator didn't provide any license. (CC BY NC SA 3.0)
@@ -19,10 +24,26 @@
 // the Amber CRT shader with a green phosphor
 // and a later, flatter tube: less curvature, finer scanlines, less bloom, and
 // a little of the window's transparency left. Monochrome: luminance mapped to
-// green; syntax colors become shades of it, by hue (phosphor()).
+// green; the theme (themes/matrix) gives every color its level, and a shade by
+// its hue (phosphor()).
 // Changes made (bettercrt):
 // - Removed tint
 // - Made the boundaries match ghostty's background color
+
+// Trims (what was tried to make it cheaper, so nobody tries it twice; see /fx-trim).
+// December 2026, M5 Pro, now 2.73 W built-in. Against the pushed version in the same
+// run, the first trim below took about 8% off on monitors; built-in, 1%, lost in the
+// spread between runs. Shares are of
+// this preset's own GPU time, timed offline. The cursor stage (cursor/glyphs.glsl)
+// is a good third of it: 40% of that for being a pass of its own, 60% for its rain.
+// Marked-text tags, the resting cursor and the glyphs' strokes cost next to nothing.
+// - in: the rain leaves a column's empty stretch, and a fragment's gap, before
+//   the costly rest. 7% less, 10% in Plain, every frame identical.
+// - in, earlier: the bloom's points shared by a 2x2 block (see mainImage).
+// - no gain: skipping the rain behind text, sqrt for pow, and the waves of fill().
+// - left, each a change to the look: a column's random values from one hash, so
+//   another rain of the same kind, 1.5%; no short fragments in mid-screen, 5%.
+//   The bloom and the marked text's glow, most of the rest, were not tried again.
 
 float warp = 0.15; // simulate curvature of CRT monitor (crt-color: 0.25, crt-amber: 0.35)
 float scan = 0.50; // simulate darkness between scanlines
@@ -136,18 +157,14 @@ vec3 phosphor(vec3 c) {
 }
 
 float lum(vec3 c) {
-    return dot(c, vec3(0.299, 0.587, 0.114));
+    return dot(c, vec3(0.2, 0.75, 0.05)); // green's own weights, so its full level is bright
 }
 
 // ---------- Marked text ----------
-// Text the apps mark (tmux, fish, nvim, Claude's statusline) comes in a theme
-// color moved a few steps in blue, which looks the same: see "Marked text" in
-// aoc.glsl, where this comes from. tools/shader.py check keeps MARKERS in step
-// with the hex in their comments. ACCENTS false leaves all of it out.
-// Here marked letters are told by their stems and the pixels beside them:
-// a marker's own color there or a pixel to a side, five reads where telling
-// their soft edges takes a dozen and a fit to every theme color (as aoc.glsl
-// does).
+// Text the apps mark (tmux, fish, nvim, Claude's statusline): the theme draws
+// it, and nothing else, in a pale mint, and the cursor stage tags it by that
+// hue (see isMarker() there). Here a letter counts as marked where it or a
+// pixel beside it is tagged. ACCENTS false leaves all of it out.
 // One pixel of the screen, unfiltered, as Ghostty drew it (premultiplied).
 vec4 markTexel(vec2 p) {
     ivec2 size = ivec2(iResolution.xy) - 1;
@@ -190,16 +207,17 @@ float markKnee(float l) {
 
 // Screen pixels per point: 1 on a 1x monitor, 2 on Retina, so that sizes in
 // pixels (given for 1x) look the same on both. Ghostty does not say; the
-// cursor does, keeping the font's height (1.32 em; an underline's from its
-// width, 0.6 em), against a reference between the sizes Ghostty's windows get
-// on each display: 29 pixels on a monitor at 22 pt, 45 on Retina at 17 pt (see
-// Font size per display in fx/README.md). Rounded, so a few steps larger or
+// cursor does, keeping the font's height (an underline's from its width),
+// against a reference between the sizes Ghostty's windows get on each display:
+// 26 pixels on a monitor at 26 pt, 40 on Retina at 20 pt (see A preset's own
+// font in fx/README.md). Rounded, so a few steps larger or
 // smaller change nothing; 2 while the cursor gives no size.
-const float CURSOR_HEIGHT_1X = 26.4;
+const vec2 FONT_EM = vec2(0.5714, 1.0); // a letter's width and line height, in em
+const float CURSOR_HEIGHT_1X = 20.0 * FONT_EM.y;
 float pixelScale() {
     // by the rectangle's shape: wider than tall is an underline (the style
     // switches before the rectangle does, as on nvim's r)
-    float h = iCurrentCursor.z > iCurrentCursor.w ? iCurrentCursor.z * 2.2 : iCurrentCursor.w;
+    float h = iCurrentCursor.z > iCurrentCursor.w ? iCurrentCursor.z * FONT_EM.y / FONT_EM.x : iCurrentCursor.w;
     if (h < 8.0 || h > 300.0) return 2.0;
     return max(1.0, floor(h / CURSOR_HEIGHT_1X + 0.5));
 }
@@ -277,10 +295,10 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord)
     // The glow: the share of the bloom taps on marked text,
     // behind the letters (a pixel shows as much of it as marked text leaves
     // uncovered), and weaker over a lighter panel such as tmux's tabs (surface
-    // 0 and 1, from 0.19) than over the glass or nvim's base (0.12), as added
+    // 0 and 1, from 0.1) than over the glass or nvim's base (0.02), as added
     // light there washes the gaps between strokes out instead of glowing.
     vec4 src0 = markTexel(uv * iResolution.xy); // this pixel, the panel where it is no text
-    float panel = 1.0 - smoothstep(0.13, 0.18, lum(src0.rgb + iBackgroundColor * (1.0 - coverage(src0.a))));
+    float panel = 1.0 - smoothstep(0.04, 0.09, lum(src0.rgb + iBackgroundColor * (1.0 - coverage(src0.a))));
     markGlow *= (1.0 - marked) * mix(0.1, 1.0, panel);
     float lm = mix(l, markKnee(l), marked);
     vec3 lit = SCREEN + mix(phosphor(screen(src)), PHOSPHOR_BRIGHT, marked) * lm + PHOSPHOR_BRIGHT * markGlow * MARK_BLOOM;

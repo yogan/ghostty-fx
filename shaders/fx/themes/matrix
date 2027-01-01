@@ -1,0 +1,54 @@
+# Matrix: one green in many levels, and two shades of it. The shader keeps a
+# color's brightness and tells three hues apart: plain green, warm ones, drawn
+# yellow-green, and cool ones toward cyan, drawn a deeper green (phosphor() in
+# matrix.glsl). A line is a name, as in catppuccin beside this file, and the
+# color it has in this preset.
+rosewater 34f38b
+flamingo 8ab430
+pink 15b5aa
+mauve 15a096
+red 9dcd36
+maroon 7da32c
+peach b2e83c
+yellow c0fb41
+green 36ff92
+teal 14d9cc
+sky 14cbbf
+sapphire 15beb2
+blue 13e2d4
+lavender 32ea85
+text 2fd77a
+subtext1 2abb6b
+subtext0 26a65f
+overlay2 239153
+overlay1 1f7d48
+overlay0 1c6e3f
+surface2 14492a
+surface1 0f321d
+surface0 0a1e11
+base 010603
+mantle 010302
+crust 000100
+
+# marked text, and nothing else: the film's pale mint, the shader finds it by
+# this hue
+marked cfffe6
+# classes and types: all marked would be too much
+type b6ed3d
+# second and further headings in a document
+heading 35f88d
+# behind removed and added lines in a diff, and behind the parts that changed:
+# without green and red, removed ones are yellow-green and dim
+removed 101507
+removed_part 222c0d
+added 0b2213
+added_part 113c23
+# removed and added text, for diff tools that color no background: dim
+# yellow-green, and pale as marked text
+removed_text 7da32c
+added_text cfffe6
+# selected text, and the selected line in tig
+selection 14492a
+# numbers that near their limit: warmer and brighter, as there is no red
+warning 9dcd36
+error c0fb41
