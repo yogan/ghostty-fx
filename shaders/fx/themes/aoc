@@ -33,3 +33,13 @@ marked ffff66
 type 99ff99
 # second and further headings in a document
 heading 4dd24d
+# behind removed and added lines in a diff, and behind the parts that changed
+removed 3f2131
+removed_part 6f3440
+added 0c351c
+added_part 095b15
+# removed and added text, for diff tools that color no background
+removed_text ff6b6b
+added_text 00cc00
+# selected text, and the selected line in tig
+selection 4a4a72

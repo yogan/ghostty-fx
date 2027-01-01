@@ -15,17 +15,28 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
 import shader
 
 
+class DisplayTests(unittest.TestCase):
+    def test_asks_again_when_macos_names_no_display(self):
+        answers = [SimpleNamespace(stdout=""), SimpleNamespace(
+            stdout="  Resolution: 3024 x 1964\n  Connection Type: Internal\n")]
+        with patch.object(shader.subprocess, "run", side_effect=answers), patch("time.sleep"):
+            self.assertEqual(shader.displays(), "builtin")
+        with patch.object(shader.subprocess, "run", return_value=answers[0]), patch("time.sleep"):
+            with self.assertRaises(ValueError):
+                shader.displays()
+
+
 class FontTests(unittest.TestCase):
     def test_a_preset_with_a_font_has_its_own_sizes(self):
         config = "font-size = 22\nkeybind = f17=set_font_size:17\nkeybind = f18=set_font_size:22\n"
         with patch.object(shader, "ghostty_config", lambda: config):
             self.assertEqual(shader.display_font_sizes(), dict(builtin=17, external=22))
-            self.assertEqual(shader.display_font_sizes("vhs"), dict(builtin=17, external=22))
+            self.assertEqual(shader.display_font_sizes("icy"), dict(builtin=17, external=22))
             self.assertEqual(shader.display_font_sizes("crt-amber"), dict(builtin=22, external=28.5))
 
     def test_check_takes_the_scale_from_the_presets_font(self):
         self.assertEqual(list(shader.scale_mismatches()), [])
-        small = dict(family="X", cask="", sizes={2: 15.0, 1: 28.5, "projector": None})
+        small = dict(family="X", cask="", file="", sizes={2: 15.0, 1: 28.5, "projector": None})
         font = lambda preset: small if preset == "crt-amber" else None
         with patch.object(shader, "preset_font", font):
             found = list(shader.scale_mismatches())
@@ -49,10 +60,10 @@ class RunsTests(unittest.TestCase):
             with patch.object(shader, "__file__", str(Path(tmp) / "shader.py")):
                 (merged,), _ = shader.power_runs([])
         self.assertEqual(merged["date"].isoformat(), "2026-12-05")
-        self.assertEqual(merged["extra"]["matrix"]["acc"], 1600)  # its own off
-        self.assertIsNone(merged["active"]["matrix"]["acc"])
-        self.assertEqual(merged["extra"]["thermal"]["acc"], 8000)  # older, its own off
-        self.assertEqual(merged["active"]["thermal"]["acc"], 80)
+        self.assertEqual(merged["extra"]["matrix"]["full"], 1600)  # its own off
+        self.assertIsNone(merged["active"]["matrix"]["full"])
+        self.assertEqual(merged["extra"]["thermal"]["full"], 8000)  # older, its own off
+        self.assertEqual(merged["active"]["thermal"]["full"], 80)
 
     @staticmethod
     def profile(machine, date, display, specs):
@@ -79,12 +90,12 @@ class RunsTests(unittest.TestCase):
         self.assertEqual(list(machines), ["M5 Pro", "M4 Pro"])  # newest first
         (m5,) = machines["M5 Pro"]
         self.assertEqual((m5["machine"], m5["display"]), ("M5 Pro", "external"))
-        self.assertEqual(m5["extra"]["matrix"]["acc"], 600)
-        self.assertEqual(m5["extra"]["vhs"]["acc"], 1000)  # its own later run
-        self.assertIsNone(m5["extra"]["thermal"]["acc"])  # not the M4's
+        self.assertEqual(m5["extra"]["matrix"]["full"], 600)
+        self.assertEqual(m5["extra"]["vhs"]["full"], 1000)  # its own later run
+        self.assertIsNone(m5["extra"]["thermal"]["full"])  # not the M4's
         self.assertEqual(machine, "M4 Pro")
         self.assertEqual([r["display"] for r in runs], ["external", "builtin"])
-        self.assertEqual(runs[0]["extra"]["thermal"]["acc"], 4000)
+        self.assertEqual(runs[0]["extra"]["thermal"]["full"], 4000)
 
     def test_headers_give_each_machine_its_lines(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -123,6 +134,29 @@ class RunsTests(unittest.TestCase):
         self.assertEqual(one.count("// Power"), 1)
         self.assertIn("M5 Pro, December 2026", one)
 
+    def test_headers_date_each_preset_by_its_own_run(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            fx, tools = root / "shaders/fx", root / "tools"
+            fx.mkdir(parents=True)
+            tools.mkdir()
+            (fx / "order").write_text("matrix\nvhs\n")
+            for preset in ("matrix", "vhs"):
+                (fx / f"{preset}.glsl").write_text(f"// ghostty-fx: {preset}\nvoid main() {{}}\n")
+            for name, data in {
+                "power-external.json": self.profile("M5 Pro", "2026-12-31", "external", dict(off=1000, matrix=2000, vhs=3000)),
+                "power-external-later.json": self.profile("M5 Pro", "2027-01-01", "external", dict(off=1000, vhs=1500)),
+            }.items():
+                (tools / name).write_text(json.dumps(data))
+            with (
+                patch.object(shader, "__file__", str(tools / "shader.py")),
+                patch.object(shader, "SHADERS", root / "shaders"),
+                redirect_stdout(io.StringIO()),
+            ):
+                shader.headers(SimpleNamespace(json=[], machine=None))
+            self.assertIn("M5 Pro, December 2026", (fx / "matrix.glsl").read_text())
+            self.assertIn("M5 Pro, January 2027", (fx / "vhs.glsl").read_text())
+
 
 def only_git(run):
     def checked(cmd, *args, **kwargs):
@@ -141,8 +175,14 @@ class LookTests(unittest.TestCase):
         self.assertEqual(len(theme), 5)
         for path in (shader.SHADERS / "fx").glob("*.glsl"):
             text = path.read_text()
+            own, scheme = shader.preset_theme(text), path.parent / f"themes/{path.stem}.json"
+            if own and scheme.is_file():  # its theme's, and nvim's functions
+                colors = own["marked"], json.loads(scheme.read_text())["Function"]["fg"][1:]
+                expected = [tuple(round(v) for v in shader.display_p3(color)) for color in colors]
+            else:
+                expected = marks
             for found in re.findall(r"vec3\(([\d.]+), ([\d.]+), ([\d.]+)\), // #\w+ = ", text):
-                self.assertIn(tuple(round(float(v)) for v in found), marks, path.name)
+                self.assertIn(tuple(round(float(v)) for v in found), expected, path.name)
 
 
     def test_a_comparison_stays_open_until_released_or_dropped(self):
@@ -195,12 +235,12 @@ class PageTests(unittest.TestCase):
             for r in figures["runs"]:
                 self.assertIn(r["display"], ("external", "builtin"))
         for key in ("matrix", "crt-game", "crt-amber"):
-            lit, plain = chains[key]["stages"], chains[key + "~"]["stages"]
+            lit, plain = chains[key]["stages"], chains[key + "~plain"]["stages"]
             self.assertEqual(len(lit), 2)
             for source in lit:
                 self.assertIn("const bool ACCENTS = true;", source)
             self.assertEqual(plain, [shader.without_accents(source) for source in lit])
-        self.assertEqual(chains["vhs"]["stages"][0], chains["vhs~"]["stages"][0])
+        self.assertEqual(chains["vhs"]["stages"][0], chains["vhs~plain"]["stages"][0])
 
 
 class MeasureTests(unittest.TestCase):
@@ -219,7 +259,9 @@ class MeasureTests(unittest.TestCase):
             "vhs.glsl",
             "cursor/glitch.glsl",
         ):
-            (self.fx / name).write_bytes((shader.SHADERS / "fx" / name).read_bytes())
+            # without its theme, whose switch asks programs that are not faked here
+            text = (shader.SHADERS / "fx" / name).read_text()
+            (self.fx / name).write_text(re.sub(r"// ghostty-fx-(?:theme|font):.*\n", "", text))
         for name in ("blank.glsl", "zz-measure-0.glsl"):
             (self.fx / name).write_text("existing")
         self.files = {p: p.read_bytes() for p in self.fx.rglob("*") if p.is_file()}
@@ -250,7 +292,7 @@ class MeasureTests(unittest.TestCase):
                 {
                     "HOME": str(home),
                     "SUDO_USER": "",
-                    "GHOSTTY_FX_ACCENTS": "",
+                    "GHOSTTY_FX_VARIANT": "",
                     "GHOSTTY_FX_MEASURING": "",
                 },
             )
@@ -337,18 +379,18 @@ class MeasureTests(unittest.TestCase):
 
     def test_switcher_swaps_paired_stages_and_keeps_unpaired_cursor(self):
         self.switch(["matrix"])
-        for mode in ("off", "on", "off", "on"):
-            self.switch(["accents", mode])
+        for mode in ("plain", "full", "plain", "full"):
+            self.switch(["variant", mode])
             sources = self.configured_sources()
             self.assertEqual(len(sources), 2)
-            if mode == "on":
+            if mode == "full":
                 self.assertEqual(
                     list(sources),
                     ["shaders/fx/cursor/glyphs.glsl", "shaders/fx/matrix.glsl"],
                 )
             else:
                 self.assertTrue(all(path.startswith("fx-run/") for path in sources))
-            toggle = "true" if mode == "on" else "false"
+            toggle = "true" if mode == "full" else "false"
             self.assertTrue(
                 all(
                     f"const bool ACCENTS = {toggle};" in text
@@ -356,10 +398,10 @@ class MeasureTests(unittest.TestCase):
                 )
             )
         self.switch(["vhs"])
-        self.switch(["accents", "off"])
+        self.switch(["variant", "plain"])
         self.assertEqual(
             list(self.configured_sources()),
-            ["shaders/fx/cursor/glitch.glsl", "fx-run/vhs-no-accents.glsl"],
+            ["shaders/fx/cursor/glitch.glsl", "fx-run/vhs-ACCENTS-false.glsl"],
         )
 
     def test_bench_compile_failure_keeps_other_files(self):
@@ -422,17 +464,17 @@ class MeasureTests(unittest.TestCase):
         paths = [self.output, second]
         merged, machine = shader.power_runs(paths)
         self.assertEqual(machine, "test")
-        self.assertIsNone(merged[0]["extra"]["matrix"]["acc"])
+        self.assertIsNone(merged[0]["extra"]["matrix"]["full"])
         run["source"] = "battery"
         second.write_text(json.dumps(run))
-        self.assertEqual(shader.power_runs(paths)[0][0]["extra"]["matrix"]["acc"], 0)
+        self.assertEqual(shader.power_runs(paths)[0][0]["extra"]["matrix"]["full"], 0)
         run["machine"] = "other"
         second.write_text(json.dumps(run))
         # another machine's readings stay its own: one must be named, and
         # never fill this one's
         with self.assertRaisesRegex(SystemExit, "pick one with --machine"):
             shader.power_runs(paths)
-        self.assertIsNone(shader.power_runs(paths, "test")[0][0]["extra"]["matrix"]["acc"])
+        self.assertIsNone(shader.power_runs(paths, "test")[0][0]["extra"]["matrix"]["full"])
         run["median"]["off"]["gpu"] = None
         second.write_text(json.dumps(run))
         with self.assertRaisesRegex(SystemExit, "invalid GPU readings"):

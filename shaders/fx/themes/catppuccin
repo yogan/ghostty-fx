@@ -57,8 +57,18 @@ a5adcb subtext0
 1e2030 mantle
 181926 crust
 
+# The CPU's and the date's icons in tmux's bar: yellow and sapphire, a step off in
+# blue, so that a theme can tone them down
+f9e2ae cpu
+74c7eb date
+# What needs a look in Claude's statusline, more and more: yellow, peach and red, a
+# step off in blue, so that a theme can give them its warnings' colors
+f9e2b0 warning
+fab386 high
+f38ba9 error
+
 # The markers: text the apps mark (see "Marked text" in ../README.md)
-a6e3a7 marked
+a6e3a7 session
 cdd6fa marked
 89b4f4 marked
 b4bef8 marked

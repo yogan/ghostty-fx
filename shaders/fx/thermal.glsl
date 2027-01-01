@@ -1,5 +1,6 @@
 // ghostty-fx: Thermal Camera
 // ghostty-fx-config: cursor-style = bar
+// ghostty-fx-variants: Plain: ACCENTS=false, lighter
 // Power (GPU over effects off; M5 Pro, December 2026; code 7f615a24; see fx/README.md, Battery cost):
 // external 0.39 W, with accents 0.54 W; built-in 2.02 W, with accents 2.96 W.
 // Power (GPU over effects off; M4 Pro, December 2026; see fx/README.md, Battery cost):

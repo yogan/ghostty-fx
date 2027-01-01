@@ -1,5 +1,6 @@
 // ghostty-fx: Acid
 // ghostty-fx-cursor: cursor/echoes.glsl
+// ghostty-fx-variants: Plain: ACCENTS=false, lighter
 // Power (GPU over effects off; M5 Pro, December 2026; code f305c26e; see fx/README.md, Battery cost):
 // external 0.52 W, with accents 0.59 W; built-in 2.53 W, with accents 3.77 W.
 // Power (GPU over effects off; M4 Pro, December 2026; code f305c26e; see fx/README.md, Battery cost):

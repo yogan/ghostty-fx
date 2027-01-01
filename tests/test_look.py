@@ -2,6 +2,7 @@
 bin/ghostty-fx: in a home of its own and against a tmux server of its own, so
 the user's programs are out of reach."""
 
+import json
 import os
 import runpy
 import shutil
@@ -24,6 +25,7 @@ AOC = looks.parse_theme((ROOT / "shaders/fx/themes/aoc").read_text())
 OTHER = {name: f"10{i:02x}{255 - i:02x}" for i, name in enumerate(AOC)}
 fish = unittest.skipUnless(looks.program("fish"), "needs fish")
 tmux = unittest.skipUnless(looks.program("tmux"), "needs tmux")
+bat = unittest.skipUnless(looks.program("bat"), "needs bat")
 
 
 class LookTest(unittest.TestCase):
@@ -38,13 +40,17 @@ class LookTest(unittest.TestCase):
         for name, theme in (("one", AOC), ("two", OTHER)):
             (fx / f"themes/{name}").write_text("".join(f"{key} {value}\n" for key, value in theme.items()))
             (fx / f"{name}.glsl").write_text(f"// ghostty-fx: {name}\n// ghostty-fx-theme: themes/{name}\n")
+        # with a color scheme of its own for nvim
+        (fx / "themes/painted").write_text((fx / "themes/two").read_text())
+        (fx / "themes/painted.json").write_text(json.dumps({"Keyword": {"fg": "#112233"}, "New": {"fg": "#445566"}, "@kind": {"fg": "#778899"}}))
+        (fx / "painted.glsl").write_text("// ghostty-fx: painted\n// ghostty-fx-theme: themes/painted\n")
         (fx / "plain.glsl").write_text("// ghostty-fx: plain\n")
         self.folder = self.config / "fx-theme"
         for name in ("tmux", "tmp"):
             (self.home / name).mkdir()
         env = {key: value for key, value in os.environ.items() if key not in ("TMUX", "XDG_RUNTIME_DIR", "XDG_CONFIG_HOME", "XDG_DATA_HOME")}
         env |= dict(HOME=str(self.home), TMUX_TMPDIR=str(self.home / "tmux"), TMPDIR=str(self.home / "tmp"),
-                    GHOSTTY_FX_ACCENTS="", GHOSTTY_FX_MEASURING="")
+                    GHOSTTY_FX_VARIANT="", GHOSTTY_FX_MEASURING="")
         stack.enter_context(mock.patch.dict(os.environ, env, clear=True))
         stack.enter_context(mock.patch.object(tempfile, "tempdir", str(self.home / "tmp")))
         # the signal to Ghostty stays here
@@ -69,6 +75,7 @@ class LookTest(unittest.TestCase):
         text = (self.config / "fx.conf").read_text()
         self.assertIn("background = #0f0f23\n", text)
         self.assertIn("palette = 2=#00cc00\n", text)
+        self.assertRegex(text, r"palette = 60=#\w{6}\n")  # tig's selected line
         self.fx("plain")
         self.assertNotIn("background", (self.config / "fx.conf").read_text())
 
@@ -92,12 +99,110 @@ class LookTest(unittest.TestCase):
         self.fx("off")
         self.assertEqual((self.home / "to").read_text(), (self.home / "from").read_text())
 
+    def test_files_with_a_theme_by_name(self):
+        (self.home / "from").write_text('theme = "ayu"\nmode = "ayus"\n#cba6f7\n')
+        (self.config / "fx-colors").write_text('file ~/from ~/to "ayu" "terminal"\nlook ~/from ~/new/extra\n')
+        self.fx("one")
+        self.assertEqual((self.home / "to").read_text(), 'theme = "terminal"\nmode = "ayus"\n#aaaaf0\n')
+        self.assertEqual((self.home / "new/extra").read_text(), 'theme = "ayu"\nmode = "ayus"\n#aaaaf0\n')
+        self.fx("off")
+        self.assertEqual((self.home / "to").read_text(), (self.home / "from").read_text())
+        self.assertEqual((self.home / "new/extra").read_text(), "")
+
+    def test_what_an_app_saves_in_its_copy_stays(self):
+        source, to = self.home / "from", self.home / "to"
+        source.write_text('theme = "ayu"\nmode = "split"\na #cba6f7\nb #b4befe\n')
+        (self.config / "fx-colors").write_text('file ~/from ~/to "ayu" "terminal"\n')
+        self.fx("one")
+        for was, end in (("split", "two"), ("two", "off"), ("off", "one")):
+            with self.subTest(end):
+                to.write_text(to.read_text().replace(f'"{was}"', f'"{end}"'))
+                self.fx(end)
+                self.assertEqual(source.read_text(), f'theme = "ayu"\nmode = "{end}"\na #cba6f7\nb #b4befe\n')
+        # both changed: one's own file counts
+        to.write_text("app\n")
+        source.write_text("mine\n")
+        self.fx("two")
+        self.assertEqual([source.read_text(), to.read_text()], ["mine\n", "mine\n"])
+
+    def test_a_typo_in_ones_own_colors_stops_no_effect(self):
+        (self.config / "fx-colors").write_text("file ~/from\n")
+        out = StringIO()
+        with redirect_stdout(out):
+            self.main(["one"])
+        self.assertIn("not a line about a file", out.getvalue())
+        self.assertIn("selected: one", (self.config / "fx.conf").read_text())
+
+    def test_ones_own_file_keeps_its_colors_mode_and_link(self):
+        real, source, to = self.home / "dotfiles", self.home / "from", self.home / "to"
+        twins = [f"#{old} twin\n" for old in ("cba6f7", "b4befe")]  # one color in the look
+        self.config.joinpath("fx-colors").write_text("file ~/from ~/to\nb4befe mauve\n")
+        real.write_text("mode = 1\n" + "".join(twins))
+        real.chmod(0o644)
+        source.symlink_to(real)
+        self.fx("one")
+        self.assertEqual(len(set(to.read_text().split("\n")[1:3])), 1)
+        to.write_text(to.read_text().replace("mode = 1", "mode = 2"))
+        self.fx("off")
+        self.assertTrue(source.is_symlink())
+        self.assertEqual(real.read_text(), "mode = 2\n" + "".join(twins))
+        self.assertEqual(real.stat().st_mode & 0o777, 0o644)
+
+    def test_a_copy_cut_short_is_no_change_by_an_app(self):
+        (self.home / "from").write_text("#cba6f7\n")
+        (self.config / "fx-colors").write_text("file ~/from ~/to\n")
+        self.fx("one")
+        with mock.patch.object(looks.Look, "reloaded", side_effect=KeyboardInterrupt), self.assertRaises(KeyboardInterrupt):
+            self.fx("two")
+        self.fx("off")
+        self.assertEqual([(self.home / name).read_text() for name in ("from", "to")], ["#cba6f7\n"] * 2)
+
+    def test_colors_for_scripts(self):
+        self.fx("one")
+        self.assertEqual(json.loads((self.folder / "colors.json").read_text())["cba6f7"], AOC["mauve"])
+        self.fx("plain")
+        self.assertFalse((self.folder / "colors.json").exists())
+
+    @bat
+    def test_bat(self):
+        themes = self.home / ".config/bat/themes"
+        themes.mkdir(parents=True)
+        (themes / "Own.tmTheme").write_text(
+            '<?xml version="1.0"?><plist version="1.0"><dict><key>name</key><string>Own</string><key>settings</key>'
+            '<array><dict><key>settings</key><dict><key>foreground</key><string>#CBA6F7</string></dict></dict></array></dict></plist>')
+        run = lambda *args: subprocess.run([looks.program("bat"), *args], input="x", capture_output=True, text=True, check=True,
+                                           env=os.environ | dict(COLORTERM="truecolor")).stdout
+        shown = lambda: run("--theme=Own", "--color=always", "--style=plain")
+        run("cache", "--build")
+        before = shown()
+        self.assertIn("38;2;203;166;247", before)
+        (themes / "Gone.tmTheme").symlink_to(self.home / "nowhere")
+        self.fx("one")
+        self.assertIn("38;2;170;170;240", shown())
+        self.fx("off")
+        self.assertEqual(shown(), before)
+        self.assertEqual([path for path in (self.home / "tmp").iterdir() if path.name.startswith("ghostty-fx-")], [])
+
     def test_mixed_colors(self):
         swap = looks.swaps(AOC, "2a2b3c base 50 surface0")
         self.assertEqual(swap, {"2a2b3c": "181832"})
         for line in ("2a2b3c base 50", "2a2b3 base", "2a2b3c nothing"):
             with self.subTest(line), self.assertRaises(ValueError):
                 looks.swaps(AOC, line)
+
+    def test_what_a_theme_leaves_out_of_the_bar(self):
+        theme = looks.parse_theme("green 00cc00\nyellow ffff66\nsapphire 333388\nsurface0 202040\nmarked ffff66\n")
+        self.assertEqual(theme["session"], "00cc00")
+        self.assertLessEqual(looks.luminance(theme["cpu"]), looks.QUIET)
+        self.assertGreater(looks.luminance(theme["cpu"]), looks.QUIET - 0.02)
+        self.assertNotEqual(theme["date"], theme["sapphire"])  # told apart when a config is read again
+        self.assertEqual(looks.parse_theme("yellow ffff66\nsurface0 202040\ncpu 123456\n")["cpu"], "123456")
+
+    def test_warnings(self):
+        theme = looks.parse_theme("yellow ffff00\nred ff0000\n")
+        self.assertEqual([theme[name] for name in ("warning", "high", "error")], ["ffff00", "ff8000", "ff0000"])
+        theme = looks.parse_theme("yellow ffff00\nred ff0000\nwarning 0000ff\n")
+        self.assertEqual([theme[name] for name in ("warning", "high", "error")], ["0000ff", "800080", "ff0000"])
 
     def start_tmux(self):
         folder = self.home / f"tmux/tmux-{os.getuid()}"
@@ -130,6 +235,21 @@ class LookTest(unittest.TestCase):
         self.assertEqual(self.options(socket), before)
 
     @tmux
+    def test_a_server_that_does_not_answer_gets_its_own_back_later(self):
+        socket = self.start_tmux()
+        before = self.options(socket)
+        self.fx("one")
+        for step in ("tmux_plan", "tmux_set"):
+            with self.subTest(step), mock.patch.object(looks, step, side_effect=subprocess.TimeoutExpired("tmux", 3)):
+                self.fx("off")
+            self.assertNotEqual(self.options(socket), before)
+            self.fx("two")
+            self.fx("off")
+            self.assertEqual(self.options(socket), before)
+            self.fx("one")
+        self.fx("off")
+
+    @tmux
     def test_tmux_config_read_again(self):
         socket = self.start_tmux()
         self.fx("one")
@@ -138,6 +258,18 @@ class LookTest(unittest.TestCase):
         self.assertEqual(looks.tmux(socket, "show-options", "-gwv", "mode-style"), "bg=#34345a\n")
         self.fx("off")
         self.assertEqual(looks.tmux(socket, "show-options", "-gwv", "mode-style"), "bg=#45475a\n")
+
+    @tmux
+    def test_an_option_new_in_a_config_read_again(self):
+        # worked out from an option still in the theme, as set -F does
+        socket = self.start_tmux()
+        self.fx("one")
+        looks.tmux(socket, "set-option", "-gF", "@new", "#[#{mode-style}]")
+        self.fx("theme")
+        self.fx("two")
+        self.assertEqual(looks.tmux(socket, "show-options", "-gv", "@new"), f"#[bg=#{OTHER['surface0']}]\n")
+        self.fx("off")
+        self.assertEqual(looks.tmux(socket, "show-options", "-gv", "@new"), "#[bg=#313244]\n")
 
     @tmux
     def test_a_new_tmux_server_gets_only_its_own_back(self):
@@ -181,7 +313,10 @@ class LookTest(unittest.TestCase):
         (self.home / "nvim/colors").mkdir()
         (self.home / "nvim/colors/catppuccin-mocha.lua").write_text("""vim.cmd("hi clear")
             vim.g.colors_name = "catppuccin-mocha"
-            vim.api.nvim_set_hl(0, "Keyword", { fg = require("catppuccin.palettes").get_palette("mocha").mauve })""")
+            local mauve = require("catppuccin.palettes").get_palette("mocha").mauve
+            vim.api.nvim_set_hl(0, "Keyword", { fg = mauve })
+            vim.api.nvim_set_hl(0, "@own", { fg = mauve })
+            vim.api.nvim_set_hl(0, "@kind.part", { fg = mauve })""")
         folder = self.home / "tmp/nvim.me/x"
         folder.mkdir(parents=True)
         socket = str(folder / "nvim.1.0")
@@ -192,15 +327,31 @@ class LookTest(unittest.TestCase):
         self.addCleanup(nvim.kill)
 
         def shown():
-            ask = "json_encode(map(['Keyword', 'Plugin'], 'synIDattr(hlID(v:val), \"fg#\", \"gui\")'))"
+            ask = "json_encode(map(['Keyword', 'Plugin', '@own', 'New', '@kind.part'], 'synIDattr(synIDtrans(hlID(v:val)), \"fg#\", \"gui\")'))"
             return subprocess.run([looks.program("nvim"), "--clean", "--server", socket, "--remote-expr", ask],
                                   capture_output=True, text=True).stdout.strip()
         end = time.monotonic() + 5
         while "cba6f7" not in shown() and time.monotonic() < end:
             time.sleep(0.05)
-        for effect, color in (("one", "#aaaaf0"), ("two", "#" + OTHER["mauve"]), ("plain", "#cba6f7")):
+        two = "#" + OTHER["mauve"]
+        # the scheme's highlights over the rest: what Catppuccin alone colors in code gives way, a plugin's stay
+        # and a part that the scheme has no color for takes the whole's
+        painted = ["#112233", two, "", "#445566", "#778899"]
+        for effect, colors in (("one", ["#aaaaf0"] * 3 + ["", "#aaaaf0"]), ("painted", painted), ("two", [two] * 3 + ["", two]),
+                               ("painted", painted), ("plain", ["#cba6f7"] * 3 + ["", "#cba6f7"])):
             self.fx(effect)
-            self.assertEqual(shown(), f'["{color}", "{color}"]', effect)
+            self.assertEqual(json.loads(shown()), colors, effect)
+
+        # from a ghostty-fx before the schemes: what it wrote, and a look it put on
+        script = (self.home / "old.lua")
+        script.write_text(f"local look = loadfile([[{looks.NVIM}]])\n"
+                          "look('start', [==[{\"#cba6f7\": \"#aaaaf0\"}]==])\n_G.ghostty_fx_look.scheme = nil\n"
+                          "vim.api.nvim_set_hl(0, 'New', { fg = '#aaaaf0' })\n")
+        subprocess.run([looks.program("nvim"), "--clean", "--server", socket, "--remote-expr", f"execute('luafile {script}')"],
+                       capture_output=True, check=True)
+        self.assertEqual(json.loads(shown()), ["#aaaaf0"] * 5)
+        self.fx("two")
+        self.assertEqual(json.loads(shown())[:3], [two] * 3)
 
     @fish
     def test_fish(self):
@@ -213,6 +364,21 @@ class LookTest(unittest.TestCase):
                          ["ffff66 --color=fg:#cccccc di=0;38;2;126;166;255:x=1", "123456 --color=fg:#cdd6f4 di=0;38;2;138;173;244:x=1"])
         self.fx("off")
         self.assertEqual(shell("echo $ghostty_fx_colors")[0], "")
+
+    @fish
+    def test_cursive(self):
+        (self.home / ".config/fish").mkdir()
+        table = self.config / "shaders/fx/themes/one"
+        table.write_text(table.read_text() + "cursive command folder prompt\n")
+        say = "echo \"$fish_color_command, $fish_color_param, $pure_color_primary, $LS_COLORS\""
+        start = "set -g fish_color_command 123456; set -g pure_color_primary blue; set -gx LS_COLORS 'di=0;38;2;1;2;3:*.di=1:ln=4'"
+        self.fx("one")
+        out = subprocess.run([looks.program("fish"), "-c", f"{start}; source $ghostty_fx_colors; {say}; source $ghostty_fx_colors off; {say}"],
+                             capture_output=True, text=True, check=True).stdout.split("\n")
+        self.assertEqual(out[0], f"ffff66 --italics, {AOC['flamingo']}, blue --italics, di=0;3;38;2;1;2;3:*.di=1:ln=4")
+        self.assertTrue(out[1].startswith("123456, ") and out[1].endswith(", blue, di=0;38;2;1;2;3:*.di=1:ln=4"), out[1])
+        with self.assertRaises(ValueError):
+            looks.parse_cursive("cursive nothing\n")
 
 
 if __name__ == "__main__":

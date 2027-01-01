@@ -20,61 +20,59 @@ M.bin = here:gsub("/hammerspoon/[^/]+$", "") .. "/bin/ghostty-fx"
 -- every Ghostty window at once, all on Ctrl+Shift+Cmd and the arrows:
 -- Right/Left switch to the next/previous effect (or back on, while off; new
 -- and edited presets first while there are any, as the FX page lists them), Up
--- turns the effect off and back on, keeping the selection, and Down toggles
--- accents (marked text glowing; a star in the alert while they show) for the
--- effect at hand: the next one starts with its default again. E switches an
--- edited effect between the edited file and the one pushed, also for the
--- effect at hand. C and X step through its variants, forward and back, and V
--- switches between one and the whole effect (the alert's fourth line). An alert shows the result, replacing the previous one.
+-- turns the effect off and back on, keeping the selection, and Down steps to
+-- the effect's next variant, where it offers any (the full effect, one without
+-- marked text, one stage of several): remembered for that effect. E switches
+-- an edited effect between the edited file and the one pushed, for the effect
+-- at hand. C and X step through its parts, for working on it, each switched
+-- off on its own, forward and back, and V switches between that and the whole
+-- effect (the alert's fourth line). An alert shows the result, replacing the
+-- previous one.
 local fxAlert, fxTask
 local fxQueue = {}
 -- The alert's width, in points: the widest it gets (a warning on a dense display), so
 -- it keeps its size while switching through the effects.
 local FX_ALERT_WIDTH = 320
 -- Its colors, after the FX page's: the name in full white and bold, all
--- else quieter; what the accents add in the page's accent orange, the star
--- too; a warning in gold.
+-- else quieter; the variant in the page's blue; what a lighter one saves
+-- fainter still; a warning in gold.
 local FX_ALERT_COLORS = {
     name = { white = 1 },
     cost = { white = 1, alpha = 0.72 },
-    star = { red = 0.88, green = 0.48, blue = 0.25, alpha = 0.9 },
-    accents = { red = 0.88, green = 0.48, blue = 0.25, alpha = 0.75 },
+    variant = { red = 0.62, green = 0.75, blue = 1 },
+    saved = { white = 1, alpha = 0.5 },
     warn = { red = 0.98, green = 0.89, blue = 0.69 },
     edited = { red = 0.98, green = 0.89, blue = 0.69, alpha = 0.9 },
 }
 local function showFxAlert(msg)
     if fxAlert then hs.alert.closeSpecific(fxAlert) end
-    -- centered: the name large, and under it, smaller, what it costs as it
-    -- runs and, while accents are set against the default, what that adds or
-    -- saves (after " · "), smaller still
+    -- centered: the name large, its variant beside it (after " · "), and under
+    -- it, smaller, what it costs as it runs and what a lighter variant saves
+    -- (after " · "), smaller still
     msg = msg:gsub("%s+$", "")
     local lines = {}
     for line in (msg .. "\n"):gmatch("([^\n]*)\n") do table.insert(lines, line) end
-    -- a third line, for an edited effect: which version runs; a fourth for a
-    -- variant: what it leaves out; a fifth: a preset's own font that is missing
-    local head, note, version, variant, font = lines[1], lines[2], lines[3], lines[4], lines[5]
+    -- a third line, for an edited effect: which version runs; a fourth for
+    -- the parts chosen: what is left out; a fifth: a preset's own font that is missing
+    local head, note, version, parts, font = lines[1], lines[2], lines[3], lines[4], lines[5]
     local style = function(size, color, bold)
         local font = { size = size, name = bold and hs.styledtext.defaultFonts.boldSystem.name or nil }
         return { font = font, color = color, paragraphStyle = { alignment = "center" } }
     end
-    local name, star = head:match("^(.-) (✦)$")
+    local name, variant = head:match("^(.-) · (.*)$")
     local c = FX_ALERT_COLORS
-    -- a star's room on both sides, the left one never seen, the right one
-    -- while the accents show: the name stays put either way
-    local room = function(s, color) return hs.styledtext.new(s, style(23, color)) end
-    local text = room("✦ ", { white = 1, alpha = 0 })
-        .. hs.styledtext.new(name or head, style(27, c.name, true))
-        .. room(" ✦", star and c.star or { white = 1, alpha = 0 })
+    local text = hs.styledtext.new(name or head, style(27, c.name, true))
+    if variant then text = text .. hs.styledtext.new("  " .. variant, style(20, c.variant)) end
     if note and note ~= "" then
         local total, part = note:match("^(.-) · (.*)$")
         text = text .. hs.styledtext.new("\n" .. (total or note), style(17, note:find("^⚠") and c.warn or c.cost))
-        if part then text = text .. hs.styledtext.new("   " .. part, style(15, c.accents)) end
+        if part then text = text .. hs.styledtext.new("   " .. part, style(15, c.saved)) end
     end
     if version and version ~= "" then
         text = text .. hs.styledtext.new("\n" .. version, style(15, version:find("^✎") and c.edited or c.cost))
     end
-    if variant and variant ~= "" then
-        text = text .. hs.styledtext.new("\n" .. variant, style(15, c.edited))
+    if parts and parts ~= "" then
+        text = text .. hs.styledtext.new("\n" .. parts, style(15, c.edited))
     end
     if font and font ~= "" then
         text = text .. hs.styledtext.new("\n" .. font, style(15, c.warn))
@@ -87,8 +85,8 @@ local function showFxAlert(msg)
     -- on the screen Ghostty is on, not the one in front (the FX page's, on Apply)
     local app = hs.application.get("com.mitchellh.ghostty")
     local win = app and (app:focusedWindow() or app:mainWindow())
-    -- longer with a variant's or a font's line, which takes a while to read
-    local seconds = ((variant and variant ~= "") or (font and font ~= "")) and 6 or 3
+    -- longer with the parts' or a font's line, which takes a while to read
+    local seconds = ((parts and parts ~= "") or (font and font ~= "")) and 6 or 3
     fxAlert = hs.alert.show(text, {}, win and win:screen() or hs.screen.mainScreen(), seconds)
 end
 
@@ -98,7 +96,7 @@ local function runNextFx()
     local job = table.remove(fxQueue, 1)
     fxTask = hs.task.new(M.bin, function(code, out, err)
         fxTask = nil
-        -- no output: nothing happened (Down on an effect without accents)
+        -- no output: nothing happened (Down on an effect without variants)
         if code ~= 0 then showFxAlert(err)
         elseif not job.quiet and out:match("%S") then showFxAlert(out) end
         runNextFx()
@@ -115,33 +113,29 @@ local function ghosttyFx(arg)
 end
 
 -- The FX page applies what it previews: it opens
--- hammerspoon://ghostty-fx?preset=<id or off>&accents=on|off&version=pushed|edited (Hammerspoon
--- looks the name up in lower case, so it is one). Only those
--- values pass; ghostty-fx itself refuses an unknown preset. The preset
--- first, as it starts with its default accents; then the accents, if given,
--- for it, whose alert replaces the preset's (where the preset has none, it
--- shows nothing and the preset's stays). The version, if given, before the
--- accents: their default follows the version's figures.
+-- hammerspoon://ghostty-fx?preset=<id or off>&variant=<name>&version=pushed|edited (Hammerspoon
+-- looks the name up in lower case, so it is one). Only names and those values
+-- pass; ghostty-fx itself refuses an unknown preset or variant. The preset
+-- first, then what is given for it, whose alert replaces the preset's.
 hs.urlevent.bind("ghostty-fx", function(_, params)
-    local preset, accents, version = params.preset, params.accents, params.version
-    local withAccents = accents == "on" or accents == "off"
+    local preset, variant, version = params.preset, params.variant, params.version
     if preset and preset:match("^[%w-]+$") then
         table.insert(fxQueue, { args = { preset } })
     end
     if version == "pushed" or version == "edited" then
         table.insert(fxQueue, { args = { "version", version } })
     end
-    if withAccents then
-        table.insert(fxQueue, { args = { "accents", accents } })
+    if variant and variant:match("^[%w-]+$") then
+        table.insert(fxQueue, { args = { "variant", variant } })
     end
     runNextFx()
 end)
 
--- Effects start with accents, but on a dense display, and on battery, only
--- where they add under 3 W there (see ghostty-fx). Dense: more
+-- An effect's lighter variant starts by itself on battery, and on a dense
+-- display, where it saves enough there (see ghostty-fx). Dense: more
 -- than 400 million pixels per second, such as the built-in display (3024 x
 -- 1964 at 120 Hz, 713 million) or a 4K monitor at 60 Hz (498 million), not a
--- 1440p one at 60 Hz (221 million). There some effects' accents add 15 W
+-- 1440p one at 60 Hz (221 million). There some effects' marked text adds 15 W
 -- and more, on AC as on battery. What counts is the screens Ghostty's windows
 -- are on: each renders at its own screen's size and refresh (a run with the
 -- lid open but Ghostty on the monitor costs what the monitor alone does).
@@ -171,8 +165,8 @@ local fxPower, fxScreens = fxPowerSource(), fxDisplay()
 table.insert(fxQueue, { args = { "power", fxPower }, quiet = true })
 table.insert(fxQueue, { args = { "display", fxScreens }, quiet = true })
 runNextFx()
--- Power and display changes switch accent defaults without an alert: it is
--- for what you switch (an effect, accents, a version), not for a window moved.
+-- Power and display changes switch the variant without an alert: it is
+-- for what you switch (an effect, a variant, a version), not for a window moved.
 -- It also runs for every change of charge, so act only on a change of power source.
 M.fxPowerWatcher = hs.battery.watcher.new(function()
     local now = fxPowerSource()
@@ -324,17 +318,17 @@ local fxKeys = {
     hs.hotkey.new({ "ctrl", "shift", "cmd" }, "right", function() ghosttyFx("next") end),
     hs.hotkey.new({ "ctrl", "shift", "cmd" }, "left", function() ghosttyFx("prev") end),
     hs.hotkey.new({ "ctrl", "shift", "cmd" }, "up", function() ghosttyFx("toggle") end),
-    hs.hotkey.new({ "ctrl", "shift", "cmd" }, "down", function() ghosttyFx("accents") end),
+    hs.hotkey.new({ "ctrl", "shift", "cmd" }, "down", function() ghosttyFx("variant") end),
     hs.hotkey.new({ "ctrl", "shift", "cmd" }, "e", function() ghosttyFx("version") end),
-    -- an effect's variants (a part left out, another option of a choice): the
-    -- next, the one before, and back and forth between one and the whole effect
-    hs.hotkey.new({ "ctrl", "shift", "cmd" }, "c", function() ghosttyFx("variant") end),
+    -- an effect's parts (one left out, another option of a choice): the next,
+    -- the one before, and back and forth between that and the whole effect
+    hs.hotkey.new({ "ctrl", "shift", "cmd" }, "c", function() ghosttyFx("parts") end),
     hs.hotkey.new({ "ctrl", "shift", "cmd" }, "x", function()
-        table.insert(fxQueue, { args = { "variant", "prev" } })
+        table.insert(fxQueue, { args = { "parts", "prev" } })
         runNextFx()
     end),
     hs.hotkey.new({ "ctrl", "shift", "cmd" }, "v", function()
-        table.insert(fxQueue, { args = { "variant", "toggle" } })
+        table.insert(fxQueue, { args = { "parts", "toggle" } })
         runNextFx()
     end),
 }
@@ -352,5 +346,63 @@ M.ghosttyFxWatcher = hs.application.watcher.new(function(_, event, app)
 end):start()
 local front = hs.application.frontmostApplication()
 setFxKeys(front and front:bundleID() == GHOSTTY)
+
+-- A soft dark strip behind the menu bar, over wallpapers whose bright lines or
+-- patches make its text hard to read; the picture still shows through. A layer of
+-- its own between the two: no picture is changed. How dark: 0 (none) to 1 (black).
+local MENU_SHADE = 0.6
+-- The pictures that need it, as <preset>/<file>. None so bright that macOS writes
+-- in black there (vhs/Dynamicron.png, unknown-pleasures/Black Beach.png): it goes
+-- by the picture alone, and black on the strip is worse.
+local MENU_SHADED = {
+    "acid/Exploding Gradient.jpg", "acid/takashi-miyazaki-q2bHGRyJH64-unsplash.jpg",
+    "demo/Amiga.jpg", "demo/Rainbow Squares.jpg", "rain/wp3102513.jpg", "thermal/City.png",
+    "unknown-pleasures/Ripples.png", "watcher/Lower City.jpg",
+}
+local MENU_FADE = 4 -- points above and below the bar's edge in which it fades out
+local fxDesktop = os.getenv("HOME") .. "/.config/ghostty/fx-desktop"
+local fxShaded = {}
+for _, picture in ipairs(MENU_SHADED) do fxShaded[picture] = true end
+
+M.menuShades = {}
+local fxShadeKey
+local function fxShade(on)
+    local key = tostring(on)
+    for _, screen in ipairs(hs.screen.allScreens()) do key = key .. tostring(screen:fullFrame()) .. screen:frame().y end
+    if key == fxShadeKey then return end
+    fxShadeKey = key
+    for _, shade in ipairs(M.menuShades) do shade:delete() end
+    M.menuShades = {}
+    if not on or MENU_SHADE <= 0 then return end
+    local dark, clear = { white = 0, alpha = MENU_SHADE }, { white = 0, alpha = 0 }
+    for _, screen in ipairs(hs.screen.allScreens()) do
+        local full = screen:fullFrame()
+        local bar = screen:frame().y - full.y
+        if bar > MENU_FADE then -- 0: it hides by itself, or is on another screen
+            local shade = hs.canvas.new({ x = full.x, y = full.y, w = full.w, h = bar + MENU_FADE })
+            shade[1] = { type = "rectangle", action = "fill", fillColor = dark,
+                frame = { x = 0, y = 0, w = full.w, h = bar - MENU_FADE } }
+            shade[2] = { type = "rectangle", action = "fill", fillGradient = "linear", fillGradientAngle = 90,
+                fillGradientColors = { dark, clear },
+                frame = { x = 0, y = bar - MENU_FADE, w = full.w, h = 2 * MENU_FADE } }
+            shade:level(hs.canvas.windowLevels.desktopIcon - 1)
+            shade:behavior({ "canJoinAllSpaces", "stationary", "ignoresCycle" })
+            table.insert(M.menuShades, shade:show())
+        end
+    end
+end
+
+-- By the picture that ghostty-fx has put on every Space and screen (see
+-- lib/ghostty_fx_desktop.py).
+function M.shadeMenuBar()
+    local file = io.open(fxDesktop .. "/state.json")
+    local ok, state = pcall(hs.json.decode, file and file:read("a") or "{}")
+    if file then file:close() end
+    fxShade(ok and state and fxShaded[state.shown or ""] or false)
+end
+M.menuShadeDelay = hs.timer.delayed.new(0.3, M.shadeMenuBar) -- both come several at once
+M.menuShadeWatcher = hs.pathwatcher.new(fxDesktop, function() M.menuShadeDelay:start() end):start()
+M.menuShadeScreenWatcher = hs.screen.watcher.new(function() M.menuShadeDelay:start() end):start()
+M.shadeMenuBar()
 
 return M

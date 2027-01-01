@@ -15,6 +15,8 @@ spec = importlib.util.spec_from_file_location(
 )
 campaign = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(campaign)
+FULL = SimpleNamespace(id="full", name="Full", changes="")
+PLAIN = SimpleNamespace(id="plain", name="Plain", changes="ACCENTS=false")
 
 
 class CompareTests(unittest.TestCase):
@@ -72,7 +74,7 @@ class CompareTests(unittest.TestCase):
         self.assertEqual(
             campaign.cases_for(["abyss:ACCENTS=false", "abyss:COMB=false,ACCENTS=false", "abyss:SURGE=false"]),
             [("abyss", "plain"), ("abyss:COMB=false", "plain"),
-             ("abyss:SURGE=false", "plain"), ("abyss:SURGE=false", "accents")],
+             ("abyss:SURGE=false", "accents")],
         )
         with self.assertRaisesRegex(ValueError, "NOPE"):
             campaign.cases_for(["abyss:NOPE=false"])
@@ -92,6 +94,14 @@ class CompareTests(unittest.TestCase):
             self.assertRegex(text, re.compile(r"^const bool COMB = false;", re.M))
             self.assertRegex(text, re.compile(r"^const bool ACCENTS = false;", re.M))
             self.assertNotEqual(chains["abyss:COMB=false/plain/new"], chains["abyss/plain/new"])
+        # a preset with what it offers; an offered variant's figures are kept, others' not
+        self.assertEqual(campaign.cases_for(["abyss", "vhs", "rain"]),
+                         [("abyss", "accents"), ("abyss:JELLIES=false", "accents"),
+                          ("vhs", "accents"), ("vhs", "plain"), ("rain", "accents")])
+        self.assertTrue(campaign.is_kept(("abyss:JELLIES=false", "accents")))
+        self.assertFalse(campaign.is_kept(("abyss:COMB=false", "accents")))
+        for case in campaign.cases_for(None)[:-1]:
+            self.assertEqual(campaign.spec_case(campaign.spec_of(case)), case)
         self.assertTrue(campaign.is_variant("abyss:COMB=false"))
         self.assertFalse(campaign.is_variant("abyss"))
 
@@ -122,8 +132,8 @@ class CompareTests(unittest.TestCase):
         self.assertEqual(campaign.code_fingerprint(plain), campaign.fingerprint("void main() {}"))
 
     def test_a_missing_font_stops_a_run_at_the_start(self):
-        fake = SimpleNamespace(preset_font=lambda preset: dict(family="No Such Font", cask="font-none"),
-                               switcher=lambda: dict(font_installed=lambda family: False))
+        fake = SimpleNamespace(preset_font=lambda preset: dict(family="No Such Font", cask="font-none", file=""),
+                               switcher=lambda: dict(has_font=lambda font: False))
         with tempfile.TemporaryDirectory() as tmp, patch.object(campaign, "shader", lambda: fake), \
                 patch.object(Path, "home", lambda: Path(tmp)), patch.object(campaign, "display_inventory") as inventory:
             fx = Path(tmp) / ".config/ghostty/shaders/fx"
@@ -136,11 +146,11 @@ class CompareTests(unittest.TestCase):
         from subprocess import DEVNULL, CalledProcessError, check_output
 
         cases = campaign.cases_for([])
-        # every preset, twice where it has accents, and icy
+        # every preset with each variant it offers, and icy
         shader = campaign.shader()
         self.assertEqual(
             len(cases),
-            sum(1 + shader.has_accents(p) for p in shader.available()) + 1,
+            sum(len(shader.variants_of(p)) for p in shader.available()) + 1,
         )
         prefix = campaign.git("rev-parse", "--show-prefix")
 
@@ -172,7 +182,7 @@ class CompareTests(unittest.TestCase):
                         for cursor in campaign.CURSOR.findall(text)
                     ] + [text]
                     self.assertEqual(len(stages), len(chain))
-                    preset = key.split("/")[0]
+                    preset = key.split("/")[0].split(":")[0]
                     if preset != "icy" and "// ghostty-fx-cursor:" in (
                         campaign.FX / f"{preset}.glsl"
                     ).read_text():
@@ -433,6 +443,61 @@ class CompareTests(unittest.TestCase):
             self.assertEqual(moves[-2].count("setFrame"), 1)
             self.assertEqual(moves[-1], campaign.HS_SAVE)
 
+    def test_a_resumed_run_measures_an_edited_preset_again(self):
+        with tempfile.TemporaryDirectory() as temp, ExitStack() as mocks:
+            home = Path(temp)
+            args, fx, _ = self.rig(mocks, home)
+            args.rounds = 1
+            mocks.enter_context(redirect_stdout(io.StringIO()))
+            hashes = {"icy": "one", "zenburn": "one"}
+
+            def staged(folder, cleanup, cases, sources):
+                keys = [f"{p}/{m}/{side}" for p, m in cases for side in ("old", "new")]
+                return ({k: k.replace("/", "-") for k in keys},
+                        {k: [dict(configured_sha256=hashes[k.split("/")[0]] + k[-3:])] for k in keys})
+
+            mocks.enter_context(patch.object(campaign, "stage_cases", side_effect=staged))
+            calls = []
+
+            def measure(command, **kwargs):
+                path, steps = self.specs(command)
+                calls.append(steps)
+                stop = len(calls) == 1
+                with open(path, "a") as part:
+                    # stopped before the last arm: icy is complete, zenburn is not
+                    for step in steps[:-1] if stop else steps:
+                        part.write(json.dumps(dict(spec=step, sample=dict(gpu=600))) + "\n")
+                child = MagicMock()
+                child.__enter__.return_value.wait.return_value = 130 if stop else 0
+                return child
+
+            mocks.enter_context(patch.object(campaign.subprocess, "Popen", side_effect=measure))
+            cases = [("icy", "single"), ("zenburn", "single")]
+            with self.assertRaises(SystemExit):
+                campaign.run(args, cases)
+            hashes["zenburn"] = "two"
+            campaign.run(args, cases)
+            self.assertEqual(calls[1], ["off", "zenburn-single-old", "zenburn-single-new"])
+
+    def test_a_resumed_run_drops_samples_of_edited_shaders(self):
+        with tempfile.TemporaryDirectory() as temp:
+            state = Path(temp)
+            steps = ["off"] + [[0, case, arm] for case in ("a/single", "b/single") for arm in ("old", "new")]
+            shaders = {"a/single": [["1"], ["2"]], "b/single": [["1"], ["2"]]}
+            (state / "external-000.json").write_text(json.dumps(dict(steps=steps, shaders=shaders)))
+            (state / "external-000.jsonl").write_text(
+                "".join(json.dumps(dict(sample=dict(gpu=1))) + "\n" for _ in steps))
+            arms = {case: ("old", "new") for case in shaders}
+            self.assertEqual(len(campaign.segment_results(state, "external", arms, shaders)), 2)
+            edited = shaders | {"b/single": [["1"], ["3"]]}
+            self.assertEqual(list(campaign.segment_results(state, "external", arms, edited)), [(0, "a/single")])
+
+    def test_displays_asked_again_when_macos_names_none(self):
+        with patch.object(campaign.time, "sleep"), \
+                patch.object(campaign, "list_displays", side_effect=[[], [dict(builtin=True)]]) as asked:
+            self.assertEqual(campaign.display_inventory(), [dict(builtin=True)])
+            self.assertEqual(asked.call_count, 2)
+
     def test_away_from_the_scene_pauses_and_continues(self):
         with tempfile.TemporaryDirectory() as temp, ExitStack() as mocks:
             home = Path(temp)
@@ -579,7 +644,7 @@ class CompareTests(unittest.TestCase):
                             codes={"a:ACCENTS=false": ["A1"]}, extra={"a:ACCENTS=false": dict(gpu=700)},
                             paired=dict(run="tools/paired-runs/builtin/20261212T110000Z-x/comparison.json"))
                 (root / "tools/power-builtin-base.json").write_text(json.dumps(base))
-                fake = SimpleNamespace(available=lambda: ["a"], has_accents=lambda p: True, battery_wh=lambda: 70)
+                fake = SimpleNamespace(available=lambda: ["a"], has_accents=lambda p: True, variants_of=lambda p: [FULL, PLAIN], battery_wh=lambda: 70)
                 hashes = lambda read, case: dict(configured=[code_now], code=[code_now])
                 with patch.object(campaign, "ROOT", root), patch.object(campaign, "shader", lambda: fake), \
                         patch.object(campaign, "cases_for", lambda _: [("a", "plain")]), \
@@ -623,7 +688,7 @@ class CompareTests(unittest.TestCase):
                 median={"a": {}}, chains={"a": ["A0"]}, codes={"a": ["A0"]}, extra={"a": dict(gpu=9000)},
                 paired=dict(run=str(root / "tools/paired-runs/builtin/20261210T000000Z-y/comparison.json")))))
             before = other.read_text()
-            fake = SimpleNamespace(available=lambda: ["a"], has_accents=lambda p: False, battery_wh=lambda: 70)
+            fake = SimpleNamespace(available=lambda: ["a"], has_accents=lambda p: False, variants_of=lambda p: [FULL], battery_wh=lambda: 70)
             hashes = lambda read, case: dict(configured=["A1"], code=["A1"])
             with patch.object(campaign, "ROOT", root), patch.object(campaign, "shader", lambda: fake), \
                     patch.object(campaign, "cases_for", lambda _: [("a", "single")]), \
@@ -734,7 +799,8 @@ class SummaryTests(unittest.TestCase):
             with patch.object(campaign, "ROOT", root), \
                     patch.object(campaign, "profile_record", return_value=prof) as record, \
                     patch.object(campaign, "spec_case", side_effect=lambda s: (s, "single")), \
-                    patch.object(campaign, "shader", return_value=SimpleNamespace(label=lambda p: names[p.stem])):
+                    patch.object(campaign, "shader", return_value=SimpleNamespace(
+                        label=lambda p: names[p.stem], has_accents=lambda p: False, variants_of=lambda p: [FULL])):
                 title, body = campaign.summary("M5 Pro", "20261218T190000Z")
                 self.assertIsNone(campaign.summary("M5 Pro", "20261219T000000Z"))
                 record.assert_called_once()  # the old run is left out

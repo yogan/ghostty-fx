@@ -2,6 +2,7 @@
 
 import argparse
 import functools
+import json
 import hashlib
 from contextlib import ExitStack
 import math
@@ -11,6 +12,7 @@ import re
 import subprocess
 import sys
 import tempfile
+import time
 
 
 SHADERS = Path(__file__).resolve().parents[1] / "shaders"
@@ -47,21 +49,28 @@ def ghostty_config():
 
 
 def cell_height_mismatches():
-    """Shaders mirror adjust-cell-height as CELL_HEIGHT: a message for each that differs."""
-    config = ghostty_config()
-    setting = re.findall(r"^\s*adjust-cell-height\s*=\s*(\S*)", config, re.M)
-    value = setting[-1] if setting else ""  # the last one wins, as in Ghostty
-    if value and not value.endswith("%"):
-        yield f"config: adjust-cell-height = {value} is in pixels; the shaders' CELL_HEIGHT needs a percentage"
-        return
-    expected = 1 + (float(value[:-1]) / 100 if value else 0)
-    for path in sorted((SHADERS / "fx").rglob("*.glsl")):
+    """Shaders mirror adjust-cell-height as CELL_HEIGHT: a message for each that differs.
+    A preset's header can set its own, for its cursor stages and parts too."""
+    setting = r"adjust-cell-height\s*=\s*(\S*)"
+    given = re.findall(rf"^\s*{setting}", ghostty_config(), re.M)
+    normal = given[-1] if given else ""  # the last one wins, as in Ghostty
+    folder = SHADERS / "fx"
+    needs = {}
+    for preset in folder.glob("*.glsl"):
+        text = preset.read_text()
+        own = re.search(rf"^// ghostty-fx-config: {setting}$", text, re.M)
+        stages = [folder / name.strip() for line in re.findall(r"^// ghostty-fx-cursor: (.+)$", text, re.M) for name in line.split(";")]
+        for path in (preset, *stages, *(folder / preset.stem).glob("*.glsl")):
+            needs.setdefault(path, set()).add(own[1] if own else normal)
+    for path in sorted(folder.rglob("*.glsl")):
         const = re.search(r"^const float CELL_HEIGHT = ([0-9.]+);", path.read_text(), re.M)
-        if const and abs(float(const[1]) - expected) > 1e-6:
-            yield (
-                f"{path.name}: CELL_HEIGHT = {const[1]}, but config's adjust-cell-height = "
-                f"{value or 'unset'} needs {expected:g}"
-            )
+        for value in sorted(needs.get(path, {normal})) if const else ():
+            if value and not value.endswith("%"):
+                yield f"{path.name}: adjust-cell-height = {value} is in pixels; CELL_HEIGHT needs a percentage"
+                continue
+            expected = 1 + (float(value[:-1]) / 100 if value else 0)
+            if abs(float(const[1]) - expected) > 1e-6:
+                yield f"{path.name}: CELL_HEIGHT = {const[1]}, but adjust-cell-height = {value or 'unset'} needs {expected:g}"
 
 
 def display_p3(hex_color):
@@ -134,7 +143,6 @@ def marker_mismatches():
 
     Each must be what its hex arrives as, and stay a few steps from the theme
     color it imitates, so a half covered pixel of either is still told apart.
-    aoc.glsl must have them; other presets may.
     """
     problems = []
     # Some presets classify stems in their cursor stage before sampling the halo.
@@ -143,8 +151,6 @@ def marker_mismatches():
             r"vec3\(([\d.]+), ([\d.]+), ([\d.]+)\),? // #([0-9a-f]{6}) = \w+ #([0-9a-f]{6})",
             path.read_text(),
         )
-        if not rows and path.name == "aoc.glsl":
-            problems.append("aoc.glsl: no glow markers found")
         # the theme colors some presets keep beside them, to tell their blends apart
         for *table, theme in re.findall(
             r"vec3\(([\d.]+), ([\d.]+), ([\d.]+)\),? // #([0-9a-f]{6}) \w+$",
@@ -186,6 +192,8 @@ FONT_KEYS = {"builtin": "f17", "external": "f18"}
 
 
 @functools.cache
+@functools.cache
+@functools.cache
 def switcher():
     """What bin/ghostty-fx defines: how it reads a preset, fonts too."""
     import runpy
@@ -197,6 +205,156 @@ def preset_font(preset):
     """The font a preset brings (its "// ghostty-fx-font:" line), or None."""
     path = SHADERS / "fx" / (preset + ".glsl")
     return switcher()["preset_font"](path.read_text()) if path.is_file() else None
+
+
+def preset_theme(source, read=lambda path: path.read_text()):
+    """The colors a preset brings (its "// ghostty-fx-theme:" line), by name;
+    None for the normal look's."""
+    line = switcher()["THEME"].search(source)
+    return switcher()["looks"].parse_theme(read(SHADERS / "fx" / line[1].strip())) if line else None
+
+
+# What nvim colors on the FX page, by the highlight groups treesitter gives it
+NVIM_ROLES = {
+    "text": "@variable", "comment": "@comment", "doc": "@string.documentation", "string": "@string",
+    "number": "@number", "keyword": "@keyword", "cond": "@keyword.conditional", "type": "@type",
+    "builtin": "@type.builtin", "function": "@function.call", "field": "@variable.member", "self": "@variable.builtin",
+    "decorator": "@attribute", "operator": "@operator", "punct": "@punctuation.bracket",
+    "heading": "@markup.heading", "code": "@markup.raw", "list": "@markup.list",
+    "line": "CursorLine", "nr": "LineNr", "line_nr": "CursorLineNr",
+}
+# where nvim itself links a treesitter group a scheme leaves out
+NVIM_LINKS = {
+    "@comment": "Comment", "@string": "String", "@number": "Number", "@keyword": "Keyword", "@type": "Type",
+    "@function": "Function", "@variable.builtin": "Special", "@variable.member": "Identifier", "@variable": "Normal",
+    "@attribute": "Macro", "@operator": "Operator", "@punctuation": "Delimiter", "@markup.heading": "Title",
+    "@markup": "Special",
+}
+
+
+def nvim_look(scheme):
+    """How a scheme's own highlights (its .json) draw the page's editor: a role
+    (NVIM_ROLES) -> fg, bg, bold and italic, as far as it sets them."""
+    def resolve(group):
+        for _ in range(20):  # links, and "@a.b" standing in for "@a.b.c"
+            found = scheme.get(group)
+            if found and "link" not in found:
+                return found
+            group = found["link"] if found else NVIM_LINKS.get(group) or (group.rpartition(".")[0] if group[0] == "@" else "")
+            if not group:
+                break
+        return {}
+
+    keep = ("fg", "bg", "bold", "italic")
+    return {role: {k: v for k, v in resolve(group).items() if k in keep and v} for role, group in NVIM_ROLES.items()}
+
+
+def page_look(text, read=lambda path: path.read_text()):
+    """What a preset brings beside its shader, for the FX page: colors, the
+    scheme they are from and its nvim highlights, font and accent color."""
+    fx, tools = SHADERS / "fx", switcher()
+    out = dict(colors=theme_swap(preset_theme(text, read)))
+    if line := tools["THEME"].search(text):
+        file = line[1].strip()
+        if named := re.match(r"# (\S+) \(https://", read(fx / file)):
+            out["scheme"] = named[1].replace("-", " ").title()
+        try:
+            out["nvim"] = nvim_look(json.loads(read(fx / tools["scheme_file"](file))))
+        except (OSError, ValueError):  # a table of its own, or one from before
+            pass
+    if font := tools["preset_font"](text):
+        em = tools["FONT_EM"].search(text)
+        out["font"] = dict(family=font["family"], em=em[1] if em else tools["NORMAL_EM"],
+                           pt=dict(builtin=font["sizes"][2], external=font["sizes"][1]))
+    if accent := re.search(r"^// ghostty-fx-accent: (\w+)", text, re.M):
+        out["accent"] = accent[1]
+    return out
+
+
+def theme_swap(theme):
+    """What becomes of the normal look's colors in a theme: "#old" -> "#new"."""
+    table = (SHADERS / "fx/themes/catppuccin").read_text()
+    return {"#" + old: "#" + new for old, new in switcher()["looks"].swaps(theme, table).items()} if theme else {}
+
+
+# names a theme has beside those in the normal look's table, for one's own colors
+THEME_MORE = {"heading", "removed", "removed_part", "added", "added_part", "removed_text", "added_text", "selection"}
+
+
+# how a preset with a theme finds marked text, by a color's red, green and blue
+# in P3: gold in aoc.glsl, blue in cursor/power.glsl, pale in cursor/glyphs.glsl
+MARKED_HUE = {
+    "aoc": lambda r, g, b: (min(r, g) - b - 2 * abs(r - g)) / 0.504 >= 0.1,
+    "crt-amber": lambda r, g, b: b - 0.4 * r > 0.14,
+    "matrix": lambda r, g, b: min(r, b) - 0.5 * g > 0.12,
+}
+
+
+def readme_problems():
+    """The top README's table: a row for each preset in the rotation here, no
+    other (fx-rc and fx-candidates have more presets than main), by its name."""
+    fx = SHADERS / "fx"
+    table = (SHADERS.parent / "README.md").read_text().partition("| Preset | Look |\n|---|---|\n")[2].partition("\n\n")[0]
+    rows = [row.split("|")[1].strip() for row in table.splitlines()]
+    names = [re.search(r"^// ghostty-fx: (.+)$", (fx / f"{p}.glsl").read_text(), re.M)[1].strip()
+             for p in (fx / "order").read_text().split()]
+    for name in sorted(set(rows) ^ set(names)):
+        yield f"README.md: its table of presets {'lacks' if name in names else 'has a row too many,'} {name}"
+
+
+def theme_names(ordered=False):
+    """The names a theme gives colors."""
+    names = [line.split()[1] for line in (SHADERS / "fx/themes/catppuccin").read_text().splitlines()
+             if line and not line.startswith("#")]
+    names = list(dict.fromkeys([*names, *sorted(THEME_MORE)]))
+    return names if ordered else set(names)
+
+
+def theme_problems():
+    """Presets' themes: each complete, and marked text told from every other
+    color by its hue, as the shader does it (MARKED_HUE). Another name may
+    have the marked color itself, to show as marked."""
+    fx = SHADERS / "fx"
+    names = theme_names()
+    for preset in available():
+        try:
+            theme = preset_theme((fx / f"{preset}.glsl").read_text())
+        except (OSError, ValueError) as error:
+            yield f"{preset}.glsl: its theme: {error}"
+            continue
+        if theme is None:
+            continue
+        for name in sorted(names ^ theme.keys()):
+            yield f"{preset}.glsl: its theme {'lacks' if name in names else 'has an unknown name,'} {name}"
+        # one from an nvim color scheme: the stages list its two marked colors,
+        # in a preset that shows marked text at all
+        scheme = fx / switcher()["scheme_file"](switcher()["THEME"].search((fx / f"{preset}.glsl").read_text())[1].strip())
+        if scheme.is_file():
+            listed = "".join(path.read_text() for path in stages(preset))
+            if not re.search(r"\bMARKERS\[", listed):
+                continue
+            for name, color in (("marked", theme["marked"]), ("Function in nvim", json.loads(scheme.read_text())["Function"]["fg"][1:])):
+                if f"// #{color} = " not in listed:
+                    yield f"{preset}.glsl: MARKERS lacks {name}, #{color}"
+        if preset in MARKED_HUE:
+            for name, color in theme.items():
+                if MARKED_HUE[preset](*(value / 255 for value in display_p3(color))) != (color == theme["marked"]):
+                    yield f"{preset}.glsl: {name} #{color} is {'taken' if name != 'marked' else 'not taken'} for marked text"
+
+
+def desktop_problems():
+    """Presets' wallpapers (a picture for the built-in display and one for a
+    monitor) and accent colors."""
+    fx = switcher()
+    for preset in available():
+        text = (SHADERS / "fx" / f"{preset}.glsl").read_text()
+        wallpaper, accent = fx["WALLPAPER"].search(text), fx["ACCENT"].search(text)
+        if accent and accent[1].strip() not in fx["ghostty_fx_desktop"].ACCENTS:
+            yield f"{preset}.glsl: macOS has no accent color {accent[1].strip()}"
+        if wallpaper:
+            folder = SHADERS / "fx" / wallpaper[1].strip()
+            if len({round(w / h, 1) for w, h in fx["ghostty_fx_desktop"].sized(folder)}) < 2:
+                yield f"{preset}.glsl: {folder} needs a picture for the built-in display and one in 16:9"
 
 
 def display_font_sizes(preset=None):
@@ -245,8 +403,11 @@ def scale_mismatches():
             continue
         for path in stages(preset):
             looks[path] = display_font_sizes(preset), float(em[1])
+        file = preset_font(preset)["file"]
+        if file and not (SHADERS / "fx" / file).is_file():
+            yield f"{preset}.glsl: its font's file {file} is missing"
     pattern = re.compile(
-        r"^const float CURSOR_HEIGHT_1X = [0-9.]+;\nfloat pixelScale\(\) \{\n.*?^\}\n",
+        r"^const float CURSOR_HEIGHT_1X = [0-9.]+(?: \* FONT_EM\.y)?;\nfloat pixelScale\(\) \{\n.*?^\}\n",
         re.M | re.S,
     )
     copies = {}
@@ -258,13 +419,17 @@ def scale_mismatches():
         if not found:
             yield f"{path.name}: uses pixelScale() but has no CURSOR_HEIGHT_1X and pixelScale() to go with it"
             continue
-        copies.setdefault(found[0], []).append(path.name)
-        height = float(re.search(r"= ([0-9.]+);", found[0])[1])
+        # in terms of FONT_EM it is the same but for how many points tell the displays
+        # apart, which depends on the font's sizes: about 20 of the normal font's
+        same = re.sub(r"[\d.]+ \* FONT_EM\.y;", "26.4;", found[0]).replace("FONT_EM.y / FONT_EM.x", "2.2")
+        copies.setdefault(same, []).append(path.name)
+        height, by_font = re.search(r"= ([0-9.]+)( \* FONT_EM\.y)?;", found[0]).groups()
         for sizes, em in {id(look): look for look in (looks[None], looks.get(path, looks[None]))}.values():
             monitor = em * (sizes["external"] + SCALE_SPARE_PT)
             retina = em * (sizes["builtin"] - SCALE_SPARE_PT) * 2
-            if scale_of(monitor, height) != 1 or scale_of(retina, height) != 2:
-                yield (f"{path.name}: CURSOR_HEIGHT_1X = {height} does not tell a monitor at "
+            reference = float(height) * (em if by_font else 1)
+            if scale_of(monitor, reference) != 1 or scale_of(retina, reference) != 2:
+                yield (f"{path.name}: CURSOR_HEIGHT_1X = {reference:g} does not tell a monitor at "
                        f"{sizes['external']:g} pt from Retina at {sizes['builtin']:g} pt, "
                        f"with {SCALE_SPARE_PT} pt to spare")
     if len(copies) > 1:
@@ -291,7 +456,7 @@ def check(files):
         for problem in struct_ternaries():
             print(problem, flush=True)
             failures += 1
-        for problem in marker_mismatches():
+        for problem in [*marker_mismatches(), *theme_problems(), *desktop_problems(), *readme_problems()]:
             print(problem, flush=True)
             failures += 1
     with tempfile.TemporaryDirectory() as tmp:
@@ -342,20 +507,32 @@ def without_accents(source):
     )
 
 
-def stage_sources(paths, effect_text=None, read=None):
+def stage_sources(paths, effect_text=None, read=None, changes=""):
     """Use the final stage's ACCENTS setting for its paired cursors, also for
-    variants. read(path), if given, gives the cursors' text (as pushed)."""
+    variants, and set the constants in changes, in the cursors those they
+    share. read(path), if given, gives the cursors' text (as pushed)."""
     effect = paths[-1].read_text() if effect_text is None else effect_text
+    if changes:
+        effect = with_constants(effect, changes, paths[-1].stem)
     plain = re.search(r"^const bool ACCENTS = false;", effect, re.M)
     for cursor in paths[:-1]:
         source = read(cursor) if read else cursor.read_text()
-        yield cursor, without_accents(source) if plain else source
+        source = without_accents(source) if plain else source
+        yield cursor, with_shared(source, changes) if changes else source
     yield paths[-1], effect
 
 
-def synthetic(args, scale=1):
-    """A synthetic macOS terminal and the uniforms that go with it, at a pixel scale."""
-    from PIL import Image, ImageDraw, ImageFont
+def synthetic(args, scale=1, preset=None):
+    """A synthetic macOS terminal and the uniforms that go with it, at a pixel
+    scale; in a preset's own colors, if it brings a theme."""
+    from PIL import Image, ImageColor, ImageDraw, ImageFont
+
+    source = stages(preset)[-1].read_text() if preset else ""
+    theme = preset_theme(source)
+    swap = theme_swap(theme)
+    if theme:  # the cursor, and a panel's
+        swap |= {"#80faff": cursor_config(source)["color"], "#212231": "#" + theme["surface0"]}
+    shown = lambda color: swap.get(color, color)
 
     # Row zero is the TOP of the synthetic image, both on upload and readback.
     # Ghostty on macOS reports the cursor's lower-left corner and positive size.
@@ -365,27 +542,31 @@ def synthetic(args, scale=1):
     image = Image.new("RGBA", (width, height))
     draw = ImageDraw.Draw(image)
     font = ImageFont.truetype("/System/Library/Fonts/Menlo.ttc", 16)
-    draw.rectangle((490, 0, width, height), fill="#212231")
+    draw.rectangle((490, 0, width, height), fill=shown("#212231"))
     for pos, text, color in [
         ((20, 24), "# dim comment / mm 505", "#6c7086"),
         ((20, 55), "❯ git log --oneline", "#a6e3a1"),
         ((20, 86), "4c504b5c  cursor on text", "#f9e2af"),
         ((510, 24), "opaque application panel", "#cdd6f4"),
     ]:
-        draw.text(pos, text, font=font, fill=color)
+        draw.text(pos, text, font=font, fill=shown(color))
     cursor_width = 2 if args.cursor == "bar" else cell_w
     # hollow: a block in a window without focus, as Ghostty draws it (an outline)
     if args.cursor == "hollow":
-        draw.rectangle((x, y, x + cursor_width - 1, y + cell_h - 1), outline="#80faff")
+        draw.rectangle((x, y, x + cursor_width - 1, y + cell_h - 1), outline=shown("#80faff"))
     elif args.cursor != "hidden":
-        draw.rectangle((x, y, x + cursor_width - 1, y + cell_h - 1), fill="#80faff")
-    draw.text((x, y), "s: glyph under cursor", font=font, fill="#cdd6f4")
+        draw.rectangle((x, y, x + cursor_width - 1, y + cell_h - 1), fill=shown("#80faff"))
+    draw.text((x, y), "s: glyph under cursor", font=font, fill=shown("#cdd6f4"))
     if args.cursor == "block":
-        draw.text((x, y), "s", font=font, fill="#1e1e2e")
+        draw.text((x, y), "s", font=font, fill=shown("#1e1e2e"))
     if scale != 1:
         image = image.resize((width * scale, height * scale), Image.NEAREST)
 
     color = (0.50, 0.98, 1.0)
+    ground, letters = (0.118, 0.118, 0.180), (0.80, 0.84, 0.96)
+    if theme:
+        color, ground, letters = (tuple(v / 255 for v in ImageColor.getrgb(shown(name)))
+                                  for name in ("#80faff", "#1e1e2e", "#cdd6f4"))
     cursor = (x, y + cell_h, cursor_width, cell_h)
     previous = (
         x - args.move[0] * cell_w,
@@ -406,9 +587,9 @@ def synthetic(args, scale=1):
         iCursorColor=color,
         iCurrentCursorColor=(*color, 1),
         iPreviousCursorColor=(*color, 1),
-        iForegroundColor=(0.80, 0.84, 0.96),
-        iBackgroundColor=(0.118, 0.118, 0.180),
-        iCursorText=(0.118, 0.118, 0.180),
+        iForegroundColor=letters,
+        iBackgroundColor=ground,
+        iCursorText=ground,
         iFocus=int(args.cursor != "hollow"),
         iChannel0=0,
     )
@@ -418,13 +599,13 @@ def synthetic(args, scale=1):
 class Chain:
     """A preset's stages compiled for one image size; each stage renders into its own texture."""
 
-    def __init__(self, ctx, paths, size, values, effect_text=None, changes=""):
+    def __init__(self, ctx, paths, size, values, effect_text=None, changes="", read=None):
         # Full-screen triangle, no vertex buffer.
         vertex = """#version 410 core
         void main() { vec2 p = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2);
                       gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0); }"""
         self.passes = []
-        for path, stage in stage_sources(paths, effect_text):
+        for path, stage in stage_sources(paths, effect_text, read):
             if changes and path != paths[-1]:
                 # a variant's constants the cursor declares too (Tetromino's
                 # STAGE, Demo's PART), as ghostty-fx sets them
@@ -549,7 +730,6 @@ def chip():
 def power_run(path):
     """A measure --power --json run, with what page and headers need from it."""
     import datetime
-    import json
     import statistics
 
     run = json.loads(path.read_text())
@@ -594,14 +774,18 @@ def power_run(path):
 
 def displays():
     """Whether only the built-in panel is active. External displays may omit Connection Type."""
-    out = subprocess.run(
-        ["system_profiler", "SPDisplaysDataType"],
-        capture_output=True,
-        text=True,
-        check=True,
-    ).stdout
-    screens = re.findall(r"^\s*Resolution: .+$", out, re.M)
-    if not screens:
+    # macOS now and then answers without any display, for a moment: that ended
+    # a run of hours (December 2026), so ask again before giving up
+    for attempt in range(5):
+        if attempt:
+            time.sleep(2)
+        out = subprocess.run(
+            ["system_profiler", "SPDisplaysDataType"], capture_output=True, text=True
+        ).stdout
+        screens = re.findall(r"^\s*Resolution: .+$", out, re.M)
+        if screens:
+            break
+    else:
         raise ValueError("could not determine display configuration")
     internal = re.search(
         r"^\s*(?:Connection Type: Internal|Display Type: Built-[Ii]n.*)$", out, re.M
@@ -630,8 +814,8 @@ def power_machines(paths):
     largest of a day), and older or smaller ones of the same machine that add
     what it lacks (each against its own effects off, as baselines drift); one
     machine's readings never fill another's. Per preset: its extra GPU power
-    (mW) and how much of the time the GPU was busy (%), plain and with accents."""
-    import json
+    (mW) and how much of the time the GPU was busy (%), for each variant it
+    offers, by its id."""
 
     here = Path(__file__).parent
     def newest_largest(path):
@@ -695,11 +879,7 @@ def machine_runs(loaded):
 
         extra, active, cycles, pushed = {}, {}, {}, {}
         for key in available():
-            specs = (
-                dict(plain=f"{key}:ACCENTS=false", acc=key)
-                if has_accents(key)
-                else dict(plain=key)
-            )
+            specs = {v.id: key + (":" + v.changes if v.changes else "") for v in variants_of(key)}
             extra[key] = {part: cost(spec) for part, spec in specs.items()}
             active[key] = {part: busy(spec) for part, spec in specs.items()}
             cycles[key] = {part: work(spec) for part, spec in specs.items()}
@@ -738,6 +918,9 @@ def machine_runs(loaded):
                 off_active=busy("off"),
                 battery_wh=run["battery_wh"],
                 extra=extra,
+                # the day each figure is from, as older runs fill in below
+                days={key: {part: run["date"].isoformat() for part, mw in parts.items() if mw is not None}
+                      for key, parts in extra.items()},
                 pushed=pushed,
             )
         )
@@ -754,6 +937,7 @@ def machine_runs(loaded):
                         and mw is not None
                     ):
                         first["extra"][key][part] = mw
+                        first["days"].setdefault(key, {})[part] = r["days"][key][part]
                         first["active"].setdefault(key, {})[part] = (
                             r["active"].get(key, {}).get(part)
                         )
@@ -771,7 +955,6 @@ def machine_runs(loaded):
 def page(args):
     """The FX page: measured power (from measure --power --json runs, with external
     monitors and on the built-in display) and a live preview of each preset."""
-    import json
 
     machines = power_machines(args.json)
     this = chip()
@@ -784,7 +967,8 @@ def page(args):
         dict(
             key=key,
             name=label(SHADERS / "fx" / (key + ".glsl")),
-            accents=has_accents(key),
+            # what it offers, the full effect first (see bin/ghostty-fx)
+            variants=[dict(id=v.id, name=v.name, lighter=v.lighter) for v in variants_of(key)],
             # existing, modified (since pushed), new (not pushed yet) or
             # candidate (a release candidate, on compare-power's RC_BRANCH)
             kind=campaign.preset_kind(key) if campaign else "existing",
@@ -792,31 +976,35 @@ def page(args):
         for key in available()
     ]
 
+    # compare-power's cases as preset and variant
+    case_variant = {case: (key, id) for key in available() for id, case in campaign.offered(key).items()} if campaign else {}
+
     @functools.cache
     def states(machine):
-        """Per display, per preset, per part: measured, changed, maybe changed,
+        """Per display, per preset, per variant: measured, changed, maybe changed,
         missing; and the date of the profile each figure comes from."""
         if not campaign:
             return {}, {}
         table = campaign.gaps(machine)
         out, dates = {}, {}
         for display, rows in table.items():
-            for (preset, mode), row in rows.items():
-                part = "acc" if mode == "accents" else "plain"
+            for case, row in rows.items():
+                preset, part = case_variant[case]
                 out.setdefault(display, {}).setdefault(preset, {})[part] = row["state"]
                 dates.setdefault(display, {}).setdefault(preset, {})[part] = row.get("date")
         return out, dates
 
     @functools.cache
     def trials(machine):
-        """Per display, per release candidate, per part: its newest run not
+        """Per display, per release candidate, per variant: its newest run not
         kept as a profile yet (compare-power's trials), beside the base."""
         if not campaign:
             return {}
         out = {}
         for display, cases in campaign.trials(machine).items():
-            for (preset, mode), t in cases.items():
-                out.setdefault(display, {}).setdefault(preset, {})["acc" if mode == "accents" else "plain"] = t
+            for case, t in cases.items():
+                preset, part = case_variant[case]
+                out.setdefault(display, {}).setdefault(preset, {})[part] = t
         return out
 
     # Each machine with its own battery; --battery-wh and the battery as it
@@ -837,17 +1025,11 @@ def page(args):
         },
         this_machine=this,
         light_w=args.light_w,
-        # ghostty-fx keeps accents on while light where the effect costs less with them
-        cheap_w=float(
-            re.search(
-                r"^CHEAP_W = ([\d.]+)",
-                (
-                    Path(__file__).resolve().parents[1] / "bin" / "ghostty-fx"
-                ).read_text(),
-                re.M,
-            ).group(1)
-        ),
+        # what the lighter variant must save to start by itself: on battery, and on a dense display
+        lighter_w=switcher()["LIGHTER_W"],
+        lighter_dense_w=switcher()["LIGHTER_DENSE_W"],
         font_pt=display_font_sizes(),
+        font_em=switcher()["NORMAL_EM"],
         cursor=cursor_config(),
         current=current_preset(),
         # what ghostty-fx last did, for the page to follow (a script it loads)
@@ -870,8 +1052,7 @@ def page(args):
                     if state != "measured" and not (part in tried and not tried[part]["stale"])]
             if todo:
                 need.setdefault(key, []).append(display)
-                cases += [(key, "accents" if part == "acc" else "plain" if has_accents(key) else "single")
-                          for part in todo]
+                cases += [campaign.offered(key)[part] for part in todo]
     root = Path(__file__).resolve().parents[1]
     here = ("~/" + str(root.relative_to(Path.home())) if root.is_relative_to(Path.home()) else str(root)) if campaign else None
     data["todo"] = dict(
@@ -881,11 +1062,12 @@ def page(args):
     ) if need and here else None
 
     # effects off still runs the default cursor shader, the baseline every effect adds to
-    def page_chain(paths, cursor, effect_text=None, read=None):
+    def page_chain(paths, cursor, effect_text=None, read=lambda path: path.read_text(), changes=""):
         return dict(
+            **page_look(effect_text or "", read),
             stages=[
                 webgl_source(path, source)
-                for path, source in stage_sources(paths, effect_text, read)
+                for path, source in stage_sources(paths, effect_text, read, changes)
             ],
             cursor=cursor,
         )
@@ -896,8 +1078,9 @@ def page(args):
         source = paths[-1].read_text()
         cursor = cursor_config(source)
         chains[e["key"]] = page_chain(paths, cursor, source)
-        if e["accents"]:
-            chains[e["key"] + "~"] = page_chain(paths, cursor, without_accents(source))
+        others = variants_of(e["key"])[1:]
+        for v in others:
+            chains[f"{e['key']}~{v.id}"] = page_chain(paths, cursor, source, changes=v.changes)
         # an edited preset as pushed too ("@"), to switch between them
         # (with the cursors it named then, as they were then); a release
         # candidate as its base measured it (compare-power's BASE_REF), alike
@@ -916,8 +1099,10 @@ def page(args):
             then_paths = [fx / c for c in re.findall(r"^// ghostty-fx-cursor: (.+)$", then, re.M)] + [paths[-1]]
             read = lambda path: pushed(f"shaders/fx/{path.relative_to(fx).as_posix()}")
             chains[e["key"] + "@"] = page_chain(then_paths, cursor_config(then), then, read)
-            if e["accents"]:
-                chains[e["key"] + "@~"] = page_chain(then_paths, cursor_config(then), without_accents(then), read)
+            for v in others:
+                # what the older version lacks, it runs whole
+                there = switcher()["shared_changes"](then, v.changes)
+                chains[f"{e['key']}@~{v.id}"] = page_chain(then_paths, cursor_config(then), then, read, there)
     template = (Path(__file__).parent / "fx-page.html").read_text()
     html = template.replace("/*DATA*/null", json.dumps(data).replace("</", "<\\/")).replace(
         "/*CHAINS*/null", json.dumps(chains).replace("</", "<\\/")
@@ -926,7 +1111,7 @@ def page(args):
     args.output.write_text(html)
     for machine, r in ((m, r) for m, runs in machines.items() for r in runs):
         unmeasured = [
-            k + (" without accents" if part == "plain" and len(v) > 1 else "")
+            k + (f" ({part})" if len(v) > 1 else "")
             for k, v in r["extra"].items()
             for part, mw in v.items()
             if mw is None
@@ -964,6 +1149,8 @@ def headers(args):
     """Each preset's "// Power" lines, after its ghostty-fx lines: a pair per
     machine (the newest first), from the runs as page reads them, so that
     ghostty-fx takes the figures of the Mac it runs on."""
+    import datetime
+
     machines = power_machines(args.json)
     if args.machine:
         machines = {args.machine: power_runs(args.json, args.machine)[0]}
@@ -1017,14 +1204,16 @@ def headers(args):
         path = SHADERS / "fx" / (preset + ".glsl")
         blocks = []
         for machine, runs in machines.items():
-            when = max(r["date"] for r in runs).strftime("%B %Y") + stamp(preset, machine)
+            # the preset's own newest figure, not the machine's: a run may be of one preset
+            days = [day for r in runs for day in r["days"].get(preset, {}).values()]
+            newest = datetime.date.fromisoformat(max(days)) if days else max(r["date"] for r in runs)
+            when = newest.strftime("%B %Y") + stamp(preset, machine)
             parts = []
             for r in runs:
-                e = r["extra"][preset]
-                parts.append(
-                    f"{place[r['display']]} {watts(e['plain'], r['floor_mw'])}"
-                    + (f", with accents {watts(e['acc'], r['floor_mw'])}" if "acc" in e else "")
-                )
+                # the full effect, then each other variant by its name (as ghostty-fx's costs() reads them)
+                parts.append(f"{place[r['display']]} " + ", ".join(
+                    ("" if v.id == "full" else v.name + " ") + watts(r["extra"][preset][v.id], r["floor_mw"])
+                    for v in variants_of(preset)))
             blocks.append(
                 f"// Power (GPU over effects off; {machine}, {when}; see fx/README.md, Battery cost):\n"
                 f"// {'; '.join(parts)}.\n"
@@ -1046,11 +1235,11 @@ def preview(args):
     import moderngl as gl
     from PIL import Image
 
-    image, values = synthetic(args)
+    name, _, changes = args.preset.partition(":")
+    image, values = synthetic(args, preset=name)
     ctx = gl.create_standalone_context(require=410)
     source = ctx.texture(image.size, 4, image.convert("RGBa").tobytes())
     source.repeat_x = source.repeat_y = False
-    name, _, changes = args.preset.partition(":")
     _, text = variant(args.preset)
     output = Chain(ctx, stages(name), image.size, values, text, changes).render(source)
     pixels = Image.frombytes("RGBa", image.size, output.read()).convert("RGBA")
@@ -1183,10 +1372,8 @@ def measure(args):
     --power (as root) GPU, CPU and the whole Mac's power and the GPU's clock,
     alternating presets over --rounds."""
     import fcntl
-    import json
     import pwd
     import statistics
-    import time
 
     if not math.isfinite(args.seconds) or args.seconds <= 0 or args.rounds < 1:
         raise SystemExit("--seconds and --rounds must be positive")
@@ -1195,13 +1382,13 @@ def measure(args):
     if args.power and not float(args.seconds).is_integer():
         raise SystemExit("--power needs a whole number of seconds")
 
-    # each preset in full, also where ghostty-fx turns accents off (built-in
-    # display, battery); the selection from before is restored as ghostty-fx's
+    # each preset in full, also where ghostty-fx starts a lighter variant
+    # (built-in display, battery) or one is picked; the selection from before is restored as ghostty-fx's
     # saved state says: fx[3:]. The FX page pauses its preview while
     # ghostty-fx says it is measuring.
     fx = [
         "env",
-        "GHOSTTY_FX_ACCENTS=on",
+        "GHOSTTY_FX_VARIANT=full",
         "GHOSTTY_FX_MEASURING=on",
         str(Path(__file__).resolve().parents[1] / "bin" / "ghostty-fx"),
     ]
@@ -1483,11 +1670,11 @@ def measure(args):
             )
 
         # "all": the baseline, an effect that changes nothing, then every preset as the switcher orders them
-        # each with accents, then without
+        # each in full, then its other variants
         every = [
             v
             for name in available()
-            for v in [name] + ([f"{name}:ACCENTS=false"] if has_accents(name) else [])
+            for v in [name] + [f"{name}:{v.changes}" for v in variants_of(name)[1:]]
         ]
         presets = [
             p
@@ -1732,8 +1919,41 @@ def measure(args):
         return 75 if paused else 130 if stopped else 0
 
 
+def variants_of(name):
+    """What a preset offers to run, the full effect first (see bin/ghostty-fx)."""
+    return switcher()["variants_in"]((SHADERS / "fx" / (name + ".glsl")).read_text())
+
+
+# a measuring run itself, not a shell or another pgrep that only names it (as in .githooks/pre-commit)
+MEASURING = r"^[^ ]*([Pp]ython[0-9.]*|sudo|uv) .*compare-power[.]py run"
+
+
+def measuring():
+    return subprocess.run(["pgrep", "-f", MEASURING], capture_output=True).returncode == 0
+
+
+def asked(names):
+    """(preset, variant) for what was asked for: a preset, with every variant it
+    offers, or one of them by its id (clawd:skating); all presets for nothing."""
+    for name in names or available():
+        preset, colon, one = name.partition(":")
+        if preset not in available():
+            raise SystemExit(f"no preset {preset}")
+        offered = variants_of(preset)
+        found = [variant for variant in offered if not colon or variant.id == one]
+        if not found:
+            raise SystemExit(f"{preset} has no variant {one}, only {', '.join(variant.id for variant in offered)}")
+        yield from ((preset, variant) for variant in found)
+
+
+def titled(preset, variant):
+    """Its name in words: Clawd in Space, Skating."""
+    name = label(SHADERS / "fx" / f"{preset}.glsl")
+    return f"{name}, {variant.name}" if len(variants_of(preset)) > 1 else name
+
+
 def has_accents(name):
-    """Whether a preset has accents to switch off (const bool ACCENTS)."""
+    """Whether a preset has marked text to switch off (const bool ACCENTS)."""
     return bool(
         re.search(
             r"^const bool ACCENTS = true;",
@@ -1763,7 +1983,8 @@ def available():
 # 0.36, 0.57 / 0.52) and Rain's neon halo with 3 of its 12 (0.43 / 0.47)
 # showed; Thermal, Game CRT, Matrix and Amber CRT sharing their reads by 2x2
 # blocks (at most 0.18 / 0.28) and Rain's halo reading its far 8 of 12 only
-# where the near 4 find a mark (0.26 / 0.28) did not. On the monitor, where a 2x2 block is
+# where the near 4 find a mark (0.26 / 0.28) did not. Unknown Pleasures with
+# less black around text (0.28 / 0.25) was told apart, by its amount. On the monitor, where a 2x2 block is
 # twice as large, the gap is narrow: add each new verdict seen live here.
 LOOK_SAME = 0.30  # the worst pixel below: the same to the eye
 LOOK_SHOWS = 0.33  # above: it shows; between: look at it
@@ -1778,25 +1999,27 @@ LOOK_DISPLAYS = {
 
 def look_colors():
     """The markers and the theme colors they imitate (green, text, blue,
-    yellow, lavender), 0..255 as Ghostty renders them, from aurora.glsl."""
-    text = (SHADERS / "fx" / "aurora.glsl").read_text()
-
-    def table(name):
-        block = re.search(rf"const vec3 {name}\[MARKER_COUNT\] = vec3\[\]\((.*?)\);", text, re.S)[1]
-        return [tuple(round(float(v)) for v in m)
-                for m in re.findall(r"vec3\(([\d.]+), ([\d.]+), ([\d.]+)\)", block)]
-
-    return table("MARKERS"), table("MIMICS")
+    yellow, lavender), 0..255 as Ghostty renders them: those of the normal look
+    (the end of themes/catppuccin), as every preset without a theme has them."""
+    marks, theme = "a6e3a7 cdd6fa 89b4f4 f9e2b5 b4bef8", "a6e3a1 cdd6f4 89b4fa f9e2af b4befe"
+    return tuple([tuple(round(v) for v in display_p3(color)) for color in colors.split()] for colors in (marks, theme))
 
 
-def look_scenes(size, font_px, cell):
-    """The scenes look compares on: name and image (transparent: the glass)."""
+def look_scenes(size, font_px, cell, own=None):
+    """The scenes look compares on: name and image (transparent: the glass),
+    in a preset's own colors, if it brings a theme."""
     from PIL import Image, ImageDraw, ImageFont
 
     width, height = size
     cw, ch = cell
     marks, theme = look_colors()
     dim, white = (108, 112, 134), (255, 255, 255)
+    surface0, surface1, mantle = (49, 50, 68), (69, 71, 90), (24, 24, 37)
+    if own:
+        of = lambda name: tuple(round(value) for value in display_p3(own[name]))
+        marks = [of("type" if i == 3 else "marked") for i in range(5)]  # as the markers: the fourth is for types
+        theme = [of(name) for name in "green text blue yellow lavender".split()]
+        dim, surface0, surface1, mantle = map(of, ("overlay0", "surface0", "surface1", "mantle"))
     font = ImageFont.truetype("/System/Library/Fonts/Menlo.ttc", font_px)
     code = (SHADERS.parent / "tools/measure-scene/scene.py").read_text().splitlines()
     dense = Image.new("RGBA", size)
@@ -1808,7 +2031,7 @@ def look_scenes(size, font_px, cell):
         draw.text((10 + 5 * cw, y), code[row % len(code)][:80], font=font, fill=theme[row % 5])
         if row % 3 == 0:
             draw.text((10 + 88 * cw, y), "def parse(text) -> Node:", font=font, fill=marks[(row // 3) % 5])
-    for row, panel in ((rows - 2, (49, 50, 68)), (rows - 1, (24, 24, 37))):
+    for row, panel in ((rows - 2, surface0), (rows - 1, mantle)):
         y = row * ch
         draw.rectangle((0, y, width, y + ch), fill=panel)
         for col, words, color in ((1, " fx-measure  1:nvim  2:fish ", marks[0]), (30, "~/src/ghostty-fx", marks[4]),
@@ -1817,8 +2040,8 @@ def look_scenes(size, font_px, cell):
     panels = Image.new("RGBA", size)
     draw = ImageDraw.Draw(panels)
     y = ch
-    for panel, color in (((49, 50, 68), white), ((49, 50, 68), marks[0]), (None, white), (None, marks[0]),
-                         ((24, 24, 37), marks[4]), (None, marks[1]), ((69, 71, 90), marks[3]), (None, marks[2])):
+    for panel, color in ((surface0, white), (surface0, marks[0]), (None, white), (None, marks[0]),
+                         (mantle, marks[4]), (None, marks[1]), (surface1, marks[3]), (None, marks[2])):
         if panel:
             draw.rectangle((0, y - ch // 5, width, y + ch * 6 // 5), fill=panel)
         draw.text((cw, y), "> Sure, to both   wait, for bloom I found text  ~/src main $0.42", font=font, fill=color)
@@ -1850,9 +2073,6 @@ def look(args):
                              capture_output=True, text=True, check=True).stdout
         if changes:  # the same variant of both
             old = with_constants(old, changes, name)
-        cursors = [p.relative_to(root).as_posix() for p in stages(name)[:-1]]
-        if cursors and subprocess.run(["git", "diff", "--quiet", base, "--", *cursors], cwd=root).returncode:
-            print(f"note: the cursor stages changed since {base}; both sides run them as they are now")
         # in words: "what is pushed (origin/main d87a06f)", not "@{u}"
         git = lambda *a: subprocess.run(["git", *a], cwd=root, capture_output=True, text=True).stdout.strip()
         short = git("rev-parse", "--short", base)
@@ -1861,8 +2081,16 @@ def look(args):
     else:
         old = now
         against = "the effect as it is"
-    import json
-    import time
+    # each side with its own cursor stages: the base's from its revision, a
+    # trial's from the trial's own ghostty-fx-cursor lines
+    paths, tried_paths = stages(name), stages_of(args.file) if args.file else stages(name)
+
+    def as_before(cursor):
+        found = subprocess.run(["git", "show", f"{base}:{cursor.relative_to(root).as_posix()}"], cwd=root,
+                               capture_output=True, text=True) if base else None
+        # a cursor stage new since then runs as it is now
+        return found.stdout if found and found.returncode == 0 else cursor.read_text()
+
     title = f"{name}{':' + changes if changes else ''}{' (' + args.file.name + ')' if args.file else ''}"
     slug = re.sub(r"[^\w.-]+", "-", "-".join(filter(None, (name, changes, args.file and args.file.stem))))
     out = LOOK_DIR / f"{slug}-{time.strftime('%Y%m%d-%H%M%S')}"
@@ -1873,14 +2101,14 @@ def look(args):
     worst, levels = 0.0, 0
     for display, (size, scale, font_px, cell, viewing) in LOOK_DISPLAYS.items():
         cursor = argparse.Namespace(cursor="block", time=0.0, age=1000.0, move=(0, 0))
-        _, values = synthetic(cursor, scale=scale)
+        _, values = synthetic(cursor, scale=scale, preset=name)
         values["iResolution"] = (*size, 1)
         # a variant's constants the cursors declare too, as ghostty-fx sets
         # them: on both sides against a revision, on the new one alone
         # against the effect as it is
-        chains = [Chain(ctx, stages(name), size, values, text, sides_changes)
-                  for text, sides_changes in ((old, changes if base else ""), (new, changes))]
-        for scene, image in look_scenes(size, font_px, cell).items():
+        chains = [Chain(ctx, paths, size, values, old, changes if base else "", as_before),
+                  Chain(ctx, tried_paths, size, values, new, changes)]
+        for scene, image in look_scenes(size, font_px, cell, preset_theme(new)).items():
             source = ctx.texture(size, 4, image.convert("RGBa").tobytes())
             source.repeat_x = source.repeat_y = False
             sides = [np.zeros((size[1], size[0], 3), np.float32) for _ in chains]
@@ -1920,7 +2148,7 @@ def look(args):
     if levels <= 1:
         # rounding: a change meant to change nothing (skipped work) shows as
         # this, if it holds while the cursor moves and in every cursor shape too
-        levels = max(levels, look_cursor_levels(ctx, name, old, new))
+        levels = max(levels, look_cursor_levels(ctx, name, (paths, old, as_before), (tried_paths, new, None)))
         if levels <= 1:
             verdict = "identical, also with the cursor moving and in each shape"
     print(f"{title}: {verdict} (worst {worst:.2f}; frames at most {levels} of 255 levels apart)")
@@ -1983,9 +2211,7 @@ def look_overview():
     archive of the rest (released, dropped or changed since), whose pages go
     after LOOK_KEEP_DAYS. Built after each look and whenever refs move."""
     import html
-    import json
     import shutil
-    import time
 
     @functools.cache
     def pushed(name):
@@ -2057,17 +2283,18 @@ LOOK_CURSORS = [  # cursor, seconds since it moved, cells moved
     ("block", 1000.0, (0, 0)), ("hollow", 1000.0, (0, 0)), ("bar", 0.3, (3, 0)), ("hidden", 1000.0, (0, 0))]
 
 
-def look_cursor_levels(ctx, name, old, new):
-    """How many levels apart the two versions come at most on the synthetic
-    terminal, with the cursor moving and in each shape, at every moment."""
+def look_cursor_levels(ctx, name, *sides):
+    """How many levels apart the two versions (each its stages, effect text and
+    reader of cursor stages) come at most on the synthetic terminal, with the
+    cursor moving and in each shape, at every moment."""
     import numpy as np
     most = 0
     for shape, age, move in LOOK_CURSORS:
         state = argparse.Namespace(cursor=shape, time=0.0, age=age, move=move)
-        image, values = synthetic(state, scale=2)
+        image, values = synthetic(state, scale=2, preset=name)
         source = ctx.texture(image.size, 4, image.convert("RGBa").tobytes())
         source.repeat_x = source.repeat_y = False
-        chains = [Chain(ctx, stages(name), image.size, values, text) for text in (old, new)]
+        chains = [Chain(ctx, paths, image.size, values, text, read=read) for paths, text, read in sides]
         for t in LOOK_TIMES:
             frames = [np.frombuffer(chain.render(source, t, cursor_age=age).read(), np.uint8).astype(np.int16)
                       for chain in chains]
@@ -2081,7 +2308,11 @@ def look_page(title, base, verdict, spots):
     click (or space for all), and shows both and where they differ."""
     import html
     figures = []
-    for where, peak, kind, (before, after, diff) in spots:
+    # worst first; where nothing differs there is nothing to flip
+    same = [where for where, peak, *_ in spots if peak < 0.005]
+    for where, peak, kind, (before, after, diff) in sorted(spots, key=lambda spot: -spot[1]):
+        if where in same:
+            continue
         figures.append(f"""<section>
 <h2>{html.escape(where)} <span class="{kind}">{kind}, worst {peak:.2f}</span></h2>
 <button class="flip" aria-label="flip between before and after">
@@ -2091,6 +2322,7 @@ def look_page(title, base, verdict, spots):
 <figure><img src="{after}" alt=""><figcaption>after</figcaption></figure>
 <figure><img src="{diff}" alt=""><figcaption>where they differ (red)</figcaption></figure></div>
 </section>""")
+    equal = f"<p>No difference: {html.escape('; '.join(same))}.</p>" if same else ""
     return f"""<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width">
 <title>Look: {html.escape(title)}</title>
 <style>
@@ -2112,6 +2344,7 @@ figcaption {{ color: var(--dim); font-size: 13px; }}
 <p>Against {html.escape(base)}, each version averaged over {len(LOOK_TIMES)} moments, three times as large.
 Click a picture, or press space for all, to flip between before and after.</p>
 {"".join(figures)}
+{equal}
 <script>
 function flip(b) {{
   const after = b.querySelector(".after"), now = after.hidden;

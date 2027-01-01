@@ -1,6 +1,7 @@
 // ghostty-fx: Abyss
 // ghostty-fx-config: cursor-color = #74f0c8
 // ghostty-fx-config: cursor-text = #1e1e2e
+// ghostty-fx-variants: Open water: JELLIES=false, lighter
 // Power (GPU over effects off; M5 Pro, December 2026; code 8d7ebdb8; see fx/README.md, Battery cost):
 // external 0.53 W, with accents 0.70 W; built-in 3.22 W, with accents 3.80 W.
 // Power (GPU over effects off; M4 Pro, December 2026; see fx/README.md, Battery cost):

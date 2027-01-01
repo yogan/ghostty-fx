@@ -1,6 +1,7 @@
 // ghostty-fx: Game CRT
 // ghostty-fx-config: cursor-style = block
 // ghostty-fx-cursor: cursor/grain.glsl
+// ghostty-fx-variants: Plain: ACCENTS=false, lighter
 // Power (GPU over effects off; M5 Pro, December 2026; code 1b08e366; see fx/README.md, Battery cost):
 // external 0.20 W, with accents 0.42 W; built-in 1.02 W, with accents 2.38 W.
 // Power (GPU over effects off; M4 Pro, December 2026; see fx/README.md, Battery cost):

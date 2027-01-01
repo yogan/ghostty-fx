@@ -2,6 +2,7 @@
 // ghostty-fx-font: IBM 3270; 2x 22 pt; 1x 28.5 pt; cask font-3270
 // ghostty-fx-config: cursor-style = block
 // ghostty-fx-cursor: cursor/power.glsl
+// ghostty-fx-variants: Plain: ACCENTS=false, lighter
 // Power (GPU over effects off; M5 Pro, December 2026; code 7f7f867a; see fx/README.md, Battery cost):
 // external 0.17 W, with accents 0.46 W; built-in 0.79 W, with accents 2.12 W.
 // Power (GPU over effects off; M4 Pro, December 2026; see fx/README.md, Battery cost):

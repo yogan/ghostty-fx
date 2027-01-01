@@ -1,9 +1,11 @@
 -- Gives the nvim it runs in the colors of a Ghostty FX look: Catppuccin with
--- another palette. ghostty-fx sends it to every running nvim (step "prepare",
+-- another palette, and over it a color scheme's own highlights, where the look
+-- brings some. ghostty-fx sends it to every running nvim (step "prepare",
 -- then "go", or "follow" for both once a prompt is left), and a new one runs it
--- from its config ("start"). colors: JSON, the normal look's colors -> the new
--- ones; empty to go back. What was there lives in the nvim itself (functions
--- among it), so it is gone when the nvim is.
+-- from its config ("start"). colors: JSON, "swap" (the normal look's colors ->
+-- the new ones) and "scheme" (highlights by name); empty to go back. What was
+-- there lives in the nvim itself (functions among it), so it is gone when the
+-- nvim is.
 local step, colors = ...
 local on = _G.ghostty_fx_look
 
@@ -30,7 +32,10 @@ local function prepare()
   local ok, ctp = pcall(require, "catppuccin")
   local name = vim.g.colors_name or ""
   if not ok or not name:find("^catppuccin") then return "left alone, its colorscheme is " .. name end
-  local o, fix = ctp.options, fixer(vim.json.decode(colors))
+  local wanted = vim.json.decode(colors)
+  -- written by a ghostty-fx from before the schemes: the swap alone
+  if not wanted.swap then wanted = { swap = wanted, scheme = {} } end
+  local o, fix = ctp.options, fixer(wanted.swap)
   if on then use(on.old) end
   local flavour = name:match("^catppuccin%-(%a+)$") or ctp.flavour
   if not ctp.flavours[flavour] then flavour = ctp.flavour end
@@ -53,9 +58,9 @@ local function prepare()
   if not fine then return "failed: " .. tostring(err) end
   -- and back, for colors plugins derive from the look's: first to this nvim's own
   local back = {}
-  for was, now in pairs(vim.json.decode(colors)) do back[now] = was end
+  for was, now in pairs(wanted.swap) do back[now] = was end
   for _, was in pairs(palette) do back[fix(was)] = was end
-  _G.ghostty_fx_next = { new = new, old = old, name = name, fix = fix, colors = colors, fixed = {}, back = back }
+  _G.ghostty_fx_next = { new = new, old = old, name = name, fix = fix, colors = colors, fixed = {}, back = back, scheme = wanted.scheme }
   return "ready"
 end
 
@@ -102,6 +107,20 @@ local function sweep(look)
   end
 end
 
+-- the scheme's own highlights; what Catppuccin colors beyond them in code is
+-- cleared, so that it falls back to them (an empty highlight would not)
+local function paint(scheme)
+  if not next(scheme) then return end
+  for name in pairs(vim.api.nvim_get_hl(0, {})) do
+    if name:sub(1, 1) == "@" and not scheme[name] then vim.cmd.highlight({ "clear", name }) end
+  end
+  -- hidden, on the dashboard
+  local blend = vim.api.nvim_get_hl(0, { name = "Cursor" }).blend
+  for name, hl in pairs(scheme) do
+    put(name, name == "Cursor" and blend and vim.tbl_extend("force", hl, { blend = blend }) or hl)
+  end
+end
+
 local function off()
   local now = vim.api.nvim_get_hl(0, {})
   use(on.old)
@@ -115,9 +134,9 @@ local function off()
     if not empty(hl) or empty(now[name]) then put(name, hl) end
   end
   -- set by plugins since the look came on
-  local back = fixer(on.back)
+  local back, scheme = fixer(on.back), on.scheme or {} -- none in a look put on before there were any
   for name, hl in pairs(now) do
-    if empty(on.groups[name]) and not empty(hl) then
+    if empty(on.groups[name]) and not empty(hl) and not scheme[name] then
       -- some plugins set theirs again, as they were in the look
       local new = empty(after[name]) and (on.fixed[name] or recolored(hl, back) or hl) or recolored(after[name], back)
       if new then put(name, new) end
@@ -140,6 +159,7 @@ local function go()
     if hl.link or empty(after[name]) then put(name, hl) end
   end
   sweep(look)
+  paint(look.scheme)
   -- plugins loaded from now on bring theirs in the normal colors
   local group = vim.api.nvim_create_augroup("ghostty_fx_look", {})
   local later = vim.schedule_wrap(function()

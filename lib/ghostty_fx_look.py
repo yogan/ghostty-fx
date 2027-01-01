@@ -8,21 +8,26 @@ holds it, and put back later.
 
 - tmux: in the options of every running server, and in the fzf options that
   its popups inherit. What was there is kept in fx-theme/state.json.
-- nvim: Catppuccin with another palette, in every running one (nvim-look.lua).
+- nvim: Catppuccin with another palette, in every running one (nvim-look.lua),
+  and over it a color scheme's own highlights, where the preset brings one.
 - fish: a universal variable, ghostty_fx_colors, names a script to source,
   "off" takes it back. Every open shell sees it change, if its config has the
   function for it (see "Themes" in README.md).
-- Files that apps read at each start: copies, for the "file" lines of
-  ~/.config/ghostty/fx-colors.
+- Files that apps read as they start: copies, for the "file" and "look"
+  lines of ~/.config/ghostty/fx-colors. A running btop reads its again.
+- bat and delta: the themes in bat's cache, which both read, built from those in
+  bat's config folder.
 
-What starts later reads fx-theme/: nvim.lua, for nvim's config to run, and
-fish's variable. A new tmux server calls "ghostty-fx theme" from its config.
+What starts later reads fx-theme/: nvim.lua, for nvim's config to run,
+colors.json, for scripts with colors of their own, and fish's variable. A new
+tmux server calls "ghostty-fx theme" from its config.
 
 Hammerspoon starts ghostty-fx with the system's Python (3.9), a bare PATH and
 no language set.
 """
 
 import contextlib
+import difflib
 import hashlib
 import json
 import os
@@ -35,9 +40,11 @@ import threading
 import time
 
 NVIM = Path(__file__).resolve().parent / "nvim-look.lua"
-# Ghostty's 16 colors, as Catppuccin's own terminal themes assign them
+# Ghostty's 16 colors, as Catppuccin's own terminal themes assign them, but for
+# the bright red and green: diff tools that have only these 16 (difftastic) draw
+# removed and added text in them
 ANSI = ("surface1 red green yellow blue pink teal subtext1 "
-        "overlay1 red green yellow blue pink teal text").split()
+        "overlay1 removed_text added_text yellow blue pink teal text").split()
 FISH = {
     "normal": "text", "command": "marked", "param": "flamingo", "keyword": "mauve", "quote": "green",
     "redirection": "pink", "end": "peach", "comment": "overlay1", "error": "red", "gray": "overlay0",
@@ -46,6 +53,13 @@ FISH = {
     "host": "blue", "host_remote": "green", "status": "red",
     "pager_progress": "overlay0", "pager_prefix": "pink", "pager_completion": "text", "pager_description": "overlay0",
 }
+# Of the other 240 those that apps without colors of their own (tig) draw bars with, as
+# the 16 have none for it: a selected line, and what changed in an added or removed one.
+SLOTS = {60: "selection", 22: "added_part", 52: "removed_part"}
+# What a theme's "cursive" line may name beside those: file names in lsd and ls, by
+# their key in LS_COLORS, and the folder in the prompt of fish's Pure
+CURSIVE_FILES = {"folder": "di", "link": "ln", "program": "ex"}
+CURSIVE_PROMPT = {"prompt": "pure_color_primary"}
 # How long Ghostty takes from the reload to its first frame in the new look, in
 # seconds; all else draws at once and waits for it. About 40 ms, and 170 where
 # macOS compiles the shader for the first time.
@@ -70,23 +84,51 @@ def write(path, text):
     fd, name = tempfile.mkstemp(dir=path.parent)
     with os.fdopen(fd, "w", encoding="utf-8") as file:
         file.write(text)
+    if path.exists():
+        shutil.copymode(path, name)
     os.replace(name, path)
 
 
 # ---------- the tables ----------
+
+QUIET = 0.27  # the luminance of tmux's CPU and date icons, at most: about as bright as the tabs' numbers
+
 
 def lines(text):
     return [line.split() for line in text.splitlines() if line.strip() and not line.startswith("#")]
 
 
 def parse_theme(text):
-    """A preset's table: name -> color."""
+    """A preset's table: name -> color. What of tmux's bar it leaves out: the
+    session name is green like its icon, the CPU's and the date's icons are its
+    yellow and sapphire, toned down. Warnings are its yellow, errors its red, and
+    what lies between them is halfway."""
     theme = {}
     for words in lines(text):
+        if words[0] == "cursive":
+            continue
         if len(words) != 2 or not re.fullmatch(r"[0-9a-f]{6}", words[1]) or words[0] in theme:
             raise ValueError(f"not a line of a theme (name, color): {' '.join(words)}")
         theme[words[0]] = words[1]
+    if "green" in theme:
+        theme.setdefault("session", theme["green"])
+    for name, source in (("cpu", "yellow"), ("date", "sapphire")):
+        if source in theme and "surface0" in theme:
+            theme.setdefault(name, quiet(theme[source], theme["surface0"]))
+    if "yellow" in theme and "red" in theme:
+        warning, error = theme.setdefault("warning", theme["yellow"]), theme.setdefault("error", theme["red"])
+        theme.setdefault("high", mix(warning, error, 50))
     return theme
+
+
+def parse_cursive(text):
+    """What the shell draws in italics, from a table's line "cursive NAME...": for
+    fonts whose italics are a hand of their own."""
+    names = [name for words in lines(text) if words[0] == "cursive" for name in words[1:]]
+    unknown = [name for name in names if name not in {**FISH, **CURSIVE_FILES, **CURSIVE_PROMPT}]
+    if unknown:
+        raise ValueError(f"nothing in the shell to draw cursive: {' '.join(unknown)}")
+    return names
 
 
 def mix(a, b, percent):
@@ -94,12 +136,24 @@ def mix(a, b, percent):
                    for i in (0, 2, 4))
 
 
+def luminance(color):
+    """0 to 1, as contrast is worked out from."""
+    r, g, b = (int(color[i:i + 2], 16) / 255 for i in (0, 2, 4))
+    return sum(k * (c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4) for k, c in ((0.2126, r), (0.7152, g), (0.0722, b)))
+
+
+def quiet(color, panel):
+    """A color as far toward the panel as it takes to be no brighter than QUIET.
+    Never quite the color itself: a config read again is told by its colors."""
+    return next(toned for percent in range(5, 101) if luminance(toned := mix(color, panel, percent)) <= QUIET or percent == 100)
+
+
 def swaps(theme, *sources):
     """What becomes of each color of the normal look: old -> new, from the lines
     "color name [percent name]" of the sources."""
     new = {}
     for words in lines("\n".join(sources)):
-        if words[0] == "file":
+        if words[0] in ("file", "look"):
             continue
         if not re.fullmatch(r"[0-9a-f]{6}", words[0]) or not (len(words) == 2 or len(words) == 4 and words[2].isdigit()):
             raise ValueError(f"not a line of colors (color, name [percent name]): {' '.join(words)}")
@@ -111,9 +165,38 @@ def swaps(theme, *sources):
 
 
 def files(own):
-    """The "file FROM TO" lines of one's own colors: copies with colors replaced."""
-    return [(Path(words[1]).expanduser(), Path(words[2]).expanduser())
-            for words in lines(own) if words[0] == "file" and len(words) == 3]
+    """The lines about files in one's own colors, as (kind, from, to, words):
+    "file FROM TO", a copy in the look's colors, where after TO words may
+    follow, each before what it becomes in a look; "look FROM TO", which is
+    empty in the normal look."""
+    found = []
+    for words in lines(own):
+        if words[0] in ("file", "look"):
+            if len(words) < 3 or len(words) % 2 == 0:
+                raise ValueError(f"not a line about a file (file FROM TO [WORD NEW]...): {' '.join(words)}")
+            source, to = (Path(word).expanduser() for word in words[1:3])
+            found.append((words[0], source, to, list(zip(words[3::2], words[4::2]))))
+    return found
+
+
+def copy(kind, text, swap, words):
+    """What such a file has in the look."""
+    if not swap:
+        return "" if kind == "look" else text
+    for word, new in words:
+        text = text.replace(word, new)
+    return replace(text, swap)
+
+
+def merged(own, given, now):
+    """One's own text with what an app changed in the copy it was given: the
+    lines it left alone as they were, also where two differ only in colors that
+    are one in the look."""
+    own, given, now = (text.split("\n") for text in (own, given, now))
+    origin, found = dict(zip(given, own)), []
+    for kind, start, end, first, last in difflib.SequenceMatcher(None, given, now, autojunk=False).get_opcodes():
+        found += own[start:end] if kind == "equal" else [origin.get(line, line) for line in now[first:last]]
+    return "\n".join(found)
 
 
 def replace(text, swap):
@@ -125,9 +208,10 @@ def replace(text, swap):
 
 def ghostty_lines(theme):
     """The theme as Ghostty settings."""
+    theme = {"selection": theme["surface1"], **theme}  # one pushed before themes had it
     return [f"background = #{theme['base']}", f"foreground = #{theme['text']}",
-            f"selection-background = #{theme['surface1']}", f"selection-foreground = #{theme['text']}",
-            *(f"palette = {i}=#{theme[name]}" for i, name in enumerate(ANSI))]
+            f"selection-background = #{theme['selection']}", f"selection-foreground = #{theme['text']}",
+            *(f"palette = {i}=#{theme[name]}" for i, name in [*enumerate(ANSI), *SLOTS.items()])]
 
 
 # ---------- tmux ----------
@@ -187,18 +271,18 @@ def tmux_plan(socket, known, swap, back):
     None where there is nothing to do. An option counts as changed by us while
     it still has a value we gave it; else its config was read again, and what
     it has now is its own. Its own can hold the theme's colors: those a config
-    works out from options still in the theme, and the fzf colors of the themed
-    shell it was started from. back turns them into the normal ones."""
+    works out from options still in the theme, in an option it did not have
+    before too, and the fzf colors of the themed shell it was started from.
+    back turns them into the normal ones."""
     pid = tmux(socket, "display-message", "-p", "#{pid}").strip()
     known = known if known and known["pid"] == pid else dict(pid=pid, options=[])
     ours = {(scope, name): (was, given) for scope, name, was, given in known["options"]}
     colors = {*swap, *back}
     options = []
     for scope, name, value in tmux_options(socket, re.compile("#(" + "|".join(colors) + r")\b", re.I)) if colors else []:
-        seen = (scope, name) in ours
         was, given = ours.get((scope, name), (None, []))
         if value not in given:
-            was = replace(value, back) if seen or scope == "env" else value
+            was = replace(value, back) if ours or scope == "env" else value
         new = replace(was, swap)
         if new != value or new != was:
             options.append([scope, name, was, [value, new]])
@@ -235,10 +319,10 @@ def nvim_sockets():
 
 
 class Nvims:
-    def __init__(self, swap):
+    def __init__(self, swap, scheme):
         self.folder = Path(tempfile.mkdtemp(prefix="ghostty-fx-"))
         (self.folder / "client.lua").write_text(CLIENT, encoding="utf-8")
-        (self.folder / "colors").write_text(nvim_colors(swap), encoding="utf-8")
+        (self.folder / "colors").write_text(nvim_colors(swap, scheme), encoding="utf-8")
         # its own socket out of the way of those looked for
         self.clients = [subprocess.Popen(
             [program("nvim"), "--clean", "--headless", "--listen", f"{self.folder}/{number}", "-l",
@@ -280,27 +364,33 @@ def tell(client):
         client.stdin.flush()
 
 
-def nvim_colors(swap):
-    return json.dumps({"#" + old: "#" + new for old, new in swap.items()}) if swap else ""
+def nvim_colors(swap, scheme):
+    colors = dict(swap={"#" + old: "#" + new for old, new in swap.items()}, scheme=json.loads(scheme or "{}"))
+    return json.dumps(colors) if swap else ""
 
 
-def nvim_script(swap):
+def nvim_script(swap, scheme):
     """For a new nvim's config to run, once its colorscheme is set."""
     return ("-- Written by ghostty-fx: the colors of the look that is on\n"
             f"local look = loadfile({json.dumps(str(NVIM))})\n"
-            f"if look then look('start', [==[{nvim_colors(swap)}]==]) end\n")
+            f"if look then look('start', [==[{nvim_colors(swap, scheme)}]==]) end\n")
 
 
 # ---------- fish ----------
 
-def fish_script(theme, swap):
+def fish_script(theme, swap, cursive=()):
     """For one shell, to be sourced there: the colors of its command line, and
     in the variables other programs take theirs from."""
     colors = []
     for role, name in FISH.items():
-        value = ("--background=" if name.startswith("bg ") else "") + theme[name.split()[-1]]
+        value = ("--background=" if name.startswith("bg ") else "") + theme[name.split()[-1]] + (" --italics" if role in cursive else "")
         variable = f"fish_pager_color_{role[6:]}" if role.startswith("pager_") else f"fish_color_{role}"
         colors.append(f"    __ghostty_fx_set {variable} {value}")
+    colors += [f"    set -q {name}; and __ghostty_fx_set {name} ${name} --italics" for word, name in CURSIVE_PROMPT.items() if word in cursive]
+    files = "|".join(key for word, key in CURSIVE_FILES.items() if word in cursive)
+    # after the 0 that vivid starts each with, as that ends italics
+    slanted = files and ("\n    set -q LS_COLORS; and __ghostty_fx_set LS_COLORS (string replace -ar -- "
+                         f"'(^|:)({files})=(0;)?' '$1$2=${{3}}3;' $LS_COLORS)")
     hexes = " ".join(f"'#{old}' '#{new}'" for old, new in swap.items())
     decimal = lambda color: ";".join(str(int(color[i:i + 2], 16)) for i in (0, 2, 4))
     decimals = " ".join(f"'2;{decimal(old)}' '2;{decimal(new)}'" for old, new in swap.items())
@@ -326,7 +416,7 @@ else
     end
 {chr(10).join(colors)}
     set -q FZF_DEFAULT_OPTS; and __ghostty_fx_swap FZF_DEFAULT_OPTS {hexes}
-    set -q LS_COLORS; and __ghostty_fx_swap LS_COLORS {decimals}
+    set -q LS_COLORS; and __ghostty_fx_swap LS_COLORS {decimals}{slanted}
     functions -e __ghostty_fx_set __ghostty_fx_swap
 end
 """
@@ -360,7 +450,56 @@ class Fishes:
                 self.client.wait()
 
 
+# ---------- bat, delta ----------
+
+class Bat:
+    """The themes in bat's cache, built anew from those in its config folder,
+    with the look's colors. Left alone without such a cache."""
+
+    def __init__(self, swap):
+        self.client = None
+        source = Path(os.environ.get("BAT_CONFIG_DIR") or Path.home() / ".config/bat") / "themes"
+        self.cache = Path(os.environ.get("BAT_CACHE_PATH") or Path.home() / ".cache/bat") / "themes.bin"
+        if not program("bat") or not source.is_dir() or not self.cache.is_file():
+            return
+        self.folder = Path(tempfile.mkdtemp(prefix="ghostty-fx-"))
+        (self.folder / "from/themes").mkdir(parents=True)
+        for theme in source.glob("**/*.tmTheme"):
+            with contextlib.suppress(OSError, UnicodeError):  # one bat can't read either
+                (self.folder / "from/themes" / theme.name).write_text(replace(theme.read_text(encoding="utf-8"), swap), encoding="utf-8")
+        self.client = subprocess.Popen(
+            [program("bat"), "cache", "--build", "--source", f"{self.folder}/from", "--target", f"{self.folder}/to"],
+            stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+    def ready(self):
+        """Nothing waits for it: it shows in what runs next."""
+
+    go = ready
+
+    def finish(self):
+        if not self.client:
+            return
+        try:
+            if self.client.wait(timeout=5) == 0:
+                fresh = self.cache.with_name("themes.bin.new")
+                shutil.copyfile(self.folder / "to/themes.bin", fresh)
+                os.replace(fresh, self.cache)
+        except (subprocess.TimeoutExpired, OSError):
+            self.client.kill()
+            self.client.wait()
+        shutil.rmtree(self.folder, ignore_errors=True)
+
+
 # ---------- the switch ----------
+
+class NoLook:
+    """In place of a Look that could not be made: the programs stay as they are."""
+
+    def reloaded(self):
+        """Nothing follows Ghostty."""
+
+    finish = reloaded
+
 
 class Look:
     """Brings the running programs into a theme (None: the normal look), in
@@ -368,18 +507,19 @@ class Look:
     Ghostty was told to reload, has them change as it does; finish() waits
     for that.
 
-    tables are the text of the normal look's table and of one's own colors.
+    tables are the text of the normal look's table and of one's own colors,
+    scheme that of nvim's own highlights for the theme.
     Without anything to do (the theme is on already, and not again) no program
     is asked."""
 
-    def __init__(self, config, theme, tables, shader="", again=False):
+    def __init__(self, config, theme, tables, shader="", again=False, scheme="", cursive=()):
         self.folder = config / "fx-theme"
         self.state_file = self.folder / "state.json"
         self.state = json.loads(read(self.state_file) or '{"theme": null, "back": {}, "tmux": {}}')
         self.swap = swaps(theme, *tables) if theme else {}
-        told = json.dumps([theme, self.swap, tables[1]]) if theme else ""
+        told = json.dumps([theme, self.swap, tables[1], scheme, *([cursive] if cursive else [])]) if theme else ""
         tag = hashlib.sha256(told.encode()).hexdigest()[:8] if theme else None
-        self.timer = None
+        self.scheme, self.timer = scheme, None
         self.busy = self.state["theme"] != tag or bool(again and theme)
         if not self.busy:
             return
@@ -388,16 +528,23 @@ class Look:
         self.lag = self.first(shader)
         script = self.folder / f"{tag}.fish"
         if theme:
-            write(script, fish_script(theme, self.swap))
+            write(script, fish_script(theme, self.swap, cursive))
         # they take a moment to start: side by side
-        self.others = [Nvims(self.swap), Fishes(script if theme else None)]
-        self.servers = {}
+        self.others = [Nvims(self.swap, scheme), Fishes(script if theme else None), Bat(self.swap)]
+        # silent: servers that don't answer now, whose own options stay known for the next switch
+        self.servers, self.silent = {}, {}
         for socket in tmux_sockets():
-            with contextlib.suppress(ValueError, subprocess.TimeoutExpired):  # no server there any more
-                plan = tmux_plan(socket, self.state["tmux"].get(socket), self.swap, self.state["back"])
+            known = self.state["tmux"].get(socket)
+            try:
+                plan = tmux_plan(socket, known, self.swap, self.state["back"])
                 if plan:
                     self.servers[socket] = plan
-        self.files = [(to, replace(text, self.swap)) for source, to in files(tables[1]) if (text := read(source)) is not None]
+            except subprocess.TimeoutExpired:
+                if known:
+                    self.silent[socket] = known
+            except ValueError:  # no server there any more
+                pass
+        self.files = self.copies(files(tables[1]))
         # before anything changes: what was there. Cut short, the next switch
         # finds neither theme on and does it all
         self.save(theme="?")
@@ -414,14 +561,35 @@ class Look:
         write(seen, "\n".join([*known[-99:], mark]) + "\n")
         return FIRST_LAG if shader else LAG
 
+    def copies(self, wanted):
+        """What to write, by file. An app may have saved settings in its copy
+        since (hunk, opencode): the lines it changed go into the file the copy
+        is from, unless that has changed too."""
+        before = json.loads(read(self.folder / "colors.json") or "{}")
+        written, self.marks, found = self.state.get("files", {}), {}, {}
+        mark = lambda text: hashlib.sha256(text.encode()).hexdigest()[:16]
+        for kind, source, to, words in wanted:
+            text, there = read(source), read(to)
+            if text is None:
+                continue
+            was = written.get(str(to))
+            if kind == "file" and was and there is not None and mark(there) != was[1] and mark(text) == was[0]:
+                text = merged(text, copy(kind, text, before, words), there)
+                write(source.resolve(), text)  # not a link to it
+            found[to] = copy(kind, text, self.swap, words)
+            self.marks[str(to)] = [mark(text), mark(found[to])]
+        return found
+
     def save(self, theme):
-        self.state.update(theme=theme, tmux=self.servers)
+        # after a switch cut short nobody knows who wrote a copy
+        self.state.update(theme=theme, tmux={**self.silent, **self.servers}, files={} if theme == "?" else self.marks)
         # from the theme's colors to the normal ones, Catppuccin's first in the
-        # table; during the switch from those of the theme before too
+        # table; from those of the theme before too during the switch, and while
+        # a silent server still has them
         back = {}
         for old, new in self.swap.items():
             back.setdefault(new, old)
-        self.state["back"] = {**self.state["back"], **back} if theme == "?" else back
+        self.state["back"] = {**self.state["back"], **back} if theme == "?" or self.silent else back
         write(self.state_file, json.dumps(self.state, indent=1) + "\n")
 
     def reloaded(self):
@@ -437,22 +605,28 @@ class Look:
         for bar in bars:
             bar.start()
         # and for what starts from now on
-        script = self.folder / "nvim.lua"
-        if self.swap:
-            write(script, nvim_script(self.swap))
-        elif script.exists():
-            script.unlink()
-        for to, text in self.files:
+        for name, text in (("nvim.lua", nvim_script(self.swap, self.scheme)), ("colors.json", json.dumps(self.swap))):
+            if self.swap:
+                write(self.folder / name, text)
+            elif (self.folder / name).exists():
+                (self.folder / name).unlink()
+        for to, text in self.files.items():
             with contextlib.suppress(OSError):
+                to.parent.mkdir(parents=True, exist_ok=True)
                 if read(to) != text:
                     write(to, text)
+        if any("btop" in str(to) for to in self.files):
+            subprocess.run(["pkill", "-USR2", "-U", str(os.getuid()), "-x", "btop"], capture_output=True)
         for bar in bars:
             bar.join()
 
-    @staticmethod
-    def bar(socket, server):
-        with contextlib.suppress(ValueError, subprocess.TimeoutExpired):  # gone
+    def bar(self, socket, server):
+        try:
             tmux_set(socket, [[scope, name, given[-1]] for scope, name, _, given in server["options"]])
+        except subprocess.TimeoutExpired:
+            self.silent[socket] = server
+        except ValueError:  # gone
+            pass
 
     def finish(self):
         if not self.busy:

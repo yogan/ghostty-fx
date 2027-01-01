@@ -2,6 +2,7 @@
 // ghostty-fx-config: cursor-color = #f5c2e7
 // ghostty-fx-config: cursor-text = #1e1e2e
 // ghostty-fx-cursor: cursor/sprout.glsl
+// ghostty-fx-variants: Clearing: GLADE=false, lighter
 // Power (GPU over effects off; M5 Pro, December 2026; code 6ae79434; see fx/README.md, Battery cost):
 // external 0.54 W; built-in 4.14 W.
 // Power (GPU over effects off; M4 Pro, December 2026; see fx/README.md, Battery cost):

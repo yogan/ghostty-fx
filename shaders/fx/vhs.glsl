@@ -1,5 +1,6 @@
 // ghostty-fx: VHS
 // ghostty-fx-cursor: cursor/glitch.glsl
+// ghostty-fx-variants: Plain: ACCENTS=false, lighter
 // Power (GPU over effects off; M5 Pro, December 2026; code ee9edd73; see fx/README.md, Battery cost):
 // external 0.13 W, with accents 0.36 W; built-in 0.67 W, with accents 2.44 W.
 // Power (GPU over effects off; M4 Pro, December 2026; see fx/README.md, Battery cost):

@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
-"""Usage: ghostty-fx [list | next | prev | toggle | off | <id> | accents [on|off]
-                  | version [pushed|edited] | variant [next|prev|toggle|off|NAME=value,...]
-                  | fonts on|off | theme | power ac|battery | display dense|normal]
+"""Usage: ghostty-fx [list | next | prev | toggle | off | <id> | variant [next|prev|auto|<name>]
+                  | version [pushed|edited] | parts [next|prev|toggle|off|NAME=value,...]
+                  | fonts on|off | theme | desktop [on|off]
+                  | wallpaper [next|prev|auto|<file>] | power ac|battery
+                  | display dense|normal]
 
 With no arguments, show the selected effect. List shows IDs and display names.
 Next/prev rotate in fx/order, then through unlisted effects alphabetically;
@@ -9,19 +11,22 @@ while presets are new (not pushed yet) or edited, those first, new then
 edited, as the FX page lists them (for working on them).
 While off, next, prev and toggle all restore the last selection.
 
-Accents switches, for the selected effect if it has them (const bool
-ACCENTS), whether text the apps mark glows or stands out; without on or off
-it toggles. Each effect starts with them on, but on battery or a dense display
-(the built-in one, at 120 Hz about three times the pixels per second of a
-1440p monitor at 60 Hz, or a 4K one), where they can add 15 W and more and the
-GPU runs at its limit, only where they add less than CHEAP_W there, as
-measured (the preset's Power lines); a new or edited preset always (to test
-it all), as does one not measured. Hammerspoon tells power on plug and
-unplug, and display as screens change: dense while one is. Accents is a
-choice for the effect at hand only: the next effect, effects off, or a change
-of power or display bring back the defaults. While accents show where they
-are off by default, the alert warns. Under the effect's name it shows what it
-adds on this display, accents apart, from the preset's Power lines.
+Variant steps through the selected effect's variants, where it offers any:
+what the effect is in full, then the others its file names, such as a Plain
+one whose marked text looks as any other, or one stage of several. Its lines:
+// ghostty-fx-variants: Plain: ACCENTS=false, lighter
+// ghostty-fx-variants: STAGE
+The first gives a variant's name and the constants it sets; the second makes
+each option of a choice (const int STAGE = 0; // the stage: all | tide | ...)
+a variant, the one it has the full effect. The variant picked is remembered
+for the effect, for good; auto forgets it. Without one the full effect
+starts, but the variant marked lighter where it saves enough, as measured on
+this Mac for the display at hand (the preset's Power lines): LIGHTER_W on
+battery, else, on a dense display (the built-in one, at 120 Hz about three
+times the pixels per second of a 1440p monitor at 60 Hz, or a 4K one),
+LIGHTER_DENSE_W. Hammerspoon tells power on plug and unplug, and display as
+screens change: dense while one is. The alert names the variant after the
+effect, and under it what it adds on this display.
 
 Version switches, for the selected effect if its code or its cursor shader's
 (comments aside) differs from what is pushed (the branch's upstream, else
@@ -29,26 +34,29 @@ HEAD: a preset counts as released only once pushed), between the edited files
 and the pushed ones; without pushed or edited it toggles. A new preset with a
 base (refs/fx-base/<id>: the code its kept figures measured, a release
 candidate's) switches between the edited files and that base alike ("pushed"
-then means the base). Like accents,
-it lasts for the effect at hand: the next one, or effects off, runs as edited.
+then means the base). It
+lasts for the effect at hand: the next one, or effects off, runs as edited.
 For an edited effect, a third line in the alert says which version runs; its
 cost, from that version's Power lines, reads "not measured" while the edited
 file still has the pushed one's figures for this Mac.
 
-Variant runs the selected effect with constants set, to see what a part
-adds before giving it up: next and prev (next without an argument) step
-through the full effect and each part switched off on its own (every const
-bool NAME = true but ACCENTS), off goes back to the full effect, and
-NAME=value,... sets any constants; toggle switches between the variant and
-the whole effect, keeping the variant to come back to. Like version, it lasts for the effect at
-hand; the alert says "Variant N: ..." (0 the effect as it is, only said
-while stepping or toggling), with the
-option's words or the part's name in words (FAR_BOKEH: "without far bokeh"). Its cost
-line stays the full effect's.
+Parts, for working on an effect, runs it with constants set, to see what a
+part adds before giving it up: next and prev (next without an argument) step
+through the effect as it is and each part switched off on its own (every const
+bool NAME = true) or other option of a choice, but what its variants set;
+with a line "// ghostty-fx-parts: SEAM_LOOK" only the constants it names. Off
+goes back to the effect as it is, and NAME=value,... sets any constants;
+toggle switches between the two, keeping the parts to come back to. Like
+version, it lasts for the effect at hand; the alert says "Parts N: ..." (0 the
+effect as it is, only said while stepping or toggling), with the option's
+words or the part's name in words (FAR_BOKEH: "without far bokeh"). Its cost
+line stays the variant's.
 
 Fonts switches the presets' own fonts for good (default on). A preset can
-recommend one, with its sizes and the Homebrew cask that has it:
+recommend one, with its sizes and the Homebrew cask that has it, or a file
+beside the shaders, which is then installed (~/Library/Fonts):
 // ghostty-fx-font: IBM 3270; 2x 22 pt; 1x 28.5 pt; cask font-3270
+// ghostty-fx-font: White Rabbit FX; 2x 20 pt; 1x 26 pt; file fonts/WhiteRabbitFX.ttf
 (2x a Retina display, 1x any other; "projector 30 pt" for mirroring to Full HD,
 else in proportion to 1x). Switching to or from it changes effect, font and
 size in one go in every window, also ones sized by hand; other switches touch
@@ -62,11 +70,26 @@ with the effect, in running programs too, and of what else takes its colors
 from them. Theme gives them once more to what was started or configured since
 (for tmux's config: a new server has the normal ones).
 
-GHOSTTY_FX_ACCENTS=on or off overrides the saved state, as
-tools/shader.py measure does; GHOSTTY_FX_MEASURING=on tells the FX page
+A preset can bring a wallpaper, a folder of pictures named by their size, and
+one of macOS's accent colors:
+// ghostty-fx-wallpaper: wallpapers/crt-amber
+// ghostty-fx-accent: orange
+Pictures of one's own (jpg, heic, png) in ~/.config/ghostty/fx-wallpapers/<id>/
+come before the preset's, also where it has none. Of several, one
+shows on every Space and display: another at each switch to the preset.
+Wallpaper lists them for the selected effect; next, prev or a file's name shows
+one and stays with it, for good, and auto lets them change again.
+Both go on every Space and display about a second after the last switch, as
+macOS blanks the desktop for a moment; the next preset without them, or
+effects off, brings one's own back. Desktop off leaves both alone for good
+(default on); alone, it brings the desktop up to date and says what is wrong.
+
+GHOSTTY_FX_VARIANT=<name> (full: the effect in full) overrides the variants
+picked, as tools/shader.py measure does; GHOSTTY_FX_MEASURING=on tells the FX page
 (it pauses its preview, which would use the GPU).
 """
 
+import contextlib
 import ctypes
 import fcntl
 import functools
@@ -83,9 +106,12 @@ import sys
 import tarfile
 import tempfile
 import termios
+import time
+from typing import NamedTuple
 from urllib.parse import quote
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "lib"))
+import ghostty_fx_desktop
 import ghostty_fx_look as looks
 
 
@@ -97,21 +123,27 @@ state = config / "fx.conf"
 last = config / "fx.last"
 power_state = config / "fx.power"
 display_state = config / "fx.display"
-# Accents chosen for the selected effect ("<effect> on|off"), until the next
-# one, effects off, or a change of power or display.
-override_state = config / "fx.override"
+# The variants picked, a line for each effect ("<effect> <variant>").
+picks_state = config / "fx.variants"
 # The version chosen for the selected effect ("<effect> pushed"): as pushed
 # instead of the edited file, until the next one or effects off.
 version_state = config / "fx.version"
-# The variant chosen for the selected effect ("<effect> FIZZ=false,..."):
+# The parts chosen for the selected effect ("<effect> FIZZ=false,..."):
 # constants set, until the next effect or effects off.
-variant_state = config / "fx.variant"
-# The variant toggle left for the whole effect, to come back to ("<effect> FIZZ=false").
-variant_left = config / "fx.variant-left"
+parts_state = config / "fx.parts"
+# The parts toggle left for the whole effect, to come back to ("<effect> FIZZ=false").
+parts_left = config / "fx.parts-left"
 # "off": presets run in the normal font, not the one they recommend.
 fonts_state = config / "fx.fonts"
-# An effect with accents switched off runs from a copy with the switch set;
-# its name says so, so Ghostty, reading a new path, compiles it anew.
+# "off": presets leave the wallpaper and the accent color alone.
+desktop_state = config / "fx.desktop"
+# One's own wallpapers for presets, in a folder <id>/ each, before those the
+# presets bring.
+own_wallpapers = config / "fx-wallpapers"
+# Of several, the one to stay with, a line for each effect ("<effect> <file>").
+wallpapers_state = config / "fx.wallpapers"
+# An effect with constants set (a variant, parts) runs from a copy; its name
+# says so, so Ghostty, reading a new path, compiles it anew.
 running = config / "fx-run"
 # What the FX page shows on opening: it loads this as a script.
 page_state = config / "fx-state.js"
@@ -122,7 +154,6 @@ PART = re.compile(r"^const bool (\w+) = true;[ \t]*(?://[ \t]*(.*?))?[ \t]*$", r
 # options numbered from 0 in the comment's order
 CHOICE = re.compile(r"^const int (\w+) = (\d+);[ \t]*//[ \t]*(.*?):[ \t]*(\S[^|\n]*(?:\|[^|\n]*)+?)[ \t]*$", re.M)
 CHANGES = re.compile(r"\w+=[\w.+-]+(,\w+=[\w.+-]+)*")
-STAR = "✦"
 
 
 def read_optional(path):
@@ -165,14 +196,12 @@ def label(name):
     return name
 
 
-def has_accents(name):
-    return bool(SWITCH.search(source(name)))
-
-
 CURSOR = re.compile(r"^// ghostty-fx-cursor:(.*)$", re.M)
 THEME = re.compile(r"^// ghostty-fx-theme:(.*)$", re.M)
+WALLPAPER = re.compile(r"^// ghostty-fx-wallpaper:(.*)$", re.M)
+ACCENT = re.compile(r"^// ghostty-fx-accent:(.*)$", re.M)
 # the comment lines that change what runs: its cursor shaders, settings and theme
-DIRECTIVE = re.compile(r"^// ghostty-fx-(?:cursor|config|theme):.*$", re.M)
+DIRECTIVE = re.compile(r"^// ghostty-fx-(?:cursor|config|theme|wallpaper|accent):.*$", re.M)
 
 
 @functools.cache
@@ -271,7 +300,8 @@ def edited(name):
     if code(then) != code(now) or DIRECTIVE.findall(then) != DIRECTIVE.findall(now):
         return True
     theme = THEME.search(now)
-    if theme and then_text(name, theme[1].strip()) != read_optional(shaders / theme[1].strip()):
+    if theme and any((then_text(name, file) or "") != read_optional(shaders / file)
+                     for file in (theme[1].strip(), scheme_file(theme[1].strip()))):
         return True
     # its cursor shader is part of it (the same file, as both name it)
     cursor = CURSOR.search(now)
@@ -298,30 +328,73 @@ def source(name, relative=None):
     return (shaders / relative).read_text()
 
 
-def parts(name):
-    """The effect's parts that can be switched off, in order, with their comments."""
-    return [(m[1], m[2] or "") for m in PART.finditer(source(name)) if m[1] != "ACCENTS"]
-
-
 def choices(text):
     """The text's choices: name, the option it has, what it chooses and the options."""
     return [(m[1], int(m[2]), m[3], [o.strip() for o in m[4].split("|")]) for m in CHOICE.finditer(text)]
 
 
-# the constants C and X step through, where an effect names them
-# ("// ghostty-fx-variants: SEAM_LOOK"); else every part and choice
+class Variant(NamedTuple):
+    """What a preset offers: its id, its name, the constants it sets, and
+    whether it starts by itself where it saves enough (starts_lighter)."""
+    id: str
+    name: str
+    changes: str = ""
+    lighter: bool = False
+
+
+FULL = "full"
 VARIANTS = re.compile(r"^// ghostty-fx-variants:(.*)$", re.M)
 
 
-def variant_steps(name):
+def variants_in(text):
+    """The variants a preset's text offers (its "// ghostty-fx-variants:"
+    lines, see the usage above), the full effect first: that one alone where
+    it offers none."""
+    full, others = Variant(FULL, "Full"), []
+    for line in VARIANTS.findall(text):
+        name, colon, rest = (part.strip() for part in line.partition(":"))
+        if colon:
+            changes = [change.strip() for change in rest.split(",")]
+            lighter = "lighter" in changes
+            changes = ",".join(change for change in changes if change != "lighter")
+            if not name or not CHANGES.fullmatch(changes):
+                raise ValueError(f"not a variant (Name: CONSTANT=value, ...): {line.strip()}")
+            others.append((name, changes, lighter))
+            continue
+        # a choice: its options, the one it has the full effect
+        for key, at, _, options in choices(text):
+            if key == name:
+                full = Variant(FULL, options[at].capitalize())
+                others += [(option.capitalize(), f"{key}={i}", False) for i, option in enumerate(options) if i != at]
+    return [full] + [Variant(variant_id(name), name, changes, lighter) for name, changes, lighter in others]
+
+
+def variant_id(name):
+    """A variant's name as commands and state files have it: Open water, open-water."""
+    return "-".join(re.findall(r"[a-z0-9]+", name.lower()))
+
+
+def variants(name):
+    """The variants the effect offers: its file's, also where the pushed
+    version runs, so that the one picked holds across the two."""
+    return variants_in((shaders / (name + ".glsl")).read_text())
+
+
+# the constants C and X step through, where an effect names them
+# ("// ghostty-fx-parts: SEAM_LOOK"); else every part and choice
+PARTS = re.compile(r"^// ghostty-fx-parts:(.*)$", re.M)
+
+
+def part_steps(name):
     """Where C and X step, in the file's order: each part switched off, and
     each other option of a choice; with what each shows. Only the constants
-    the effect names, where it names any."""
+    the effect names, where it names any; else all but its variants'."""
     text = source(name)
-    named = VARIANTS.search(text)
-    keep = (lambda key: key in named[1].split()) if named else (lambda key: True)
+    named = PARTS.search(text)
+    offered = {change.partition("=")[0] for v in variants(name) for change in v.changes.split(",")} | {"ACCENTS"}
+    keep = (lambda key: key in named[1].split()) if named else (lambda key: key not in offered)
     found = [(m.start(), f"{m[1]}=false", f"without {m[1]}" + (f" ({m[2]})" if m[2] else ""))
-             for m in PART.finditer(text) if m[1] != "ACCENTS" and keep(m[1])]
+             for m in PART.finditer(text) if keep(m[1])]
     for m in CHOICE.finditer(text):
         if not keep(m[1]):
             continue
@@ -331,21 +404,21 @@ def variant_steps(name):
     return [(change, label) for _, change, label in sorted(found)]
 
 
-def variant(name):
+def parts(name):
     """The constants chosen for the effect ("FIZZ=false,..."), "" for none."""
-    chosen = read_optional(variant_state).split()
+    chosen = read_optional(parts_state).split()
     return chosen[1] if name and len(chosen) == 2 and chosen[0] == name else ""
 
 
 def left(name):
-    """The variant toggle left for the whole effect, "" for none."""
-    chosen = read_optional(variant_left).split()
+    """The parts toggle left for the whole effect, "" for none."""
+    chosen = read_optional(parts_left).split()
     return chosen[1] if name and len(chosen) == 2 and chosen[0] == name else ""
 
 
-def with_variant(text, changes):
-    """The text with the chosen constants set (as tools/shader.py's
-    with_constants); one the text lacks (an older version) is left out."""
+def with_constants(text, changes):
+    """The text with constants set (as tools/shader.py's with_constants); one
+    the text lacks (an older version) is left out."""
     for change in filter(None, changes.split(",")):
         key, _, value = change.partition("=")
         text = re.sub(rf"^(const \w+ {re.escape(key)} = )[^;]+;", lambda m: f"{m[1]}{value};", text, count=1, flags=re.M)
@@ -367,78 +440,76 @@ def dense_display():
     return read_optional(display_state).strip() == "dense"
 
 
-def light():
-    """Whether accents are off by default where costly: with a dense display
-    on, or on battery."""
-    return on_battery() or dense_display()
+# What the lighter variant must save, as measured here, to start by itself:
+# on battery, about a tenth of battery time at a light load; on a dense
+# display on AC, where some effects' marked text adds 15 W and the GPU runs
+# at its limit, about a fifth of it.
+LIGHTER_W = 1.0
+LIGHTER_DENSE_W = 3.0
 
 
-# Accents that add less than this to their effect on the display, as measured
-# (the preset's Power lines), stay on while light: about a fifth of battery
-# time at a light load, and far from the ~1 W the readings swing by.
-CHEAP_W = 3.0
-
-
-def cheap(name):
-    """Whether the preset's accents add less than CHEAP_W on this display (at
-    most, where a figure is only a bound)."""
-    plain, lit = watts(name) if name else (None, None)
-    return lit is not None and lit[1] - plain[0] < CHEAP_W
-
-
-def testing(name):
-    """Whether the effect is new (not pushed yet) or edited: being worked on."""
-    if not name or name.startswith(".") or os.environ.get("GHOSTTY_FX_MEASURING") == "on":
+def starts_lighter(name, lighter):
+    """Whether the effect starts as its lighter variant: where that saves
+    enough on this display (at most, where a figure is only a bound), by this
+    Mac's own figures for both."""
+    least = LIGHTER_W if on_battery() else LIGHTER_DENSE_W if dense_display() else None
+    if least is None:
         return False
-    return pushed_text(name + ".glsl") is None or edited(name)
+    found = costs(name, own=True)
+    return FULL in found and lighter.id in found and found[FULL][1] - found[lighter.id][0] >= least
 
 
-def default_on(name):
-    """Whether the effect starts with accents: always, but while light only
-    where cheap; a new or edited one always, to test it all, as does one
-    without figures."""
-    return (not light() or cheap(name) or testing(name)
-            or (name is not None and watts(name)[1] is None and has_accents(name)))
+def default_variant(name):
+    """The variant the effect starts as while none is picked."""
+    offered = variants(name)
+    lighter = next((v for v in offered if v.lighter), None)
+    return lighter if lighter and starts_lighter(name, lighter) else offered[0]
 
 
-def override(name):
-    """The accents chosen for the effect name (True or False), None if none."""
-    chosen = read_optional(override_state).split()
-    if name and chosen[:1] == [name] and chosen[1:] in (["on"], ["off"]):
-        return chosen[1] == "on"
-    return None
+def picks():
+    """The variants picked, by effect."""
+    return dict(line.split() for line in read_optional(picks_state).splitlines() if len(line.split()) == 2)
 
 
-def accents_on(name=None):
-    """Whether accents show (for the effect name): forced, chosen, or by default."""
-    forced = os.environ.get("GHOSTTY_FX_ACCENTS")
-    if forced in ("on", "off"):
-        return forced == "on"
-    chosen = override(name)
-    return default_on(name) if chosen is None else chosen
+def variant(name):
+    """The variant the effect runs as: forced, picked, or by default."""
+    offered = {v.id: v for v in variants(name)}
+    forced = os.environ.get("GHOSTTY_FX_VARIANT")
+    if forced:
+        return offered.get(forced, offered[FULL])
+    return offered.get(picks().get(name)) or default_variant(name)
 
 
-def stage_path(relative, text, plain, changes="", normal_font=False):
+def stage_path(relative, text, changes="", em=None):
     """Keep the original path unless this stage runs as pushed (text other
-    than the file's), as a variant (constants set: changes), needs its
-    ACCENTS switch turned off, or runs without the font whose proportions it
-    names (FONT_EM)."""
+    than the file's), with constants set (changes), or in a font of other
+    proportions (em) than it names (FONT_EM)."""
     then = text != read_optional(shaders / relative)
-    text = with_variant(text, changes)
-    switch = plain and re.search(r"^const bool ACCENTS = true;", text, re.M)
-    normal_font = normal_font and FONT_EM.search(text)
-    if normal_font:
-        text = FONT_EM.sub(f"const vec2 FONT_EM = {NORMAL_EM};", text)
-    if not then and not switch and not changes and not normal_font:
+    text = with_constants(text, changes)
+    named = FONT_EM.search(text)
+    other_font = em and named and named[1] != em
+    if other_font:
+        text = FONT_EM.sub(f"const vec2 FONT_EM = {em};", text)
+    if not then and not changes and not other_font:
         return f"shaders/fx/{relative}"
     running.mkdir(exist_ok=True)
     # Encode the full relative path: cursors in different folders can share a stem.
     tag = "-" + re.sub(r"[^A-Za-z0-9]+", "-", changes) if changes else ""
     copy = running / (quote(relative.removesuffix(".glsl"), safe="")
-                      + ("-pushed" if then else "") + tag + ("-no-accents" if switch else "")
-                      + ("-normal-font" if normal_font else "") + ".glsl")
-    write_atomic(copy, SWITCH.sub("const bool ACCENTS = false;", text) if switch else text)
+                      + ("-pushed" if then else "") + tag
+                      + (("-normal-font" if em == NORMAL_EM else "-own-font") if other_font else "") + ".glsl")
+    write_atomic(copy, text)
+    tidy_copies()
     return f"fx-run/{copy.name}"
+
+
+def tidy_copies():
+    """Remove the copies nothing ran for a week: each is written anew when used."""
+    shown = read_optional(config / "fx.conf")
+    for copy in running.glob("*.glsl"):
+        with contextlib.suppress(FileNotFoundError):  # another switch was faster
+            if time.time() - copy.stat().st_mtime > 7 * 86400 and copy.name not in shown:
+                copy.unlink()
 
 
 # ---------- a preset's own font ----------
@@ -446,33 +517,37 @@ def stage_path(relative, text, plain, changes="", normal_font=False):
 FONT = re.compile(r"^// ghostty-fx-font:(.*)$", re.M)
 # A letter's width and line height in em, for what a shader can tell from the
 # cursor's size alone: the preset's font's, or the normal one's (JetBrains
-# Mono) while the preset runs without its own.
-FONT_EM = re.compile(r"^const vec2 FONT_EM = [^;]+;", re.M)
+# Mono) while the preset runs without its own. A cursor shader, which several
+# presets may use, names the normal one's.
+FONT_EM = re.compile(r"^const vec2 FONT_EM = ([^;]+);", re.M)
 NORMAL_EM = "vec2(0.6, 1.32)"
 # The keys Hammerspoon presses for a window's screen, by its pixels per point,
 # and for mirroring to Full HD (see fitFont in hammerspoon/ghostty_fx.lua).
 FONT_KEYS = {2: "f17", 1: "f18", "projector": "f19"}
-RUNS_FONT = re.compile(r"font-family|keybind = f1[789]=")
+RUNS_FONT = re.compile(r"font-family|font-style|keybind = f1[789]=")
 
 
 def font_code(line):
-    """A font line's part that changes the picture: all but the cask."""
+    """A font line's part that changes the picture: all but where it is from."""
     parts = [" ".join(part.split()) for part in line.split(";")]
-    return " font " + "; ".join(part for part in parts if part and not part.startswith("cask "))
+    return " font " + "; ".join(part for part in parts if part and not part.startswith(("cask ", "file ")))
 
 
 def preset_font(text):
-    """The font a preset recommends: its family, sizes in points and cask; None
-    for the normal one."""
+    """The font a preset recommends: its family, sizes in points, the names of its
+    regular and bold style where the family has several, and the cask or the
+    file (in shaders/fx) that has it; None for the normal one."""
     line = FONT.search(text)
     if not line:
         return None
     family, *rest = [part.strip() for part in line[1].split(";")]
     sizes = {m[1]: float(m[2]) for part in rest if (m := re.fullmatch(r"(2x|1x|projector) ([\d.]+) pt", part))}
-    cask = next((part[5:].strip() for part in rest if part.startswith("cask ")), "")
-    if not family or '"' in family or not {"2x", "1x"} <= sizes.keys() or len(sizes) + bool(cask) != len(rest):
-        raise ValueError(f"not a font line (family; 2x N pt; 1x N pt; cask NAME): {line[0]}")
-    return dict(family=family, cask=cask, sizes={2: sizes["2x"], 1: sizes["1x"], "projector": sizes.get("projector")})
+    cask, file = (next((part[5:].strip() for part in rest if part.startswith(kind)), "") for kind in ("cask ", "file "))
+    styles = next((m.groups() for part in rest if (m := re.fullmatch(r"styles ([^,\"]+), ([^,\"]+)", part))), ())
+    if (not family or '"' in family or not {"2x", "1x"} <= sizes.keys()
+            or len(sizes) + bool(cask) + bool(file) + bool(styles) != len(rest)):
+        raise ValueError(f"not a font line (family; 2x N pt; 1x N pt; styles REGULAR, BOLD; cask NAME or file PATH): {line[0]}")
+    return dict(family=family, cask=cask, file=file, styles=styles, sizes={2: sizes["2x"], 1: sizes["1x"], "projector": sizes.get("projector")})
 
 
 def ghostty_text():
@@ -501,6 +576,9 @@ def font_config(font):
         sizes["projector"] = round(sizes[1] * normal["projector"] / normal[1] * 2) / 2
     lines = [f'font-family{style} = ""' for style in ("", "-bold", "-italic", "-bold-italic")]
     lines.append(f'font-family = "{font["family"]}"')
+    if font.get("styles"):
+        regular, bold = font["styles"]
+        lines += [f'font-style{kind} = "{name}"' for kind, name in (("", regular), ("-bold", bold), ("-italic", regular), ("-bold-italic", bold))]
     lines += [f"keybind = {key}=set_font_size:{sizes[kind]:g}" for kind, key in FONT_KEYS.items()]
     return lines + [f"font-size = {sizes[carrier(displays())]:g}"]
 
@@ -514,16 +592,16 @@ def use_font(font):
     """Whether presets run in their own font, and this one is installed. A
     measurement needs it: its figures are the preset's with its font."""
     if os.environ.get("GHOSTTY_FX_MEASURING") == "on":
-        if not font_installed(font["family"]):
-            raise ValueError(f"the font {font['family']} is not installed (brew install --cask {font['cask']})")
+        if not has_font(font):
+            raise ValueError(f"the font {font['family']} is not installed" + (f" (brew install --cask {font['cask']})" if font["cask"] else ""))
         return True
-    return read_optional(fonts_state).strip() != "off" and font_installed(font["family"])
+    return read_optional(fonts_state).strip() != "off" and has_font(font)
 
 
 def missing_font(name):
     """What the alert says for a preset whose font is not installed."""
     font = preset_font(source(name)) if name else None
-    if not font or read_optional(fonts_state).strip() == "off" or font_installed(font["family"]):
+    if not font or read_optional(fonts_state).strip() == "off" or has_font(font):
         return ""
     return "⚠ Font missing: " + (f"cask {font['cask']}" if font["cask"] else font["family"])
 
@@ -533,19 +611,57 @@ def framework(name):
     return ctypes.CDLL(f"/System/Library/Frameworks/{name}.framework/{name}")
 
 
-@functools.cache
-def font_installed(family):
+def font_files(font, folder=None):
+    """The files of a font that comes with the shaders: the one its line names
+    and its bold face beside it, where it has one of its own."""
+    if not font["file"]:
+        return []
+    file = (folder or shaders) / font["file"]
+    return [path for path in (file, file.with_name(f"{file.stem}-Bold.ttf")) if path.is_file()]
+
+
+def has_font(font):
+    """Whether macOS has a preset's font. One that comes with the shaders is
+    installed for the user the first time it is wanted, which takes macOS a
+    moment to notice; so is a bold face that it got later. Ghostty must not
+    look before both are known: it would thicken the regular one, and keep that."""
+    folder, known = Path.home() / "Library/Fonts", font_installed(font["family"])
+    files = [file for file in font_files(font) if not (folder / file.name).exists()]
+    # known, but not from here: whoever installed it has the faces they want
+    if not files or known and not (folder / Path(font["file"]).name).exists():
+        return known
+    folder.mkdir(parents=True, exist_ok=True)
+    for file in files:
+        shutil.copyfile(file, folder / file.name)
+    # this process hears of it only in a run loop
+    cf = framework("CoreFoundation")
+    cf.CFRunLoopRunInMode.argtypes = [ctypes.c_void_p, ctypes.c_double, ctypes.c_bool]
+    mode, until = ctypes.c_void_p.in_dll(cf, "kCFRunLoopDefaultMode"), time.monotonic() + 3
+    bold = [file.stem for file in files if file.stem.endswith("-Bold")]
+    while not ((found := font_installed(font["family"])) and all(map(face_installed, bold))) and time.monotonic() < until:
+        cf.CFRunLoopRunInMode(mode, 0.05, False)
+        time.sleep(0.02)
+    return found
+
+
+def face_installed(name):
+    """Whether macOS has the face of that PostScript name."""
+    return font_installed(name, "PostScriptName")
+
+
+def font_installed(name, kind="FamilyName"):
     """Whether macOS has the font: asked by name, it answers with another one
     where it lacks it. A few milliseconds, where ghostty +list-fonts takes
     a good part of a second."""
     cf, ct, ref = framework("CoreFoundation"), framework("CoreText"), ctypes.c_void_p
     cf.CFStringCreateWithCString.argtypes, cf.CFStringCreateWithCString.restype = [ref, ctypes.c_char_p, ctypes.c_uint32], ref
     ct.CTFontCreateWithName.argtypes, ct.CTFontCreateWithName.restype = [ref, ctypes.c_double, ref], ref
-    ct.CTFontCopyFamilyName.argtypes, ct.CTFontCopyFamilyName.restype = [ref], ref
+    copy_name = getattr(ct, f"CTFontCopy{kind}")
+    copy_name.argtypes, copy_name.restype = [ref], ref
     cf.CFStringGetCString.argtypes = [ref, ctypes.c_char_p, ctypes.c_long, ctypes.c_uint32]
     utf8, buf = 0x08000100, ctypes.create_string_buffer(512)
-    font = ct.CTFontCreateWithName(cf.CFStringCreateWithCString(None, family.encode(), utf8), 12.0, None)
-    return bool(cf.CFStringGetCString(ct.CTFontCopyFamilyName(font), buf, 512, utf8)) and buf.value.decode() == family
+    font = ct.CTFontCreateWithName(cf.CFStringCreateWithCString(None, name.encode(), utf8), 12.0, None)
+    return bool(cf.CFStringGetCString(copy_name(font), buf, 512, utf8)) and buf.value.decode() == name
 
 
 def displays():
@@ -675,16 +791,65 @@ def ghostties():
 
 # ---------- a preset's own colors ----------
 
-def preset_theme(name):
-    """The colors a preset brings, by name, as the version that runs has them;
-    None for the normal ones."""
+def theme_table(name):
+    """The table of a preset's theme, as the version that runs has it; "" for
+    a preset without one."""
     line = THEME.search(source(name)) if name else None
     if not line:
-        return None
+        return ""
     text = source(name, line[1].strip())
     if not text:
         raise ValueError(f"missing theme for {name}: {line[1].strip()}")
-    return looks.parse_theme(text)
+    return text
+
+
+def preset_theme(name):
+    """The colors a preset brings, by name; None for the normal ones."""
+    text = theme_table(name)
+    return looks.parse_theme(text) if text else None
+
+
+def scheme_file(theme):
+    """Where a theme from an nvim color scheme keeps that one's highlights."""
+    return theme + ".json"
+
+
+def preset_scheme(name):
+    """The highlights nvim gets in a preset's theme beside its colors, as JSON;
+    "" for a theme without its own."""
+    line = THEME.search(source(name)) if name else None
+    if not line:
+        return ""
+    file = scheme_file(line[1].strip())
+    return (then_text(name, file) or "") if pushed(name) else read_optional(shaders / file)
+
+
+def wallpaper_picks():
+    """The wallpapers to stay with, by effect."""
+    return dict(line.split(" ", 1) for line in read_optional(wallpapers_state).splitlines() if " " in line)
+
+
+def preset_desktop(name):
+    """A preset's wallpaper (its folder, or a list of one's own pictures for
+    it) and its accent color, None for what is there without a preset."""
+    if not name or read_optional(desktop_state).strip() == "off":
+        return None, None
+    text = source(name)
+    wallpaper, accent = WALLPAPER.search(text), ACCENT.search(text)
+    if accent and accent[1].strip() not in ghostty_fx_desktop.ACCENTS:
+        raise ValueError(f"{name}: macOS has no accent color {accent[1].strip()}")
+    own = ghostty_fx_desktop.own_pictures(own_wallpapers, name)
+    own = [path for path in own if path.name == wallpaper_picks().get(name)] or own
+    return own or wallpaper and shaders.resolve() / wallpaper[1].strip(), accent and accent[1].strip()
+
+
+def desktop_follows(name):
+    """Have the desktop follow the effect, once no other switch comes: in a
+    program of its own, so no switch waits. Measuring leaves it as it is."""
+    if (os.environ.get("GHOSTTY_FX_MEASURING") != "on"
+            and ghostty_fx_desktop.Desktop(config).behind(*preset_desktop(name))):
+        subprocess.Popen([sys.executable, __file__, "desktop", "settled"], start_new_session=True,
+                         stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 
 def look(name, now, again=False):
@@ -694,7 +859,7 @@ def look(name, now, again=False):
     tables = [read_optional(shaders / "themes/catppuccin"), read_optional(config / "fx-colors")]
     stages = "".join(line + read_optional(config / line.partition("= ")[2])
                      for line in now.splitlines() if line.startswith("custom-shader = "))
-    return looks.Look(config, theme, tables, stages, again)
+    return looks.Look(config, theme, tables, stages, again, preset_scheme(name), looks.parse_cursive(theme_table(name)))
 
 
 def switch_fonts(before, now, reloaded=lambda: None):
@@ -720,7 +885,8 @@ def switch_fonts(before, now, reloaded=lambda: None):
     font_size = lambda text: float((re.findall(r"^\s*font-size\s*=\s*([\d.]+)", own + "\n" + text, re.M) or [13])[-1])
     kept = "\n".join(line for line in now.splitlines() if not line.startswith("font-size"))
     try:
-        for pid in ghostties():
+        running = ghostties()
+        for pid in running:
             windows = {terminal: on_display(tty, screens) for terminal, tty in terminals(pid)}
             if not windows:
                 continue
@@ -744,7 +910,7 @@ def switch_fonts(before, now, reloaded=lambda: None):
             write_atomic(state, now)
             if font_size(now) != will[first]:  # for later: nothing to see, all sizes are marked
                 perform(pid, some, "reload_config")
-        return True
+        return bool(running)  # none found: a plain reload reaches one at an unusual path
     except ValueError as error:
         print(f"ghostty-fx: {error}", file=sys.stderr)
         return False
@@ -759,10 +925,15 @@ def effect_config(name):
     lines.append("custom-shader =")
     effect = name + ".glsl"
     text = source(name)
+    changes = ",".join(filter(None, (variant(name).changes, parts(name))))
+    # A measurement's temporary final stage can have ACCENTS=false itself. Its
+    # cursor must follow that stage too.
     switch = SWITCH.search(text)
-    # A measurement can force the policy on yet explicitly set ACCENTS=false
-    # in its temporary final stage. Its cursor must follow that stage too.
-    plain = switch is not None and (switch[1] == "false" or not accents_on(name))
+    inherited = "ACCENTS=false," if switch and switch[1] == "false" else ""
+    font = preset_font(text)
+    own = font and use_font(font)
+    # the letters' proportions, for the shaders that name them
+    em = (FONT_EM.search(text) or [None] * 2)[1] if own else NORMAL_EM if font else None
     for line in text.splitlines():
         key, _, value = line.partition(":")
         if key == "// ghostty-fx-config":
@@ -773,17 +944,15 @@ def effect_config(name):
             cursor_text = then_text(name, cursor) if pushed(name) else read_optional(shaders / cursor) or None
             if cursor_text is None:
                 raise ValueError(f"missing cursor shader for {name}: {cursor}")
-            path = stage_path(cursor, cursor_text, plain, shared_changes(cursor_text, variant(name)))
+            path = stage_path(cursor, cursor_text, shared_changes(cursor_text, inherited + changes), em)
             lines.append(f"custom-shader = {path}")
-    font = preset_font(text)
-    own = font and use_font(font)
     if own:
         lines.extend(font_config(font))
     theme = preset_theme(name)
     if theme:
         lines.extend(looks.ghostty_lines(theme))
     # Keep visible windows moving; `true` also stutters on focused idle snow (fx/README.md, Performance).
-    lines.extend([f"custom-shader = {stage_path(effect, text, plain, variant(name), font and not own)}", "custom-shader-animation = always"])
+    lines.extend([f"custom-shader = {stage_path(effect, text, changes, em)}", "custom-shader-animation = always"])
     return "\n".join(lines) + "\n"
 
 
@@ -831,7 +1000,7 @@ def version_fingerprint(name, as_pushed):
     return fingerprint(text, file.read_text() if file.is_file() else "")
 
 
-def power_text(name):
+def power_text(name, own=False):
     """The figures of the version that runs, from the "// Power" lines (tools/
     shader.py headers): a pair of lines per machine, this Mac's, else the
     first. For an effect not edited, its newest pair stands even when stamped
@@ -840,9 +1009,11 @@ def power_text(name):
     code only, whether the file as edited or as pushed carries it; this Mac's pair
     stamped for other code means not measured here. An unstamped pair counts
     in the version's own file, but not for an edit when the pushed file has
-    it too (the edit is not measured yet)."""
-    own = source(name)
-    blocks = POWER.findall(own)
+    it too (the edit is not measured yet). With own, only this Mac's figures
+    (or those that name none)."""
+    blocks = POWER.findall(source(name))
+    if own:
+        blocks = [b for b in blocks if b[0] in ("", chip())]
     if not edited(name):
         return next((line for mac, _, line in blocks if mac == chip()), blocks[0][2] if blocks else "")
     as_pushed = pushed(name)
@@ -858,7 +1029,7 @@ def power_text(name):
         return here[0]
     if any(mac == chip() for mac, _, _ in blocks):
         return ""  # this Mac measured other code
-    found = stamped + legacy
+    found = [b for b in stamped + legacy if not own or not b[0]]
     return found[0][1] if found else ""
 
 
@@ -867,19 +1038,26 @@ def unmeasured(name):
     return edited(name) and power_text(name) == ""
 
 
-def watts(name):
-    """What the preset adds over effects off on this display, in W, plain and
-    with accents (None without them), from its "// Power" lines, of the
-    version that runs; None for both without them. Each a range (low, high):
-    a figure, or for "<0.8 W", under what its run could tell from effects off,
-    anything from 0 to that."""
+def costs(name, own=False):
+    """What each variant adds over effects off on this display, in W, by its
+    id, from the "// Power" lines of the version that runs; none it has no
+    figure for. Each a range (low, high): a figure, or for "<0.8 W", under
+    what its run could tell from effects off, anything from 0 to that. The
+    lines name the full effect's figure first, then the others' by their
+    names; older ones the plain one, then the full one "with accents"."""
     where = "built-in" if dense_display() else "external"
-    line = power_text(name)
-    found = re.search(rf"\b{where} (<?[\d.]+) W(?:, with accents (<?[\d.]+) W)?", line)
-    if not found:
-        return None, None
-    span = lambda text: (0.0, float(text[1:])) if text.startswith("<") else (float(text),) * 2
-    return span(found.group(1)), span(found.group(2)) if found.group(2) else None
+    line = re.search(rf"\b{where} ([^;]*)", power_text(name, own))
+    if not line:
+        return {}
+    found = {}
+    accents = "with accents" in line[1]
+    for i, part in enumerate(line[1].split(", ")):
+        figure = re.fullmatch(r"(?:(.+?) )?(<?)([\d.]*\d) W\.?", part)
+        if not figure:
+            continue  # not measured
+        key = ("plain" if accents else FULL) if not i else FULL if figure[1] == "with accents" else variant_id(figure[1] or "")
+        found[key] = (0.0 if figure[2] else float(figure[3]), float(figure[3]))
+    return found
 
 
 def one_w(w):
@@ -900,22 +1078,24 @@ def fmt_w(span):
 
 
 def power_line(name):
-    """Under the alert's name: what the effect costs here as it runs; while
-    its accents are set against the default, after " · " (which the alert
-    dims), what that adds or saves."""
-    plain, lit = watts(name)
+    """Under the alert's name: what the effect costs here as the variant that
+    runs; after " · " (which the alert dims), what a lighter one saves, or
+    what the full effect adds where the lighter one would start."""
     if unmeasured(name):
         return "\nnot measured"
-    if plain is None:
+    found, now = costs(name), variant(name)
+    if not found:
         return ""
-    shown = has_accents(name) and accents_on(name) and lit is not None
-    line = "\n" + fmt_w(lit if shown else plain)
-    if lit is None or not has_accents(name) or override(name) is None:
+    if now.id not in found:
+        return "\nnot measured"
+    line = "\n" + fmt_w(found[now.id])
+    lighter = next((v for v in variants(name) if v.lighter and v.id in found), None)
+    if not lighter or FULL not in found or not (now == lighter or now.id == FULL and default_variant(name) == lighter):
         return line
-    # what the accents add: at least the least of lit over the most of plain
-    extra = fmt_w((max(lit[0] - plain[1], 0.0), max(lit[1] - plain[0], 0.0)))
-    extra = extra.replace("<", "up to ")
-    return line + (f" · +{extra} for accents" if shown else f" · {extra} saved")
+    # at least the least of the one over the most of the other
+    full, less = found[FULL], found[lighter.id]
+    extra = fmt_w((max(full[0] - less[1], 0.0), max(full[1] - less[0], 0.0))).replace("<", "up to ")
+    return line + (f" · {extra} saved" if now == lighter else f" · +{extra} for {now.name}")
 
 
 def version_line(name):
@@ -932,24 +1112,25 @@ def in_words(key):
     return key.lower().replace("_", " ")
 
 
-def variant_line(name, above, stepping=False):
-    """The variant running, on the alert's fourth line: "Variant N: what it
-    shows", N its place where C and X step (0 the effect as it is), what it
-    shows the option's own words or the part it leaves out, by its name. The
-    effect as it is gets the line only while variants are in use: just stepped
-    back to it (stepping), or toggled to with a variant to come back to."""
+def parts_line(name, above, stepping=False):
+    """The parts chosen, on the alert's fourth line: "Parts N: what it shows",
+    N its place where C and X step (0 the effect as it is), what it shows the
+    option's own words or the part it leaves out, by its name. The effect as
+    it is gets the line only while parts are in use: just stepped back to it
+    (stepping), or toggled to with parts to come back to."""
     pad = "\n" * (3 - above.count("\n"))
     text = source(name)
     options = {key: opts for key, _, _, opts in choices(text)}
-    changes = variant(name)
+    changes = parts(name)
     if not changes:
         if not (stepping or left(name)):
             return ""
         # the effect as it is: its choices' options, if it has any
-        shown = [opts[at] for _, at, _, opts in choices(text) if at < len(opts)]
+        stepped = {change.partition("=")[0] for change, _ in part_steps(name)}
+        shown = [opts[at] for key, at, _, opts in choices(text) if key in stepped and at < len(opts)]
         if shown:
-            return pad + "Variant 0: " + ", ".join(shown)
-        return pad + "Variant 0: whole effect" if left(name) else ""
+            return pad + "Parts 0: " + ", ".join(shown)
+        return pad + "Parts 0: whole effect" if left(name) else ""
     words = []
     for change in changes.split(","):
         key, _, value = change.partition("=")
@@ -962,41 +1143,40 @@ def variant_line(name, above, stepping=False):
             words.append(options[key][int(value)])
         else:
             words.append(change)
-    steps = [change for change, _ in variant_steps(name)]
+    steps = [change for change, _ in part_steps(name)]
     at = f" {steps.index(changes) + 1}" if changes in steps else ""
     # one "without" for a run of parts: "without a, b, c"
     plain = [w.startswith("without ") and not w.endswith(")") for w in words]
     words = [w[len("without "):] if i and plain[i] and plain[i - 1] else w for i, w in enumerate(words)]
-    return pad + f"Variant{at}: " + ", ".join(words)
+    return pad + f"Parts{at}: " + ", ".join(words)
 
 
 def describe(name, stepping=False):
-    """What the alert shows: the effect, a star while its accents show, what
-    it costs under it, for an edited effect which version runs, and a variant."""
+    """What the alert shows: the effect, with the variant that runs where it
+    offers any, what that costs under it, for an edited effect which version
+    runs, and the parts chosen."""
     if not name:
         return "Effects off"
-    star = f" {STAR}" if has_accents(name) and accents_on(name) else ""
-    text = label(name) + star + power_line(name) + version_line(name)
-    return text + variant_line(name, text, stepping)
+    text = label(name) + (f" · {variant(name).name}" if variants(name)[1:] else "") + power_line(name) + version_line(name)
+    return text + parts_line(name, text, stepping)
 
 
 def with_note(text, note):
-    """The alert with a warning on its fifth line, below a variant's."""
+    """The alert with a warning on its fifth line, below the parts'."""
     return text + "\n" * (5 - len(text.split("\n"))) + note if note else text
 
 
 def publish(name):
     """The state, for the FX page to pick up when opened (fx-state.js)."""
-    data = dict(preset=name, accents=accents_on(name), power="battery" if on_battery() else "ac",
-                display="dense" if dense_display() else "normal", light=light(),
+    data = dict(preset=name, power="battery" if on_battery() else "ac",
+                display="dense" if dense_display() else "normal",
                 measuring=os.environ.get("GHOSTTY_FX_MEASURING") == "on")
-    data["accentsByPreset"] = {key: accents_on(key) for key in available()}
-    data["defaults"] = {key: default_on(key) for key in available()}
-    # the effect whose accents are chosen otherwise than by default, if any
-    data["override"] = name if name and override(name) is not None else None
+    # the variant each effect runs as, and would with none picked
+    data["variants"] = {key: variant(key).id for key in available()}
+    data["defaults"] = {key: default_variant(key).id for key in available()}
     # for an edited effect, which version runs: pushed or edited
     data["version"] = ("pushed" if pushed(name) else "edited") if edited(name) else None
-    data["variant"] = variant(name) or None
+    data["parts"] = parts(name) or None
     write_atomic(page_state, f"ghosttyFxState({json.dumps(data)});\n")
 
 
@@ -1006,10 +1186,12 @@ def main(args):
         return
     valid = ((len(args) <= 1 and args[:1] not in (["power"], ["display"], ["fonts"])) or (args[0] == "power" and args[1:] in (["ac"], ["battery"]))
              or (args[0] == "display" and args[1:] in (["dense"], ["normal"]))
-             or (args[0] == "accents" and args[1:] in (["on"], ["off"]))
              or (args[0] == "fonts" and args[1:] in (["on"], ["off"]))
+             or (args[0] == "desktop" and args[1:] in (["on"], ["off"], ["settled"]))
+             or (args[0] == "wallpaper" and len(args) == 2)
              or (args[0] == "version" and args[1:] in (["pushed"], ["edited"]))
-             or (args[0] == "variant" and len(args) == 2
+             or (args[0] == "variant" and len(args) == 2)
+             or (args[0] == "parts" and len(args) == 2
                  and (args[1] in ("next", "prev", "toggle", "off") or CHANGES.fullmatch(args[1]))))
     if not valid:
         raise ValueError(__doc__.splitlines()[0])
@@ -1027,6 +1209,50 @@ def main(args):
             print(describe(resolve(name, names)))
         return
 
+    if args[0] == "wallpaper":
+        current = resolve(selected(), names)
+        offered = [path.name for path in ghostty_fx_desktop.own_pictures(own_wallpapers, current)] if current else []
+        if not offered:
+            print(f"No pictures of your own for {current or 'effects off'} in {own_wallpapers}")
+            return
+        chosen = wallpaper_picks()
+        now = chosen.get(current) if chosen.get(current) in offered else None
+        if args[1:]:
+            if args[1] == "auto":
+                now = None
+            elif args[1] in ("next", "prev"):
+                step = -1 if args[1] == "prev" else 1
+                now = offered[(offered.index(now) + step) % len(offered) if now else min(step, 0)]
+            elif args[1] in offered:
+                now = args[1]
+            else:
+                raise ValueError(f"{current}: no wallpaper '{args[1]}' (it has: {', '.join(offered)})")
+            chosen.pop(current, None)
+            if now:
+                chosen[current] = now
+            write_atomic(wallpapers_state, "".join(f"{key} {file}\n" for key, file in chosen.items()))
+        for file in offered:
+            print(("* " if file == now else "  ") + file)
+        if not now and offered[1:]:
+            print("Another at each switch to the preset")
+        if not args[1:]:
+            return
+        args = ["desktop"]  # which shows it
+
+    if args[0] == "desktop":
+        if args[1:] == ["settled"]:
+            ghostty_fx_desktop.settle(state)
+        elif args[1:]:
+            write_atomic(desktop_state, args[1] + "\n")
+            print(f"Preset wallpapers and accent colors {args[1]}")
+        desktop = ghostty_fx_desktop.Desktop(config)
+        with desktop.lock():
+            # read under the lock: of several waiting, the last has it right
+            wanted = preset_desktop(resolve(selected(), names))
+            if args[1:] != ["settled"] or desktop.behind(*wanted):
+                desktop.show(*wanted)
+        return
+
     # Never unlink the lock: concurrent callers must lock the same inode, even
     # as fx.conf is replaced for Ghostty's lock-free config reader.
     with (config / "fx.lock").open("a") as lock:
@@ -1035,24 +1261,40 @@ def main(args):
         before = read_optional(state)
         raw = selected()
         current = resolve(raw, names)
-        if command == "accents" and not (current and has_accents(current)):
-            return  # no effect with accents selected: nothing to do, nothing to show
+        if command == "variant" and not (current and variants(current)[1:]):
+            return  # no effect with variants selected: nothing to do, nothing to show
         if command == "version" and not edited(current):
             return  # nothing edited selected: one version only
-        if command == "variant" and not (current and variant_steps(current)) and args[1:] != ["off"]:
+        if command == "parts" and not (current and part_steps(current)) and args[1:] != ["off"]:
             return  # nothing to switch off or choose
         if command == "variant":
+            offered = [v.id for v in variants(current)]
+            chosen = picks()
+            if args[1:] == ["auto"]:
+                chosen.pop(current, None)
+            elif args[1:] in ([], ["next"], ["prev"]):
+                at = offered.index(variant(current).id)
+                chosen[current] = offered[(at + (-1 if args[1:] == ["prev"] else 1)) % len(offered)]
+            elif args[1] in offered:
+                chosen[current] = args[1]
+            else:
+                raise ValueError(f"{current}: no variant '{args[1]}' (it has: {', '.join(offered)})")
+            write_atomic(picks_state, "".join(f"{key} {id}\n" for key, id in chosen.items()))
+            write_atomic(state, effect_config(current))
+            name = current
+            result = describe(current)
+        elif command == "parts":
             if args[1:] == ["toggle"]:
-                # between the variant and the whole effect, keeping the variant
-                now = variant(current)
+                # between the parts chosen and the whole effect, keeping them
+                now = parts(current)
                 if now:
-                    write_atomic(variant_left, f"{current} {now}\n")
+                    write_atomic(parts_left, f"{current} {now}\n")
                 chosen = "" if now else left(current)
                 if not now and not chosen:
-                    return  # no variant to come back to
+                    return  # none to come back to
             elif args[1:] in ([], ["next"], ["prev"]):
-                ring = [""] + [change for change, _ in variant_steps(current)]
-                now = variant(current)
+                ring = [""] + [change for change, _ in part_steps(current)]
+                now = parts(current)
                 at = ring.index(now) if now in ring else 0
                 chosen = ring[(at + (-1 if args[1:] == ["prev"] else 1)) % len(ring)]
             else:
@@ -1063,31 +1305,21 @@ def main(args):
                     if not re.search(rf"^const \w+ {re.escape(key)} = ", text, re.M):
                         raise ValueError(f"{current}: no constant {key}")
             if chosen:
-                write_atomic(variant_state, f"{current} {chosen}\n")
+                write_atomic(parts_state, f"{current} {chosen}\n")
             else:
-                variant_state.unlink(missing_ok=True)
+                parts_state.unlink(missing_ok=True)
             if args[1:] != ["toggle"]:
-                variant_left.unlink(missing_ok=True)  # a new choice: none to come back to
+                parts_left.unlink(missing_ok=True)  # a new choice: none to come back to
             if current:
                 write_atomic(state, effect_config(current))
             name = current
             result = describe(current, stepping=True)
         elif command == "version":
             then = (args[1] == "pushed") if args[1:] else not pushed(current)
-            # the accents stay as they show, to compare like with like (both
-            # versions start them on while edited, but a choice made for one
-            # must hold for the other)
-            shown = accents_on(current)
             if then:
                 write_atomic(version_state, f"{current} pushed\n")
             else:
                 version_state.unlink(missing_ok=True)
-            if os.environ.get("GHOSTTY_FX_ACCENTS") in ("on", "off"):
-                pass  # forced for now (a measurement): not a choice to keep
-            elif shown == default_on(current):
-                override_state.unlink(missing_ok=True)
-            else:
-                write_atomic(override_state, f"{current} {'on' if shown else 'off'}\n")
             write_atomic(state, effect_config(current))
             name = current
             result = describe(current)
@@ -1101,27 +1333,16 @@ def main(args):
                 write_atomic(state, effect_config(current))
             name = current
             result = f"Preset fonts {args[1]}"
-        elif command in ("power", "display", "accents"):
-            if command in ("power", "display"):
-                where = power_state if command == "power" else display_state
-                if read_optional(where).strip() != args[1]:
-                    override_state.unlink(missing_ok=True)  # anew: the defaults
-                write_atomic(where, args[1] + "\n")
-            else:
-                on = (args[1] == "on") if args[1:] else not accents_on(current)
-                if on == default_on(current):
-                    override_state.unlink(missing_ok=True)
-                else:
-                    write_atomic(override_state, f"{current} {'on' if on else 'off'}\n")
+        elif command in ("power", "display"):
+            write_atomic(power_state if command == "power" else display_state, args[1] + "\n")
             if current:
                 write_atomic(state, effect_config(current))
             name = current
             result = describe(current)
         elif command == "off" or (command == "toggle" and raw):
-            override_state.unlink(missing_ok=True)  # the next effect starts with its default
-            version_state.unlink(missing_ok=True)  # and as edited
-            variant_state.unlink(missing_ok=True)  # and whole
-            variant_left.unlink(missing_ok=True)
+            version_state.unlink(missing_ok=True)  # the next effect starts as edited
+            parts_state.unlink(missing_ok=True)  # and whole
+            parts_left.unlink(missing_ok=True)
             # While on, fx.conf itself remembers the selection. Save it before
             # clearing the config so interruption cannot lose that selection.
             if current:
@@ -1149,17 +1370,19 @@ def main(args):
                 if not name:
                     raise ValueError(f"unknown effect '{command}' (see: ghostty-fx list)")
             if name != current:
-                override_state.unlink(missing_ok=True)  # each effect starts with its default
-                version_state.unlink(missing_ok=True)  # and as edited
-                variant_state.unlink(missing_ok=True)  # and whole
-                variant_left.unlink(missing_ok=True)
+                version_state.unlink(missing_ok=True)  # each effect starts as edited
+                parts_state.unlink(missing_ok=True)  # and whole
+                parts_left.unlink(missing_ok=True)
             write_atomic(state, effect_config(name))
             result = describe(name)
         publish(name)
 
         note = missing_font(name)
         now = read_optional(state)
-        looking = look(name, now)
+        try:
+            looking = look(name, now)
+        except (OSError, ValueError) as error:  # a typo in fx-colors: the effect itself works
+            looking, note = looks.NoLook(), f"⚠ Colors of the other apps unchanged: {error}"
         if font_lines(before) == font_lines(now) or not switch_fonts(before, now, looking.reloaded):
             reload = subprocess.run(["pkill", "-USR2", "-a", "-U", str(os.getuid()), "-x", "ghostty"])
             looking.reloaded()
@@ -1170,6 +1393,7 @@ def main(args):
                     raise ValueError("could not set the font size in Ghostty's windows (AppleScript)")
                 note = "⚠ Font size not set: Cmd+0 sets it"
         looking.finish()
+        desktop_follows(name)
         result = with_note(result, note)
         print(result)
 

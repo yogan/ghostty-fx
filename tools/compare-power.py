@@ -58,44 +58,70 @@ def presets():
     return [*shader().available(), "icy"]
 
 
+def offered(preset):
+    """What a preset offers to run (see bin/ghostty-fx, variants), by the
+    variant's id, the full effect first: each as a case, (name, mode). The
+    modes are of the marked text: accents (it stands out; the name is in kept runs) or single (the
+    preset marks none), and plain for the variant that leaves it out."""
+    full = "accents" if shader().has_accents(preset) else "single"
+    return {
+        v.id: (preset, full) if not v.changes
+        else (preset, "plain") if v.changes == "ACCENTS=false"
+        else (f"{preset}:{v.changes}", full)
+        for v in shader().variants_of(preset)
+    }
+
+
+def is_kept(case):
+    """Whether a case is a preset or a variant it offers, whose figures are
+    kept; any other set of constants is an experiment (is_variant)."""
+    preset = case[0].partition(":")[0]
+    return not is_variant(case[0]) or preset in presets() and case in offered(preset).values()
+
+
+def spec_of(case):
+    """A kept case as the profiles name it: matrix/plain is matrix:ACCENTS=false."""
+    return case[0] + (":ACCENTS=false" if case[1] == "plain" else "")
+
+
 def parse_spec(spec):
-    """A --presets entry: a preset, or a variant of it with constants set, as
-    shader.py measure takes them ("abyss:COMB=false,SURGE=false"). Returns its
-    case name (the preset, or the preset and its changes but ACCENTS) and its
-    modes: with ACCENTS=false only plain, to measure a variant (or a preset)
-    in half the time."""
+    """A --presets entry as its cases: a preset with every variant it offers,
+    or the one of it with constants set, as shader.py measure takes them
+    ("abyss:COMB=false,SURGE=false"): the name (the preset and its changes but
+    ACCENTS) in each mode the preset offers, with ACCENTS=false only plain."""
     preset, _, changes = spec.partition(":")
     if changes and not re.fullmatch(r"\w+=[\w.+-]+(,\w+=[\w.+-]+)*", changes):
         raise ValueError(f"not a preset or a variant (preset:NAME=value,...): {spec!r}")
     if preset not in presets():
         raise ValueError(f"unknown preset '{preset}' in {spec}; choose from: {', '.join(presets())}")
     kept = [c for c in changes.split(",") if c and c != "ACCENTS=false"]
-    accents = preset != "icy" and shader().has_accents(preset)
-    if kept:
-        if preset == "icy":
+    if preset == "icy":
+        if kept:
             raise ValueError("icy has no variants")
+        return [("icy", "single")]
+    if not changes:
+        return list(offered(preset).values())
+    if kept:
         shader().with_constants(shader().SHADERS.joinpath("fx", preset + ".glsl").read_text(), ",".join(kept), preset)
     plain_only = "ACCENTS=false" in changes.split(",")
-    if plain_only and not accents:
-        raise ValueError(f"{preset} has no accents to switch off")
-    modes = ("plain",) if plain_only else ("plain", "accents") if accents else ("single",)
-    return preset + (":" + ",".join(kept) if kept else ""), modes
+    if plain_only and not shader().has_accents(preset):
+        raise ValueError(f"{preset} has no marked text to switch off")
+    name = preset + (":" + ",".join(kept) if kept else "")
+    if plain_only:
+        return [(name, "plain")]
+    of = offered(preset).values()
+    full = next(iter(of))[1]
+    return [(name, "plain")] * ((preset, "plain") in of) + [(name, full)]
 
 
 def is_variant(case_name):
-    """Whether a case is a variant (constants set): measured for comparison
-    in its run only, never kept as a preset's figures."""
+    """Whether a case has constants set."""
     return ":" in case_name
 
 
 def cases_for(chosen):
-    """Each preset (or variant) with and without accents where it has them,
-    else once."""
-    cases = []
-    for spec in dict.fromkeys(chosen or presets()):
-        name, modes = parse_spec(spec)
-        cases.extend((name, mode) for mode in modes if (name, mode) not in cases)
-    return cases
+    """Each preset with the variants it offers, or the ones named."""
+    return list(dict.fromkeys(case for spec in chosen or presets() for case in parse_spec(spec)))
 
 
 @cache
@@ -133,8 +159,8 @@ def compile_chain(read, preset, mode, save_cursor):
         if len(switches) > 1 or (final and bool(switches) != (mode != "single")):
             raise ValueError(f"{path}: unexpected ACCENTS declaration for {mode}")
         text = original
-        if final and changes:
-            text = shader().with_constants(text, changes, preset)
+        if changes:  # a cursor's, where it shares them
+            text = shader().with_constants(text, changes, preset) if final else shader().with_shared(text, changes)
         if switches:
             text = SWITCH.sub(
                 "const bool ACCENTS = " + ("false;" if mode == "plain" else "true;"),
@@ -167,6 +193,16 @@ def compile_chain(read, preset, mode, save_cursor):
 
 
 def display_inventory():
+    """The active displays; macOS now and then answers with none, for a moment."""
+    for attempt in range(5):
+        if attempt:
+            time.sleep(2)
+        if screens := list_displays():
+            break
+    return screens
+
+
+def list_displays():
     report = subprocess.check_output(
         ["system_profiler", "SPDisplaysDataType", "-json"], text=True
     )
@@ -219,6 +255,17 @@ class NotInBaseline(ValueError):
     pass
 
 
+def has_constants(read, preset):
+    """Whether a revision's effect declares the constants a case sets: a
+    variant added since has none there."""
+    preset, _, changes = preset.partition(":")
+    if not changes:
+        return True
+    text = read(f"shaders/fx/{preset}.glsl")
+    return all(re.search(rf"^const \w+ {re.escape(change.partition('=')[0])} = ", text, re.M)
+               for change in changes.split(","))
+
+
 def stage_cases(fx, cleanup, cases, sources):
     stage_dir = Path(
         cleanup.enter_context(tempfile.TemporaryDirectory(dir=fx, prefix=".paired-"))
@@ -236,6 +283,8 @@ def stage_cases(fx, cleanup, cases, sources):
         for side, read in sources.items():
             key = f"{preset}/{mode}/{side}"
             try:
+                if side == "old" and not has_constants(read, preset):
+                    continue  # a new variant: measured on its own
                 text, chains[key] = compile_chain(read, preset, mode, save_cursor)
             except NotInBaseline:
                 continue  # a new preset: measured on its own
@@ -737,13 +786,15 @@ def sweep_plan(cases, count):
     return [list(reversed(forward)) if n % 2 else list(forward) for n in range(count)]
 
 
-def segment_results(state, display, arms):
+def segment_results(state, display, arms, shaders):
     """What the segments of a display measured: {(round, case): dict(off, old, new)},
     a pair counting only when all its arms and an effects-off reading before them
-    came in the same segment."""
+    came in the same segment, and its shaders (per case, both sides' hashes) are
+    still what they were: a preset edited since a stop is measured again."""
     done = {}
     for meta_path in sorted(state.glob(f"{display}-*.json")):
-        steps = json.loads(meta_path.read_text())["steps"]
+        meta = json.loads(meta_path.read_text())
+        steps = meta["steps"]
         part = meta_path.with_suffix(".jsonl")
         entries = []
         if part.exists():
@@ -759,6 +810,8 @@ def segment_results(state, display, arms):
                 continue
             n, case, arm = step
             if entry["sample"] is None or ref is None:
+                continue
+            if meta["shaders"].get(case) != shaders[case]:
                 continue
             got.setdefault((n, case), dict(off=ref))[arm] = entry["sample"]
         for key, value in got.items():
@@ -830,8 +883,8 @@ def run(args, cases, wanted=None):
         raise ValueError("run inside tmux: the run opens its own window there (or pass --no-scene)")
     for preset in dict.fromkeys(p.partition(":")[0] for p, _ in cases):
         font = shader().preset_font(preset)
-        if font and not shader().switcher()["font_installed"](font["family"]):
-            raise ValueError(f"{preset} is measured in its font {font['family']}: brew install --cask {font['cask']}")
+        if font and not shader().switcher()["has_font"](font):
+            raise ValueError(f"{preset} is measured in its font {font['family']}, which is not installed ({font['cask'] or font['file']})")
     before = display_inventory()
     phases = phases_for(args.setup, before)
     baseline, head, prefix = (
@@ -873,22 +926,24 @@ def run(args, cases, wanted=None):
         }
         plan = sweep_plan(cases, args.rounds)
         # A stopped run resumes where the same command meets the same conditions:
-        # machine, displays, cases, the shaders on both sides and the timing.
+        # machine, displays, cases and the timing. Each segment keeps the shaders
+        # it ran, on both sides: a preset edited since is measured again, the
+        # others still count.
+        shaders = {f"{p}/{m}": [sha(f"{p}/{m}/old"), sha(f"{p}/{m}/new")] for p, m in cases}
         conditions = dict(
             machine=shader().chip(),
             setup=args.setup,
             displays=before,
             # AC and battery readings never mix in one comparison
             source=shader().power_source(),
-            cases=cases,
-            wanted=want,
-            chains={k: sha(k) for k in chains},
             rounds=args.rounds,
             seconds=args.seconds,
             settle=args.settle,
             reference=ref_hash,
             # the scene: a run never resumes onto another layout or content
             scene=scene_fingerprint() if args.scene else None,
+            cases=cases,
+            wanted=want,
         )
         key = fingerprint(json.dumps(conditions, sort_keys=True))[:16]
         state = root / ".resume" / key
@@ -900,7 +955,7 @@ def run(args, cases, wanted=None):
                 for n, sweep in enumerate(plan)
                 for case in sweep
                 if case in want[display]
-                and (n, case) not in segment_results(state, display, arms)
+                and (n, case) not in segment_results(state, display, arms, shaders)
             ]
             for display, _ in phases
         }
@@ -996,7 +1051,7 @@ def run(args, cases, wanted=None):
             # window not in front) ends one, and the next measures what is left
             # after an effects-off reading of its own
             while True:
-                todo = [k for k in remaining[display] if k not in segment_results(state, display, arms)]
+                todo = [k for k in remaining[display] if k not in segment_results(state, display, arms, shaders)]
                 if not todo:
                     break
                 wait_seated(scene, pause)
@@ -1012,7 +1067,7 @@ def run(args, cases, wanted=None):
                 later = sum(len(steps_for(remaining[d])) for d, _ in phases[index + 1:])
                 number = len(list(state.glob(f"{display}-*.json")))
                 meta = state / f"{display}-{number:03d}.json"
-                meta.write_text(json.dumps(dict(steps=steps, grid=grids.get(display))) + "\n")
+                meta.write_text(json.dumps(dict(steps=steps, grid=grids.get(display), shaders=shaders)) + "\n")
                 command = [
                     "sudo",
                     "-n",
@@ -1078,13 +1133,13 @@ def run(args, cases, wanted=None):
                 if shader().power_source() != conditions["source"]:
                     raise ValueError("the Mac changed between AC and battery; plug it back as it was, "
                                      "and the same command resumes")
-                if code == 0 and [k for k in todo if k not in segment_results(state, display, arms)] == todo:
+                if code == 0 and [k for k in todo if k not in segment_results(state, display, arms, shaders)] == todo:
                     raise ValueError("a stretch measured no pair; the same command resumes")
         put_back()
         raw_source = shader().power_source()
 
     for display, setup in phases:
-        done = segment_results(state, display, arms)
+        done = segment_results(state, display, arms, shaders)
         mine = [c for c in cases if f"{c[0]}/{c[1]}" in want[display]]
         if not mine:
             continue
@@ -1182,9 +1237,10 @@ def profile_record(source):
 
     rounds, extra, chains, codes, offs, baseline = {}, {}, {}, {}, [], {}
     for case in record["cases"]:
-        if case["preset"] == "icy" or is_variant(case["preset"]):
-            continue  # the cursor effects-off runs, not a preset of its own; a variant, an experiment
-        spec = case["preset"] + (":ACCENTS=false" if case["mode"] == "plain" else "")
+        this = (case["preset"], case["mode"])
+        if case["preset"] == "icy" or not is_kept(this):
+            continue  # the cursor effects-off runs, not a preset of its own; an experiment
+        spec = spec_of(this)
         pairs = []
         for r in case["rounds"]:
             # older comparisons kept only GPU power
@@ -1257,11 +1313,11 @@ def profile_record(source):
 
 
 def spec_case(spec):
-    """A profile's spec as a case: matrix:ACCENTS=false is matrix/plain."""
+    """A profile's spec as a case (spec_of): matrix:ACCENTS=false is matrix/plain."""
     preset = spec.split(":")[0]
     if spec.endswith(":ACCENTS=false"):
         return preset, "plain"
-    return preset, "accents" if shader().has_accents(preset) else "single"
+    return spec, "accents" if shader().has_accents(preset) else "single"
 
 
 def chain_hashes(read, case):
@@ -1366,12 +1422,12 @@ def candidates():
     then, there = at_revision(released()), at_revision(rc)
     found = set()
     for preset in shader().available():
-        modes = ("plain", "accents") if shader().has_accents(preset) else ("single",)
-        on_rc = [chain_hashes(there, (preset, m)) for m in modes]
-        if None in on_rc:
+        full = next(iter(offered(preset).values()))
+        on_rc = chain_hashes(there, full)
+        if on_rc is None:
             continue
-        pushed = [chain_hashes(then, (preset, m)) for m in modes]
-        if None in pushed or [h["code"] for h in pushed] != [h["code"] for h in on_rc]:
+        pushed = chain_hashes(then, full)
+        if pushed is None or pushed["code"] != on_rc["code"]:
             found.add(preset)
     return frozenset(found)
 
@@ -1388,9 +1444,9 @@ def trials(machine, presets=None):
     base, tree = measured(machine), (lambda path: (ROOT / path).read_text())
     runs = sorted((ROOT / "tools/paired-runs").glob("*/*/comparison.json"),
                   key=lambda p: p.parent.name, reverse=True)
-    # a mode the preset has now: an old run of a preset that has lost (or
-    # gained) accents is no trial of it
-    modes = {p: ("plain", "accents") if shader().has_accents(p) else ("single",) for p in presets}
+    # what the preset offers now: an old run of a preset that has lost (or
+    # gained) marked text is no trial of it
+    now_offered = {case for p in presets for case in offered(p).values()}
     out, seen, records = {}, set(), {}
     for path in runs:
         try:
@@ -1402,13 +1458,13 @@ def trials(machine, presets=None):
         display, stamp = record["display"], path.parent.name[:16]
         for case in record.get("cases", []):
             key = (case["preset"], case["mode"])
-            if key[0] not in presets or key[1] not in modes[key[0]] or (display, key) in seen:
+            if key not in now_offered or (display, key) in seen:
                 continue
             seen.add((display, key))  # the newest run only, kept or not
             had = base.get(display, {}).get(key)
             if had and (record["date"][:10], stamp) <= (had["date"], had.get("stamp", "")):
                 continue  # that run, or one before it: the base already
-            spec = key[0] + (":ACCENTS=false" if key[1] == "plain" else "")
+            spec = spec_of(key)
             prof = records.get(path) or records.setdefault(path, profile_record(path))
             e = prof["extra"].get(spec)
             if not e:
@@ -1432,13 +1488,13 @@ def preset_kind(preset):
     if preset in candidates():
         return "candidate"
     head, tree = at_revision(released()), (lambda path: (ROOT / path).read_text())
-    modes = ("plain", "accents") if shader().has_accents(preset) else ("single",)
-    then = [chain_hashes(head, (preset, m)) for m in modes]
-    if None in then:
+    full = next(iter(offered(preset).values()))
+    then = chain_hashes(head, full)
+    if then is None:
         return "new"
     # comments don't count: a header rewrite leaves a preset as it was
-    now = [chain_hashes(tree, (preset, m)) for m in modes]
-    return "existing" if [h["code"] for h in then] == [h and h["code"] for h in now] else "modified"
+    now = chain_hashes(tree, full)
+    return "existing" if now and then["code"] == now["code"] else "modified"
 
 
 def steps(cases):
@@ -1495,7 +1551,7 @@ def print_trials(machine, presets=None):
         return
     for display, cases in tried.items():
         for (preset, mode), t in sorted(cases.items()):
-            spec = preset + (":ACCENTS=false" if mode == "plain" else "")
+            spec = spec_of((preset, mode))
             had = base.get(display, {}).get((preset, mode))
             was = None
             if had:
@@ -1514,7 +1570,7 @@ def measured_commit(path, presets):
     it ran on where that is what it measured, else a snapshot of the tree as it
     is now where that is (a run of changes not committed); None otherwise."""
     record = json.loads(path.read_text())
-    keys = [k for k in record.get("chains", {}) if k.endswith("/new") and k.split("/")[0] in presets]
+    keys = [k for k in record.get("chains", {}) if k.endswith("/new") and k.split("/")[0].split(":")[0] in presets]
 
     def matches(read):
         for key in keys:
@@ -1552,7 +1608,7 @@ def keep(machine, presets, name):
         for run in sorted({t["run"] for t in cases.values()}):
             date = json.loads((ROOT / run).read_text())["date"][:10]
             dest = ROOT / "tools" / f"power-{display}-{date}-{chip}-{name}.json"
-            ran = {p for (p, _), t in cases.items() if t["run"] == run}
+            ran = {p.split(":")[0] for (p, _), t in cases.items() if t["run"] == run}
             plan.append((display, cases, run, dest, ran))
     dests = [d for *_, d, _ in plan]
     taken = sorted({str(d.relative_to(ROOT)) for d in dests if dests.count(d) > 1} | {
@@ -1563,7 +1619,7 @@ def keep(machine, presets, name):
         raise ValueError(f"would replace the kept figures of another run in {', '.join(taken)}; "
                          "keep under another --name")
     for display, cases, run, dest, ran in plan:
-        stale = [f"{p}/{m}" for (p, m), t in cases.items() if t["stale"] and p in ran]
+        stale = [f"{p}/{m}" for (p, m), t in cases.items() if t["stale"] and p.split(":")[0] in ran]
         if stale:
             print(f"{display}: keeping figures of code changed since: {', '.join(stale)}")
         profile(ROOT / run, dest, keep=ran)
@@ -1635,11 +1691,15 @@ def summary(machine, since):
         for spec, e in sorted(prof["extra"].items()):
             if e.get("gpu") is None:
                 continue
-            preset, mode = spec_case(spec)
+            case = spec_case(spec)
+            preset = case[0].split(":")[0]
             name = shader().label(ROOT / "shaders/fx" / f"{preset}.glsl")
             if name not in names:
                 names.append(name)
-            name += {"plain": " plain", "accents": " with accents"}.get(mode, "")
+            of = offered(preset)
+            if len(of) > 1:  # which of its variants; one it no longer offers by its spec
+                ids = {c: id for id, c in of.items()}
+                name += " · " + next((v.name for v in shader().variants_of(preset) if v.id == ids.get(case)), spec.partition(":")[2])
             gpu = e["gpu"] / 1000
             low, high = (e.get("gpu_range") or [None, None])
             line = f"{name} +{gpu:.2f} W"  # what it adds
@@ -1725,7 +1785,7 @@ def print_variants(machine, chosen=None):
 
 
 def print_gaps(machine, table):
-    kinds = {p: preset_kind(p) for p in dict.fromkeys(c[0] for t in table.values() for c in t)}
+    kinds = {p: preset_kind(p) for p in dict.fromkeys(c[0].split(":")[0] for t in table.values() for c in t)}
     displays = list(table)
     print(f"{machine}: what the profiles hold for the shaders there now")
     print(f"{'preset/mode':26} {'kind':9} " + " ".join(f"{d:22}" for d in displays))
@@ -1734,7 +1794,7 @@ def print_gaps(machine, table):
         for d in displays:
             row = table[d][case]
             cells.append(f"{row['state']:13} {row.get('date', '')[5:]:5}".ljust(22))
-        print(f"{case[0] + '/' + case[1]:26} {kinds[case[0]]:9} " + " ".join(cells))
+        print(f"{case[0] + '/' + case[1]:26} {kinds[case[0].split(':')[0]]:9} " + " ".join(cells))
 
 
 def wanted_cases(machine, displays):
@@ -1747,8 +1807,8 @@ def wanted_cases(machine, displays):
 
 def fill_cases(cases, found):
     """For --fill: per display, the cases asked for that it lacks (found), and
-    every variant asked for: a variant is never kept, so none is ever found."""
-    return {d: [c for c in cases if c in lacking or is_variant(c[0])] for d, lacking in found.items()}
+    every experiment asked for: it is never kept, so none is ever found."""
+    return {d: [c for c in cases if c in lacking or not is_kept(c)] for d, lacking in found.items()}
 
 
 def main():
@@ -1768,9 +1828,9 @@ def main():
         "--presets",
         nargs="+",
         metavar="PRESET",
-        help="default: all, and icy (the default cursor alone); both accent modes where supported. "
-        "A variant sets constants, as shader.py measure takes them: abyss:COMB=false (variants: "
-        "see the variants command); with ACCENTS=false only plain: abyss:ACCENTS=false",
+        help="default: all, and icy (the default cursor alone); each with the variants it offers. "
+        "Or one with constants set, as shader.py measure takes them: abyss:JELLIES=false for that variant "
+        "alone, abyss:COMB=false for an experiment (compared by the variants command, never kept)",
     )
     parser.add_argument(
         "--baseline",
@@ -1824,8 +1884,8 @@ def main():
         return
     if args.command == "variants":
         return print_variants(args.machine or shader().chip(), args.presets)
-    if args.command in ("trials", "keep") and args.presets and any(is_variant(parse_spec(p)[0]) for p in args.presets):
-        parser.error("variants are compared in their run only (the variants command): never kept, no trials")
+    if args.command in ("trials", "keep") and args.presets and any(":" in p for p in args.presets):
+        parser.error(f"{args.command} takes presets: the variants they offer come along (the variants command compares the others)")
     if args.command == "trials":
         return print_trials(args.machine or shader().chip(), args.presets)
     if args.command == "keep":

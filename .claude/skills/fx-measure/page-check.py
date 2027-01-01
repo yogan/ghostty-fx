@@ -1,5 +1,5 @@
 """Whether the FX page's previews compile in WebGL: each preset given (default
-all) and its accents-off and as-pushed chains, in headless Chromium.
+all) and its variants' and as-pushed chains, in headless Chromium.
 
 Run from the repo root, while no measurement runs (it uses the GPU):
   uv run -q --with playwright python .claude/skills/fx-measure/page-check.py [PAGE] [--presets a b]
@@ -25,7 +25,7 @@ async def main(page, presets):
         await pg.wait_for_timeout(1500)
         keys = await pg.evaluate("Object.keys(CHAINS)")
         if presets:
-            keys = [k for k in keys if k.rstrip("@~") in presets]
+            keys = [k for k in keys if k.split("~")[0].rstrip("@") in presets]
         failed = 0
         for key in keys:
             seen = len(errors)
