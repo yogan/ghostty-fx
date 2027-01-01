@@ -2,7 +2,7 @@
 // The cursor is a see-through pane of aurora green (CURSOR) instead of the
 // theme's color, lit from within: brightest along its lower edge, as a
 // curtain is, a little violet toward its top, breathing slowly; the letter
-// under a block shows as the night through it. Around it:
+// under a block is dark as the night. Around it:
 // - a soft glow in its color, following how lit the cursor cell is, so it
 //   blinks with it, whoever makes it blink,
 // - in a window without focus, Ghostty's hollow block: its outline in the
@@ -24,9 +24,10 @@
 // (see "Cursor light" in aurora.glsl); treat the two as a pair. Everything is
 // bounded to where it can reach, so pixels elsewhere stop after one read.
 
+const float CELL_HEIGHT = 1.12; // adjust-cell-height in the preset's header
 const vec3 CURSOR = vec3(0.3, 1.0, 0.62); // aurora green
 const vec3 VIOLET = vec3(0.55, 0.3, 1.0);
-const float PANE = 0.58; // a block cursor's light: the night shows through the rest
+const float PANE = 0.72; // a block cursor's light: the night shows through the rest
 const float BAR = 0.95; // a bar's or an underline's, thin, so brighter
 const float GLOW = 0.2; // the glow around it at its edge
 const float GLOW_RADIUS = 0.3; // its falloff, in font heights
@@ -52,11 +53,13 @@ const float LAND_LIFE = 0.8; // seconds the bloom where it lands takes to fade
 // on each display: 29 pixels on a monitor at 22 pt, 45 on Retina at 17 pt (see
 // Font size per display in fx/README.md). Rounded, so a few steps larger or
 // smaller change nothing; 2 while the cursor gives no size.
-const float CURSOR_HEIGHT_1X = 26.4;
+// A letter's width and line height, in em; ghostty-fx puts in the preset's font's.
+const vec2 FONT_EM = vec2(0.6, 1.32);
+const float CURSOR_HEIGHT_1X = 20.0 * FONT_EM.y;
 float pixelScale() {
     // by the rectangle's shape: wider than tall is an underline (the style
     // switches before the rectangle does, as on nvim's r)
-    float h = iCurrentCursor.z > iCurrentCursor.w ? iCurrentCursor.z * 2.2 : iCurrentCursor.w;
+    float h = iCurrentCursor.z > iCurrentCursor.w ? iCurrentCursor.z * FONT_EM.y / FONT_EM.x : iCurrentCursor.w;
     if (h < 8.0 || h > 300.0) return 2.0;
     return max(1.0, floor(h / CURSOR_HEIGHT_1X + 0.5));
 }
@@ -134,8 +137,8 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord)
 
     float ps = pixelScale();
     bool under = c.z > c.w; // by shape, not style: the style switches first (nvim's r)
-    float fh = under ? c.z * 2.2 : c.w; // the font's height for every shape
-    float cw = c.z > fh * 0.3 ? c.z : fh / 2.2; // a bar gives no width: a cell's, from the font
+    float fh = under ? c.z * FONT_EM.y / FONT_EM.x : c.w; // the font's height for every shape
+    float cw = c.z > fh * 0.3 ? c.z : fh * FONT_EM.x / FONT_EM.y; // a bar gives no width: a cell's, from the font
     vec2 cc = c.xy + vec2(c.z, -c.w) * 0.5;
     vec2 pc = p.xy + vec2(p.z, -p.w) * 0.5;
     float t = iTime - iTimeCursorChange;
@@ -193,13 +196,14 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord)
                     // brightest at its lower edge, a little violet toward the
                     // top, even across, breathing slowly (100 breaths in 600 s)
                     float breath = 0.92 + 0.08 * sin(6.2831853 * 100.0 * time / 600.0);
-                    pane = (mix(tint, VIOLET, 0.3 * (1.0 - q.y)) * PANE * (0.75 + 0.25 * q.y)
+                    pane = (mix(tint, VIOLET, 0.2 * (1.0 - q.y)) * PANE * (0.75 + 0.25 * q.y)
                          + tint * 0.35 * smoothstep(0.82, 1.0, q.y)) * breath;
                 } else {
                     pane = tint * BAR;
                 }
-                // the letter under a block: dark as the night, unless the theme's cursor text is not
-                vec4 letter = (1.0 - k) * inkOf(from) * vec4(from, 1.0);
+                // the letter under a block: dark as the night, the scene's light kept
+                // off it, unless the theme's cursor text is not
+                vec4 letter = (1.0 - k) * vec4(from * inkOf(from), 1.0);
                 vec4 rest = block ? letter : max(src - k * vec4(to, 1.0), 0.0);
                 fragColor = rest + vec4(k * pane, 0.0);
                 return;
@@ -214,7 +218,7 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord)
         bool typing = abs(move.y) < 0.5 && abs(move.x) < fh * 1.5;
         // Enter, a wrap or Home: back to the line's start, a line down or on
         // the same one; a glow where it lands, nothing flying back across
-        float row = fh * 1.08;
+        float row = fh * CELL_HEIGHT;
         bool newline = move.x < 0.0 && abs(move.y) < 1.5 * row && (abs(move.y) >= 0.5 || -move.x > 16.0 * cw);
         // the glow holds a moment, so steady typing keeps it steady, then lifts and fades
         float a = clamp((t - WAKE_HOLD) / (WAKE_LIFE - WAKE_HOLD), 0.0, 1.0);

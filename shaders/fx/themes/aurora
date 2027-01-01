@@ -1,0 +1,39 @@
+# night-owl (https://github.com/oxfist/night-owl.nvim, see aurora-license.txt), as
+# tools/scheme.py took it: written by that, with aurora.json for nvim.
+rosewater dbc2cc
+flamingo e0a6ad
+pink 7e57c2
+mauve c792ea
+red ef5350
+maroon e58b8e
+peach 82aaff
+yellow ffd602
+green 6cc85e
+teal 7fdbca
+sky ffcb8b
+sapphire 637777
+blue 82aaff
+lavender acc4f5
+text d6deeb
+subtext1 c8d2dd
+subtext0 a8b5bd
+overlay2 8c9ba0
+overlay1 738587
+overlay0 687c83
+surface2 233748
+surface1 021320
+surface0 021524
+base 021727
+mantle 021727
+crust 021727
+marked 82aaed
+type ffcb8b
+added 173a32
+added_part 2f613e
+added_text c5e478
+heading 82b1ff
+removed 31232f
+removed_part 663038
+removed_text ff5874
+selection 2a4a68
+cursive comment autosuggestion keyword command folder link prompt

@@ -1,12 +1,16 @@
 // ghostty-fx: Aurora
+// ghostty-fx-font: Victor Mono; 2x 17.5 pt; 1x 22.5 pt; cask font-victor-mono
+// ghostty-fx-theme: themes/aurora
+// ghostty-fx-accent: green
+// ghostty-fx-config: adjust-cell-height = 12%
 // ghostty-fx-cursor: cursor/shimmer.glsl
 // ghostty-fx-variants: Plain: ACCENTS=false, lighter
-// Power (GPU over effects off; M5 Pro, December 2026; code 2dc85904; see fx/README.md, Battery cost):
-// external 0.65 W, with accents 0.85 W; built-in 3.62 W, with accents 4.64 W.
+// Power (GPU over effects off; M5 Pro, December 2026; code e608a799; see fx/README.md, Battery cost):
+// external 0.78 W, Plain 0.65 W; built-in 4.20 W, Plain 3.74 W.
 // Power (GPU over effects off; M4 Pro, December 2026; see fx/README.md, Battery cost):
-// external not measured, with accents not measured; built-in not measured, with accents not measured.
-// Accents: text the apps mark glows or stands out (see "Marked text"
-// below); ACCENTS false leaves it out, as when running light. Marked text
+// external not measured, Plain not measured; built-in not measured, Plain not measured.
+// Marked text: what the apps mark glows or stands out (see "Marked text"
+// below); ACCENTS false leaves it out (its Plain variant). Marked text
 // glows like the aurora: its letters lit green to violet as the light above
 // them changes, that light breathing just around them.
 // Northern lights over mountains and a lake at night, behind the terminal (own
@@ -87,11 +91,13 @@ const vec3 SNOW = vec3(0.6, 0.7, 0.85);
 // on each display: 29 pixels on a monitor at 22 pt, 45 on Retina at 17 pt (see
 // Font size per display in fx/README.md). Rounded, so a few steps larger or
 // smaller change nothing; 2 while the cursor gives no size.
-const float CURSOR_HEIGHT_1X = 26.4;
+// A letter's width and line height, in em.
+const vec2 FONT_EM = vec2(0.5455, 1.409);
+const float CURSOR_HEIGHT_1X = 20.0 * FONT_EM.y;
 float pixelScale() {
     // by the rectangle's shape: wider than tall is an underline (the style
     // switches before the rectangle does, as on nvim's r)
-    float h = iCurrentCursor.z > iCurrentCursor.w ? iCurrentCursor.z * 2.2 : iCurrentCursor.w;
+    float h = iCurrentCursor.z > iCurrentCursor.w ? iCurrentCursor.z * FONT_EM.y / FONT_EM.x : iCurrentCursor.w;
     if (h < 8.0 || h > 300.0) return 2.0;
     return max(1.0, floor(h / CURSOR_HEIGHT_1X + 0.5));
 }
@@ -120,20 +126,17 @@ vec2 noise1(float x, float seed) {
 }
 
 // ---------- Marked text ----------
-// Text the apps mark (tmux, fish, nvim, Claude's statusline) comes in a theme
-// color moved a few steps in blue, which looks the same: see "Marked text" in
-// aoc.glsl, where this comes from. tools/shader.py check keeps MARKERS in step
+// Text the apps mark (tmux, fish, nvim, Claude's statusline) comes in a
+// color of its own (themes/aurora), nvim's functions in their scheme's, moved a few
+// steps in blue, which looks the same: see "Marked text" in fx/README.md. tools/shader.py check keeps MARKERS in step
 // with the hex in their comments. ACCENTS false leaves all of it out.
 // Here marked letters are told from the five reads the seam around letters
 // takes anyway, no more: this pixel and the four beside it (markFit).
 const bool ACCENTS = true;
-const int MARKER_COUNT = 5;
+const int MARKER_COUNT = 2;
 const vec3 MARKERS[MARKER_COUNT] = vec3[](
-    vec3(178.86, 225.31, 172.27), // #a6e3a7 = green #a6e3a1: tmux session, Claude's cost and context
-    vec3(206.64, 213.71, 246.93), // #cdd6fa = text #cdd6f4: tmux's active tab, fish commands
-    vec3(145.85, 178.78, 238.74), // #89b4f4 = blue #89b4fa: nvim functions
-    vec3(245.12, 226.81, 186.16), // #f9e2b5 = yellow #f9e2af: nvim types
-    vec3(182.47, 189.70, 242.92)  // #b4bef8 = lavender #b4befe: Claude's project directory
+    vec3(138.20, 168.86, 231.63), // #82aaed = blue #82aaff: marked in the theme
+    vec3(138.20, 168.86, 240.08)  // #82aaf6 = blue #82aaff: functions in nvim
 );
 
 // Cursor light: the cursor stage (cursor/shimmer.glsl) hands its light on
@@ -176,23 +179,19 @@ bool isMarker(vec4 P) {
 // Marked coverage of the pixel P over its background B (both premultiplied,
 // as they come): P lies on the line from B to a marker's color as far as
 // marked text covers it (Ghostty blends a letter's edges along that line,
-// see aoc.glsl). rgb the marker's color times that, a the coverage; zero
+// see fx/README.md). rgb the marker's color times that, a the coverage; zero
 // where P is no such blend. So a letter's soft edges count, not only its
 // stems, and every pixel is told on its own.
 // The theme colors the markers imitate, in the same order (as acid.glsl
 // keeps them): ordinary text in one of them can land within MARK_FIT of
 // the marker's line, but fits its own better.
 const vec3 MIMICS[MARKER_COUNT] = vec3[](
-    vec3(178.86, 225.31, 167.04), // #a6e3a1 green
-    vec3(206.64, 213.71, 241.39), // #cdd6f4 text
-    vec3(145.85, 178.78, 244.37), // #89b4fa blue
-    vec3(245.12, 226.81, 180.91), // #f9e2af yellow
-    vec3(181.83, 189.68, 249.02)  // #b4befe lavender
+    vec3(138.20, 168.86, 248.55), // #82aaff blue
+    vec3(138.20, 168.86, 248.55)  // #82aaff blue
 );
-const float MARK_FIT = 1.2; // how far off the line a pixel may be, in steps of 255 (as aoc.glsl)
-const float MARK_MIN = 0.55; // coverage below which a marker is not told: below 0.3 it looks like its
-                             // theme color, and below about half like dim text (overlay0 #6c7086 is
-                             // text #cdd6f4 at 46% over the tmux bar #181825, on the very same line)
+const float MARK_FIT = 1.2; // how far off the line a pixel may be, in steps of 255
+const float MARK_MIN = 0.55; // coverage below which a marker is not told: thin, it looks like
+                             // the color it imitates, or like dim text
 vec4 markFit(vec4 P, vec4 B) {
     vec4 q = P - B;
     vec4 best = vec4(0.0);
