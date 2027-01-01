@@ -400,12 +400,12 @@ class LookTest(unittest.TestCase):
         (self.home / ".config/fish").mkdir()
         table = self.config / "shaders/fx/themes/one"
         table.write_text(table.read_text() + "cursive command folder prompt\n")
-        say = "echo \"$fish_color_command, $fish_color_param, $pure_color_primary, $LS_COLORS\""
-        start = "set -g fish_color_command 123456; set -g pure_color_primary blue; set -gx LS_COLORS 'di=0;38;2;1;2;3:*.di=1:ln=4'"
+        say = "echo \"$fish_color_command, $fish_color_param, $(string escape -- $pure_color_primary | string join ' '), $LS_COLORS\""
+        start = "function _pure_set_color; set_color $$argv[1]; end; set -g fish_color_command 123456; set -g pure_color_primary blue; set -gx LS_COLORS 'di=0;38;2;1;2;3:*.di=1:ln=4'"
         self.fx("one")
-        out = subprocess.run([looks.program("fish"), "-c", f"{start}; source $ghostty_fx_colors; {say}; source $ghostty_fx_colors off; {say}"],
+        out = subprocess.run([looks.program("fish"), "-c", f"{start}; source $ghostty_fx_colors; source $ghostty_fx_colors; {say}; source $ghostty_fx_colors off; {say}"],
                              capture_output=True, text=True, check=True).stdout.split("\n")
-        self.assertEqual(out[0], f"ffff66 --italics, {AOC['flamingo']}, blue --italics, di=0;3;38;2;1;2;3:*.di=1:ln=4")
+        self.assertEqual(out[0], f"ffff66 --italics, {AOC['flamingo']}, \\e\\[34m\\e\\[3m, di=0;3;38;2;1;2;3:*.di=1:ln=4")
         self.assertTrue(out[1].startswith("123456, ") and out[1].endswith(", blue, di=0;38;2;1;2;3:*.di=1:ln=4"), out[1])
         with self.assertRaises(ValueError):
             looks.parse_cursive("cursive nothing\n")

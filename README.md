@@ -253,6 +253,7 @@ if-shell '[ -x ~/bin/ghostty-fx ]' 'run-shell "~/bin/ghostty-fx theme"'
 fish, in `conf.d`, for its command line, fzf and `LS_COLORS`:
 
 ```fish
+set -e __fx_colors_shown # read again: config.fish just chose the theme anew
 function __fx_colors --on-variable ghostty_fx_colors --on-event fish_prompt
     test "$__fx_colors_shown" = "$ghostty_fx_colors"; and return
     set -l before $__fx_colors_shown

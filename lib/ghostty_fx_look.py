@@ -410,11 +410,14 @@ def fish_script(theme, swap, cursive=()):
         value = ("--background=" if name.startswith("bg ") else "") + theme[name.split()[-1]] + (" --italics" if role in cursive else "")
         variable = f"fish_pager_color_{role[6:]}" if role.startswith("pager_") else f"fish_color_{role}"
         colors.append(f"    __ghostty_fx_set {variable} {value}")
-    colors += [f"    set -q {name}; and __ghostty_fx_set {name} ${name} --italics" for word, name in CURSIVE_PROMPT.items() if word in cursive]
+    # in one word, as a control sequence, which Pure takes too: its own setup, read
+    # again in a shell with the look on, fails at a color of two
+    colors += [f"""    set -q {name}; and functions -q _pure_set_color; and not string match -q -- '*'(set_color --italics) "${name}"
+    and __ghostty_fx_set {name} (_pure_set_color {name})(set_color --italics)""" for word, name in CURSIVE_PROMPT.items() if word in cursive]
     files = "|".join(key for word, key in CURSIVE_FILES.items() if word in cursive)
     # after the 0 that vivid starts each with, as that ends italics
     slanted = files and ("\n    set -q LS_COLORS; and __ghostty_fx_set LS_COLORS (string replace -ar -- "
-                         f"'(^|:)({files})=(0;)?' '$1$2=${{3}}3;' $LS_COLORS)")
+                         f"'(^|:)({files})=(0;)?(3;)?' '$1$2=${{3}}3;' $LS_COLORS)")
     hexes = " ".join(f"'#{old}' '#{new}'" for old, new in swap.items())
     decimal = lambda color: ";".join(str(int(color[i:i + 2], 16)) for i in (0, 2, 4))
     decimals = " ".join(f"'2;{decimal(old)}' '2;{decimal(new)}'" for old, new in swap.items())
